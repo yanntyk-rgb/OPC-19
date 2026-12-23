@@ -1,0 +1,840 @@
+
+import { useEffect, useMemo, useRef, useState, type ChangeEvent, type SyntheticEvent } from "react";
+import {
+  EVENEMENTS_INIT,
+  IDEES_INIT,
+  INFOS_STATUTS,
+  MEMBRES_INIT,
+  PARTENAIRES,
+  type Evenement,
+  type Idee,
+  type Membre,
+  type NiveauSanction,
+  type Sexe,
+  type StatutAdherent,
+} from "./data/clubData";
+import { supabase, type ProfilAuth } from "./lib/supabase";
+import { AuthModal } from "./components/AuthModal";
+import { TopTab } from "./components/TopTab";
+
+type Onglet = "accueil" | "calendrier" | "classements" | "club" | "profil" | "bureau";
+type ModeSession = "bureau" | "membre" | "inscription";
+
+interface ProfilSupabase {
+  id: string;
+  email: string | null;
+  role: "bureau" | "membre";
+  prenom: string | null;
+  nom: string | null;
+  pseudo: string | null;
+  telephone: string | null;
+  age: number | null;
+  sexe: string | null;
+}
+
+function lireStockage<T>(cle: string, valeurDefaut: T): T {
+  try {
+    const valeur = localStorage.getItem(cle);
+    return valeur ? (JSON.parse(valeur) as T) : valeurDefaut;
+  } catch {
+    return valeurDefaut;
+  }
+}
+
+export default function App() {
+  const [profilAuth, setProfilAuth] = useState<ProfilAuth | null>(null);
+  const [profilDb, setProfilDb] = useState<ProfilSupabase | null>(null);
+  const [verificationSession, setVerificationSession] = useState(true);
+  const [showAuthModal, setShowAuthModal] = useState(false);
+  const [authInitialMode, setAuthInitialMode] = useState<"connexion" | "inscription">("connexion");
+
+  // État d'édition du profil personnel
+  const [editionProfil, setEditionProfil] = useState(false);
+  const [sauvegardeEnCours, setSauvegardeEnCours] = useState(false);
+  const [formProfil, setFormProfil] = useState({
+    prenom: "",
+    nom: "",
+    pseudo: "",
+    telephone: "",
+    age: "",
+    sexe: "Homme" as Sexe,
+  });
+
+  useEffect(() => {
+    let actif = true;
+
+    const chargerProfil = async (userId: string, email: string | null) => {
+      const { data, error } = await supabase
+        .from("profils")
+        .select("id, email, role, prenom, nom, pseudo, telephone, age, sexe")
+        .eq("id", userId)
+        .maybeSingle();
+
+      if (!actif) return;
+
+      const roleFinal: "bureau" | "membre" = data?.role === "bureau" ? "bureau" : "membre";
+      setProfilAuth({
+        id: userId,
+        email: data?.email ?? email,
+        role: roleFinal,
+      });
+
+      if (!error && data) {
+        const p: ProfilSupabase = {
+          id: data.id,
+          email: data.email ?? email,
+          role: roleFinal,
+          prenom: data.prenom ?? null,
+          nom: data.nom ?? null,
+          pseudo: data.pseudo ?? null,
+          telephone: data.telephone ?? null,
+          age: typeof data.age === "number" ? data.age : null,
+          sexe: data.sexe ?? null,
+        };
+        setProfilDb(p);
+        setFormProfil({
+          prenom: p.prenom ?? "",
+          nom: p.nom ?? "",
+          pseudo: p.pseudo ?? email?.split("@")[0] ?? "",
+          telephone: p.telephone ?? "",
+          age: p.age ? String(p.age) : "",
+          sexe: (p.sexe as Sexe) || "Homme",
+        });
+      } else {
+        setProfilDb({
+          id: userId,
+          email,
+          role: roleFinal,
+          prenom: null,
+          nom: null,
+          pseudo: email?.split("@")[0] ?? null,
+          telephone: null,
+          age: null,
+          sexe: null,
+        });
+      }
+      setVerificationSession(false);
+    };
+
+    supabase.auth.getSession().then(({ data }) => {
+      const user = data.session?.user;
+      if (user) {
+        chargerProfil(user.id, user.email ?? null);
+      } else if (actif) {
+        setVerificationSession(false);
+      }
+    });
+
+    const { data: listener } = supabase.auth.onAuthStateChange((_event, session) => {
+      const user = session?.user;
+      if (!user) {
+        setProfilAuth(null);
+        setProfilDb(null);
+        setEditionProfil(false);
+        setVerificationSession(false);
+        return;
+      }
+      chargerProfil(user.id, user.email ?? null);
+    });
+
+    return () => {
+      actif = false;
+      listener.subscription.unsubscribe();
+    };
+  }, []);
+
+  const lienInscriptionInitial = useMemo(() => {
+    const params = new URLSearchParams(window.location.search);
+    return params.get("inscription") === "1";
+  }, []);
+
+  const [modeSession, setModeSession] = useState<ModeSession>(
+    lienInscriptionInitial ? "inscription" : "membre",
+  );
+  const [onglet, setOnglet] = useState<Onglet>("accueil");
+  const [membres, setMembres] = useState<Membre[]>(() =>
+    lireStockage("opc-membres-v2", MEMBRES_INIT),
+  );
+  const [membreConnecteId, setMembreConnecteId] = useState<string>(() =>
+    lireStockage("opc-session-id", "m1"),
+  );
+  const [evenements, setEvenements] = useState<Evenement[]>(() =>
+    lireStockage("opc-evenements-v2", EVENEMENTS_INIT),
+  );
+  const [idees, setIdees] = useState<Idee[]>(() =>
+    lireStockage("opc-idees-v2", IDEES_INIT),
+  );
+  const [texteIdee, setTexteIdee] = useState("");
+  const [filtre, setFiltre] = useState("tous");
+ 
+const [sousClub] = useState<"reglement" | "idees" | "partenaires">("reglement");
+  const [message, setMessage] = useState<string | null>(null);
+  const timerMessage = useRef<number | null>(null);
+
+  // Formulaire d'inscription nouveau membre
+  const [form, setForm] = useState({
+    nom: "",
+    prenom: "",
+    pseudo: "",
+    age: "30",
+    sexe: "Homme" as Sexe,
+    telephone: "",
+    email: "",
+    photoUrl: "",
+    assoConnectOk: true,
+  });
+  const [dossierEnvoyeId, setDossierEnvoyeId] = useState<string | null>(null);
+
+  useEffect(() => localStorage.setItem("opc-membres-v2", JSON.stringify(membres)), [membres]);
+  useEffect(() => localStorage.setItem("opc-session-id", JSON.stringify(membreConnecteId)), [membreConnecteId]);
+  useEffect(() => localStorage.setItem("opc-evenements-v2", JSON.stringify(evenements)), [evenements]);
+  useEffect(() => localStorage.setItem("opc-idees-v2", JSON.stringify(idees)), [idees]);
+
+  useEffect(() => () => {
+    if (timerMessage.current !== null) window.clearTimeout(timerMessage.current);
+  }, []);
+
+  const notifier = (texte: string) => {
+    setMessage(texte);
+    if (timerMessage.current !== null) window.clearTimeout(timerMessage.current);
+    timerMessage.current = window.setTimeout(() => setMessage(null), 2800);
+  };
+
+  const compteActif =
+    membres.find((m) => m.id === membreConnecteId) ??
+    membres.find((m) => m.statut === "actif") ??
+    membres[0];
+
+  const estConnecte = Boolean(profilAuth);
+  const estBureau = profilAuth?.role === "bureau";
+  const aAccesClub = estConnecte && modeSession !== "inscription";
+
+  const pseudoAffiche = profilDb?.pseudo || profilAuth?.email?.split("@")[0] || "Membre";
+  const statutAffiche = estConnecte ? "actif" : "visiteur";
+
+  const ouvrirAuth = (mode: "connexion" | "inscription") => {
+    setAuthInitialMode(mode);
+    setShowAuthModal(true);
+  };
+
+  const enregistrerProfilSupabase = async (e: SyntheticEvent<HTMLFormElement>) => {
+    e.preventDefault();
+    if (!profilAuth) {
+      notifier("Connecte-toi d'abord avec ton compte Supabase.");
+      return;
+    }
+    setSauvegardeEnCours(true);
+    const ageNum = formProfil.age.trim() ? Number(formProfil.age) : null;
+    const payload = {
+      prenom: formProfil.prenom.trim() || null,
+      nom: formProfil.nom.trim() || null,
+      pseudo: formProfil.pseudo.trim() || null,
+      telephone: formProfil.telephone.trim() || null,
+      age: ageNum && Number.isFinite(ageNum) ? ageNum : null,
+      sexe: formProfil.sexe,
+    };
+
+    const { error } = await supabase
+      .from("profils")
+      .update(payload)
+      .eq("id", profilAuth.id);
+
+    setSauvegardeEnCours(false);
+
+    if (error) {
+      notifier(`Erreur sauvegarde : ${error.message}`);
+      return;
+    }
+
+    setProfilDb((prev) =>
+      prev
+        ? {
+            ...prev,
+            ...payload,
+          }
+        : null,
+    );
+    setEditionProfil(false);
+    notifier("Profil enregistré dans Supabase !");
+  };
+
+  const handlePhotoChange = (e: ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    if (file.size > 1_500_000) {
+      notifier("Photo trop lourde (max 1,5 Mo).");
+      return;
+    }
+    const reader = new FileReader();
+    reader.onload = () => {
+      if (typeof reader.result === "string") {
+        setForm((prev) => ({ ...prev, photoUrl: reader.result as string }));
+      }
+    };
+    reader.readAsDataURL(file);
+  };
+
+  const soumettreInscription = (e: SyntheticEvent<HTMLFormElement>) => {
+    e.preventDefault();
+    const ageNum = Number(form.age);
+    if (!form.nom.trim() || !form.prenom.trim() || !form.pseudo.trim() || !form.email.trim()) {
+      notifier("Merci de remplir nom, prénom, pseudo et e-mail.");
+      return;
+    }
+    const nouveau: Membre = {
+      id: `m-${Date.now()}`,
+      nom: form.nom.trim(),
+      prenom: form.prenom.trim(),
+      pseudo: form.pseudo.trim(),
+      age: Number.isFinite(ageNum) && ageNum > 0 ? ageNum : 18,
+      sexe: form.sexe,
+      telephone: form.telephone.trim(),
+      email: form.email.trim(),
+      photoUrl: form.photoUrl || undefined,
+      role: "membre",
+      statut: "en_attente",
+      sanction: "aucun",
+      assoConnectOk: form.assoConnectOk,
+      pointsRegulier: 0,
+      jetonsSecondaire: 0,
+      pointsInterclub: 0,
+    };
+    setMembres((prev) => [nouveau, ...prev]);
+    setMembreConnecteId(nouveau.id);
+    setDossierEnvoyeId(nouveau.id);
+    setModeSession("membre");
+    notifier("Demande envoyée au Bureau pour validation.");
+  };
+
+  const changerStatut = (id: string, statut: StatutAdherent) => {
+    if (!estBureau) return;
+    setMembres((prev) => prev.map((m) => (m.id === id ? { ...m, statut } : m)));
+    notifier(`Statut mis à jour : ${statut}`);
+  };
+
+  const toggleAssoConnect = (id: string) => {
+    if (!estBureau) return;
+    setMembres((prev) => prev.map((m) => (m.id === id ? { ...m, assoConnectOk: !m.assoConnectOk } : m)));
+  };
+
+  const sanctionProgressive = (id: string) => {
+    if (!estBureau) return;
+    setMembres((prev) =>
+      prev.map((m) => {
+        if (m.id !== id) return m;
+        const ordre: Record<NiveauSanction, { next: NiveauSanction; statut: StatutAdherent; label: string }> = {
+          aucun: { next: "avertissement_1", statut: m.statut, label: "1er avertissement (oral)" },
+          avertissement_1: { next: "avertissement_2", statut: "exclu_temp", label: "2e avertissement (exclusion temporaire)" },
+          avertissement_2: { next: "exclusion_definitive", statut: "radie", label: "Exclusion définitive / radiation" },
+          exclusion_definitive: { next: "exclusion_definitive", statut: "radie", label: "Déjà radié" },
+        };
+        const res = ordre[m.sanction];
+        notifier(res.label);
+        return { ...m, sanction: res.next, statut: res.statut };
+      }),
+    );
+  };
+
+  const toggleInscriptionTournoi = (evId: string) => {
+    if (!aAccesClub || !profilAuth) return;
+    const acteurId = profilAuth.id;
+    setEvenements((prev) =>
+      prev.map((ev) => {
+        if (ev.id !== evId) return ev;
+        const deja = ev.inscrits.includes(acteurId);
+        if (!deja && ev.placesMax && ev.inscrits.length >= ev.placesMax) {
+          notifier("Complet !");
+          return ev;
+        }
+        return {
+          ...ev,
+          inscrits: deja ? ev.inscrits.filter((x) => x !== acteurId) : [...ev.inscrits, acteurId],
+        };
+      }),
+    );
+    notifier("Inscription au tournoi mise à jour.");
+  };
+
+  const copierLienInscription = async () => {
+    const url = `${window.location.origin}${window.location.pathname}?inscription=1`;
+    try {
+      await navigator.clipboard.writeText(url);
+      notifier("Lien d'inscription copié !");
+    } catch {
+      notifier(url);
+    }
+  };
+
+  const demandesEnAttente = membres.filter((m) => m.statut === "en_attente");
+  const prochaine = [...evenements].sort((a, b) => a.dateIso.localeCompare(b.dateIso))[0];
+  const evenementsFiltres = filtre === "tous" ? evenements : evenements.filter((e) => e.type === filtre);
+
+
+  const acteurId = profilAuth?.id ?? "";
+
+  // Écran d'accueil public (visiteur non connecté) : uniquement entête, logo en arrière-plan, Connexion & Créer un compte
+  if (!verificationSession && !estConnecte && !lienInscriptionInitial) {
+    return (
+      <div
+        className="relative flex min-h-screen flex-col justify-between overflow-hidden bg-cover bg-center bg-fixed text-slate-100"
+        style={{
+          backgroundImage:
+            "linear-gradient(rgba(7,13,20,0.82), rgba(7,13,20,0.94)), url('/fond-opc.jpg')",
+        }}
+      >
+       
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-0 flex items-center justify-center p-6"
+        >
+          <img
+  src="/opc-badge.png"
+  alt="Logo OPC 19"
+  className="h-10 w-10 rounded-full border border-cyan-400/60 object-cover"
+/>
+        </div>
+
+        <header className="relative z-10 flex items-center justify-between border-b border-cyan-500/20 bg-[#070D14]/90 px-4 py-3 backdrop-blur-sm">
+          <div className="flex items-center gap-3">
+            <img
+            src="/opc-badge.png"
+            alt="Logo OPC 19"
+            className="h-10 w-10 rounded-full border border-cyan-400/60 object-cover"
+          />
+            <div>
+              <p className="text-sm font-black tracking-wide">OPC 19 • TEAM GOLLUM</p>
+              <p className="text-[11px] text-cyan-300">Espace réservé aux membres</p>
+            </div>
+          </div>
+        </header>
+
+        {message && (
+          <div
+            role="status"
+            className="fixed left-1/2 top-16 z-50 -translate-x-1/2 rounded-full bg-cyan-400 px-4 py-2 text-xs font-bold text-slate-950"
+          >
+            {message}
+          </div>
+        )}
+
+        <main className="relative z-10 mx-auto flex w-full max-w-md flex-1 flex-col items-center justify-center px-4 py-10 text-center">
+          <div className="w-full space-y-5 rounded-3xl border border-cyan-500/25 bg-[#0A1622]/85 p-6 shadow-2xl backdrop-blur-md">
+            <img
+  src="/opc-badge.png"
+  alt="Badge OPC 19"
+  className="mx-auto h-28 w-28 rounded-full border-2 border-cyan-400/70 object-cover shadow-xl"
+/>
+            <div className="space-y-1">
+              <h1 className="text-xl font-black tracking-wide text-white">
+                OPC 19 • TEAM GOLLUM
+              </h1>
+              <p className="text-xs text-slate-300">
+                Connecte-toi ou crée ton compte pour accéder au club.
+              </p>
+            </div>
+
+            <div className="grid grid-cols-2 gap-2.5 pt-1">
+              <button
+                type="button"
+                onClick={() => ouvrirAuth("connexion")}
+                className="rounded-xl bg-amber-400 px-4 py-3 text-sm font-extrabold text-slate-950 hover:bg-amber-300"
+              >
+                Connexion
+              </button>
+              <button
+                type="button"
+                onClick={() => ouvrirAuth("inscription")}
+                className="rounded-xl border border-cyan-400/50 bg-cyan-500/15 px-4 py-3 text-sm font-bold text-cyan-200 hover:bg-cyan-500/25"
+              >
+                Créer un compte
+              </button>
+            </div>
+          </div>
+        </main>
+
+        <footer className="relative z-10 py-3 text-center text-[11px] text-slate-400">
+          Association Officiel Poker Club • Corrèze (19)
+        </footer>
+
+        {showAuthModal && (
+          <AuthModal
+            initialMode={authInitialMode}
+            onClose={() => setShowAuthModal(false)}
+            onSuccess={(msg) => notifier(msg)}
+          />
+        )}
+      </div>
+    );
+  }
+
+  return (
+    <div
+      className="min-h-screen bg-cover bg-center bg-fixed pb-24 text-slate-100"
+      style={{
+        backgroundImage:
+          "linear-gradient(rgba(7,13,20,0.78), rgba(7,13,20,0.92)), url('/fond-opc.jpg')",
+      }}
+    >
+      <header className="sticky top-0 z-30 flex items-center justify-between border-b border-cyan-500/20 bg-[#070D14]/95 px-4 py-3">
+        <div className="flex items-center gap-3">
+          <img
+  src="/opc-badge.png"
+  alt="Logo OPC 19"
+  className="h-10 w-10 rounded-full border border-cyan-400/60 object-cover"
+/>
+          <div>
+            <p className="text-sm font-black">OPC 19 • TEAM GOLLUM</p>
+            <p className="text-[11px] text-cyan-300">
+              {pseudoAffiche} ({statutAffiche})
+            </p>
+          </div>
+        </div>
+        <div className="flex items-center gap-2">
+          {profilAuth ? (
+            <>
+              <span
+                className={`rounded-full border px-3 py-1 text-xs font-semibold ${
+                  profilAuth.role === "bureau"
+                    ? "border-amber-400/40 bg-amber-400/20 text-amber-300"
+                    : "border-cyan-400/40 bg-cyan-400/20 text-cyan-300"
+                }`}
+              >
+                {profilAuth.role === "bureau" ? "Bureau" : "Membre"}
+              </span>
+              <button
+                type="button"
+                onClick={() => supabase.auth.signOut()}
+                className="rounded-lg border border-slate-600 bg-slate-800/80 px-3 py-1.5 text-xs font-medium text-slate-200 hover:bg-slate-700"
+              >
+                Déconnexion
+              </button>
+            </>
+          ) : (
+            <button
+              type="button"
+              onClick={() => ouvrirAuth("connexion")}
+              className="rounded-lg bg-amber-400 px-3 py-1.5 text-xs font-semibold text-slate-950 hover:bg-amber-300"
+            >
+              Connexion
+            </button>
+          )}
+        </div>
+      </header>
+
+      {message && (
+        <div role="status" className="fixed left-1/2 top-16 z-50 -translate-x-1/2 rounded-full bg-cyan-400 px-4 py-2 text-xs font-bold text-slate-950">
+          {message}
+        </div>
+      )}
+
+      <main className="mx-auto max-w-xl space-y-4 px-4 pt-4">
+        {modeSession === "inscription" && (
+          <form onSubmit={soumettreInscription} className="space-y-3 rounded-2xl border border-cyan-400/30 bg-[#111A24] p-4">
+            <h1 className="text-lg font-extrabold text-cyan-300">Fiche d’inscription — OPC 19</h1>
+            <p className="text-xs text-slate-300">
+              Après validation, ton dossier est transmis au Bureau. L’inscription officielle passe par AssoConnect (don libre).
+            </p>
+            <div className="grid grid-cols-2 gap-2">
+              <input required placeholder="Nom *" value={form.nom} onChange={(e) => setForm({ ...form, nom: e.target.value })} className="rounded-xl border border-slate-700 bg-[#0B121A] px-3 py-2 text-sm" />
+              <input required placeholder="Prénom *" value={form.prenom} onChange={(e) => setForm({ ...form, prenom: e.target.value })} className="rounded-xl border border-slate-700 bg-[#0B121A] px-3 py-2 text-sm" />
+              <input required placeholder="Pseudo *" value={form.pseudo} onChange={(e) => setForm({ ...form, pseudo: e.target.value })} className="rounded-xl border border-slate-700 bg-[#0B121A] px-3 py-2 text-sm" />
+              <input required type="number" min={16} max={110} placeholder="Âge *" value={form.age} onChange={(e) => setForm({ ...form, age: e.target.value })} className="rounded-xl border border-slate-700 bg-[#0B121A] px-3 py-2 text-sm" />
+              <select value={form.sexe} onChange={(e) => setForm({ ...form, sexe: e.target.value as Sexe })} className="rounded-xl border border-slate-700 bg-[#0B121A] px-3 py-2 text-sm">
+                <option value="Homme">Homme</option>
+                <option value="Femme">Femme</option>
+                <option value="Autre / Non précisé">Autre / Non précisé</option>
+              </select>
+              <input type="tel" placeholder="Téléphone" value={form.telephone} onChange={(e) => setForm({ ...form, telephone: e.target.value })} className="rounded-xl border border-slate-700 bg-[#0B121A] px-3 py-2 text-sm" />
+            </div>
+            <input required type="email" placeholder="Adresse e-mail *" value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value })} className="w-full rounded-xl border border-slate-700 bg-[#0B121A] px-3 py-2 text-sm" />
+            <label className="block text-xs text-slate-300">
+              Photo (optionnelle)
+              <input type="file" accept="image/*" onChange={handlePhotoChange} className="mt-1 block w-full text-xs text-slate-400" />
+            </label>
+            {form.photoUrl && <img src={form.photoUrl} alt="Aperçu" className="h-16 w-16 rounded-full border border-cyan-400 object-cover" />}
+            <label className="flex items-center gap-2 text-xs text-slate-300">
+              <input type="checkbox" checked={form.assoConnectOk} onChange={(e) => setForm({ ...form, assoConnectOk: e.target.checked })} />
+              J’ai effectué ma démarche sur AssoConnect
+            </label>
+            <button type="submit" className="w-full rounded-xl bg-amber-400 py-3 text-sm font-extrabold text-slate-950">
+              Envoyer ma demande au Bureau
+            </button>
+          </form>
+        )}
+
+        {modeSession !== "inscription" && !aAccesClub && (
+          <section className="space-y-2 rounded-2xl border border-amber-400/40 bg-[#111A24] p-4">
+            <h1 className="text-base font-extrabold text-amber-300">Accès joueurs restreint</h1>
+            <p className="text-xs text-slate-300">
+              Statut actuel : <strong>{compteActif?.statut}</strong>.
+              {dossierEnvoyeId === compteActif?.id ? " Ton dossier est bien en attente de validation par le Bureau." : ""}
+            </p>
+          </section>
+        )}
+
+        {aAccesClub && onglet === "accueil" && prochaine && (
+          <section className="space-y-3 rounded-2xl border border-cyan-400/30 bg-[#102236] p-4">
+            <p className="text-xs font-bold uppercase text-cyan-300">Prochaine épreuve</p>
+            <h1 className="text-lg font-extrabold">{prochaine.titre}</h1>
+            <p className="text-xs text-slate-300">{prochaine.dateIso.replace("T", " • ")} — {prochaine.lieu}</p>
+            <button type="button" onClick={() => toggleInscriptionTournoi(prochaine.id)} className="w-full rounded-xl bg-amber-400 py-3 text-sm font-extrabold text-slate-950">
+              {prochaine.inscrits.includes(acteurId) ? "Inscrit (cliquer pour se désister)" : "S'inscrire au tournoi"}
+            </button>
+          </section>
+        )}
+
+        {aAccesClub && onglet === "calendrier" && (
+          <section className="space-y-2">
+            <div className="flex gap-1.5 overflow-x-auto pb-1">
+              {[["tous", "Tous"], ["regulier", "Jeudi"], ["interclub", "Interclub"], ["main_event", "Main Event"]].map(([k, l]) => (
+                <button key={k} type="button" onClick={() => setFiltre(k)} className={`rounded-full px-3 py-1.5 text-xs font-bold ${filtre === k ? "bg-cyan-400 text-slate-950" : "bg-[#111A24] text-slate-300"}`}>
+                  {l}
+                </button>
+              ))}
+            </div>
+            {evenementsFiltres.map((ev) => (
+              <div key={ev.id} className="flex items-center justify-between rounded-2xl border border-slate-800 bg-[#111A24] p-4">
+                <div>
+                  <p className="text-sm font-bold">{ev.titre}</p>
+                  <p className="text-xs text-slate-400">{ev.dateIso.replace("T", " • ")} — {ev.lieu}</p>
+                </div>
+                <button type="button" onClick={() => toggleInscriptionTournoi(ev.id)} className="rounded-lg bg-cyan-400 px-3 py-1.5 text-xs font-bold text-slate-950">
+                  {ev.inscrits.includes(acteurId) ? "Inscrit" : "S'inscrire"}
+                </button>
+              </div>
+            ))}
+              {aAccesClub && (onglet as string) === "classements" && (
+        <section className="space-y-3">
+          <TopTab isBureau={profilAuth?.role === "bureau"} />
+        </section>
+      )}
+            {sousClub === "reglement" && (
+              <div className="rounded-2xl border border-slate-800 bg-[#111A24] p-4 text-xs text-slate-300">
+                Règlement intérieur OPC (Poker, Tarot, Belote) : fair-play, ponctualité le jeudi soir, respect des décisions de table.
+              </div>
+            )}
+            {sousClub === "idees" && (
+              <div className="space-y-2">
+                <div className="flex gap-2">
+                  <input value={texteIdee} onChange={(e) => setTexteIdee(e.target.value)} placeholder="Déposer une idée..." className="flex-1 rounded-xl border border-slate-700 bg-[#111A24] px-3 py-2 text-sm" />
+                  <button type="button" onClick={() => {
+                    if (!texteIdee.trim()) return;
+                    setIdees((prev) => [{ id: String(Date.now()), auteur: pseudoAffiche, texte: texteIdee.trim(), votes: 1, statut: "En attente" }, ...prev]);
+                    setTexteIdee("");
+                  }} className="rounded-xl bg-amber-400 px-3 text-sm font-bold text-slate-950">Envoyer</button>
+                </div>
+                {idees.map((idItem) => (
+                  <div key={idItem.id} className="flex items-center justify-between rounded-2xl border border-slate-800 bg-[#111A24] p-3">
+                    <div>
+                      <p className="text-sm font-bold">{idItem.texte}</p>
+                      <p className="text-[11px] text-slate-400">{idItem.auteur}</p>
+                    </div>
+                    <button type="button" onClick={() => setIdees((prev) => prev.map((x) => (x.id === idItem.id ? { ...x, votes: x.votes + 1 } : x)))} className="rounded-lg border border-cyan-400/40 px-3 py-1.5 text-xs font-bold text-cyan-200">
+                      {idItem.votes} vote(s)
+                    </button>
+                  </div>
+                ))}
+              </div>
+            )}
+            {sousClub === "partenaires" && PARTENAIRES.map((p) => (
+              <div key={p.nom} className="flex justify-between rounded-2xl border border-slate-800 bg-[#111A24] p-4">
+                <span className="font-bold">{p.nom}</span>
+                <span className="text-xs text-amber-300">{p.role}</span>
+              </div>
+            ))}
+          </section>
+        )}
+
+        {modeSession !== "inscription" && onglet === "profil" && (
+          <section className="space-y-3 rounded-2xl border border-slate-800 bg-[#111A24] p-4 text-xs text-slate-300">
+            <div className="flex items-center justify-between">
+              <h1 className="text-base font-extrabold text-white">Mon inscription & données personnelles</h1>
+              {profilAuth && !editionProfil && (
+                <button
+                  type="button"
+                  onClick={() => setEditionProfil(true)}
+                  className="rounded-lg bg-cyan-400 px-3 py-1.5 text-xs font-bold text-slate-950 hover:bg-cyan-300"
+                >
+                  Modifier
+                </button>
+              )}
+            </div>
+
+            {!profilAuth ? (
+              <div className="space-y-2 rounded-xl border border-amber-400/30 bg-[#0B121A] p-3">
+                <p className="text-amber-200">
+                  Connecte-toi avec ton compte Supabase pour charger et modifier tes vraies informations.
+                </p>
+                <button
+                  type="button"
+                  onClick={() => ouvrirAuth("connexion")}
+                  className="rounded-lg bg-amber-400 px-3 py-1.5 text-xs font-bold text-slate-950"
+                >
+                  Se connecter
+                </button>
+              </div>
+            ) : editionProfil ? (
+              <form onSubmit={enregistrerProfilSupabase} className="space-y-3">
+                <div className="grid grid-cols-2 gap-2">
+                  <input
+                    placeholder="Prénom"
+                    value={formProfil.prenom}
+                    onChange={(e) => setFormProfil({ ...formProfil, prenom: e.target.value })}
+                    className="rounded-xl border border-slate-700 bg-[#0B121A] px-3 py-2 text-sm text-white"
+                  />
+                  <input
+                    placeholder="Nom"
+                    value={formProfil.nom}
+                    onChange={(e) => setFormProfil({ ...formProfil, nom: e.target.value })}
+                    className="rounded-xl border border-slate-700 bg-[#0B121A] px-3 py-2 text-sm text-white"
+                  />
+                  <input
+                    placeholder="Pseudo"
+                    value={formProfil.pseudo}
+                    onChange={(e) => setFormProfil({ ...formProfil, pseudo: e.target.value })}
+                    className="rounded-xl border border-slate-700 bg-[#0B121A] px-3 py-2 text-sm text-white"
+                  />
+                  <input
+                    placeholder="Téléphone"
+                    value={formProfil.telephone}
+                    onChange={(e) => setFormProfil({ ...formProfil, telephone: e.target.value })}
+                    className="rounded-xl border border-slate-700 bg-[#0B121A] px-3 py-2 text-sm text-white"
+                  />
+                  <input
+                    type="number"
+                    min={16}
+                    max={110}
+                    placeholder="Âge"
+                    value={formProfil.age}
+                    onChange={(e) => setFormProfil({ ...formProfil, age: e.target.value })}
+                    className="rounded-xl border border-slate-700 bg-[#0B121A] px-3 py-2 text-sm text-white"
+                  />
+                  <select
+                    value={formProfil.sexe}
+                    onChange={(e) => setFormProfil({ ...formProfil, sexe: e.target.value as Sexe })}
+                    className="rounded-xl border border-slate-700 bg-[#0B121A] px-3 py-2 text-sm text-white"
+                  >
+                    <option value="Homme">Homme</option>
+                    <option value="Femme">Femme</option>
+                    <option value="Autre / Non précisé">Autre / Non précisé</option>
+                  </select>
+                </div>
+                <div className="flex gap-2">
+                  <button
+                    type="submit"
+                    disabled={sauvegardeEnCours}
+                    className="flex-1 rounded-xl bg-amber-400 py-2.5 text-sm font-extrabold text-slate-950 disabled:opacity-60"
+                  >
+                    {sauvegardeEnCours ? "Enregistrement..." : "Enregistrer"}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setEditionProfil(false)}
+                    className="rounded-xl border border-slate-700 bg-slate-800 px-4 py-2.5 text-sm font-bold text-slate-200"
+                  >
+                    Annuler
+                  </button>
+                </div>
+              </form>
+            ) : (
+              <div className="space-y-1.5">
+                <p>
+                  Identité :{" "}
+                  <strong>
+                    {profilDb?.prenom || profilDb?.nom
+                      ? `${profilDb?.prenom ?? ""} ${profilDb?.nom ?? ""}`.trim()
+                      : "Non renseignée"}
+                  </strong>{" "}
+                  ({pseudoAffiche})
+                </p>
+                <p>
+                  Âge / Sexe : {profilDb?.age ? `${profilDb.age} ans` : "Non renseigné"} •{" "}
+                  {profilDb?.sexe || "Non renseigné"}
+                </p>
+                <p>
+                  Contact : {profilDb?.email ?? profilAuth.email ?? "Non renseigné"} •{" "}
+                  {profilDb?.telephone || "Non renseigné"}
+                </p>
+                <p>
+                  Rôle : <strong className="text-amber-300">{profilAuth.role}</strong> • Statut :{" "}
+                  <strong>actif</strong>
+                </p>
+              </div>
+            )}
+          </section>
+        )}
+
+        {onglet === "bureau" && estBureau && (
+          <section className="space-y-4">
+            <div className="flex items-center justify-between rounded-2xl border border-amber-400/40 bg-[#111A24] p-4">
+              <div>
+                <h1 className="text-sm font-extrabold text-amber-300">Lien d’inscription membres</h1>
+                <p className="text-xs text-slate-400">{demandesEnAttente.length} demande(s) en attente</p>
+              </div>
+              <button type="button" onClick={copierLienInscription} className="rounded-xl bg-cyan-400 px-3 py-2 text-xs font-bold text-slate-950">
+                Copier le lien
+              </button>
+            </div>
+
+            <div className="space-y-2 rounded-2xl border border-slate-800 bg-[#111A24] p-4 text-xs text-slate-300">
+              <p className="font-bold text-white">{INFOS_STATUTS.titre}</p>
+              <p>{INFOS_STATUTS.siege} • MAJ {INFOS_STATUTS.maj} • {INFOS_STATUTS.inscription}</p>
+            </div>
+
+            <div className="space-y-3 rounded-2xl border border-slate-800 bg-[#111A24] p-4">
+              <h2 className="text-sm font-extrabold">Validation & discipline</h2>
+              {membres.map((m) => (
+                <div key={m.id} className="space-y-2 rounded-xl border border-slate-800 bg-[#0B121A] p-3">
+                  <div className="flex items-center justify-between">
+                    <p className="text-sm font-bold">{m.pseudo} <span className="text-xs text-slate-400">({m.prenom} {m.nom} • {m.statut} • {m.sanction})</span></p>
+                    <button type="button" onClick={() => toggleAssoConnect(m.id)} className={`rounded px-2 py-0.5 text-[11px] ${m.assoConnectOk ? "bg-emerald-500/20 text-emerald-300" : "bg-slate-800 text-slate-400"}`}>
+                      AssoConnect {m.assoConnectOk ? "OK" : "Non"}
+                    </button>
+                  </div>
+                  <div className="flex flex-wrap gap-1.5">
+                    <button type="button" onClick={() => changerStatut(m.id, "actif")} className="rounded bg-emerald-600 px-2.5 py-1 text-xs font-bold">Valider</button>
+                    <button type="button" onClick={() => changerStatut(m.id, "refuse")} className="rounded bg-slate-700 px-2.5 py-1 text-xs font-bold">Refuser</button>
+                    <button type="button" onClick={() => sanctionProgressive(m.id)} className="rounded bg-amber-400 px-2.5 py-1 text-xs font-bold text-slate-950">Avertissement / Exclure</button>
+                    <button type="button" onClick={() => changerStatut(m.id, "radie")} className="rounded bg-rose-600 px-2.5 py-1 text-xs font-bold">Radiation</button>
+                  </div>
+                </div>
+              ))}
+            </div>
+          </section>
+        )}
+      </main>
+
+      <nav className="fixed inset-x-0 bottom-0 z-30 border-t border-slate-800 bg-[#070D14]/95">
+        <div className={`mx-auto grid max-w-xl text-[11px] font-semibold ${estBureau ? "grid-cols-6" : "grid-cols-5"}`}>
+          {[
+            ["accueil", "Accueil"],
+            ["calendrier", "Agenda"],
+            ["classements", "Top"],
+            ["club", "Club"],
+            ["profil", "Mon profil"],
+            ...(estBureau ? [["bureau", "Bureau"]] : []),
+          ].map(([k, label]) => (
+            <button
+              key={k}
+              type="button"
+              onClick={() => {
+                if (modeSession === "inscription") setModeSession("membre");
+                setOnglet(k as Onglet);
+              }}
+              className={`py-3 ${onglet === k && modeSession !== "inscription" ? "text-cyan-300" : "text-slate-400"}`}
+            >
+              {label}
+            </button>
+          ))}
+        </div>
+      </nav>
+      {showAuthModal && (
+        <AuthModal
+          initialMode={authInitialMode}
+          onClose={() => setShowAuthModal(false)}
+          onSuccess={(msg) => notifier(msg)}
+        />
+      )}
+    </div>
+  );
+}

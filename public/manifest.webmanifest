@@ -1,0 +1,17 @@
+{
+  "name": "OPC Larche, La Feuillade - Team Gollum",
+  "short_name": "OPC 19",
+  "description": "PWA du club de poker associatif OPC 19.",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#070D14",
+  "theme_color": "#00B8FF",
+  "icons": [
+    {
+      "src": "/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}
