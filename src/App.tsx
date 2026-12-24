@@ -1,4 +1,3 @@
-
 import { useEffect, useMemo, useRef, useState, type ChangeEvent, type SyntheticEvent } from "react";
 import {
   EVENEMENTS_INIT,
@@ -19,6 +18,7 @@ import { TopTab } from "./components/TopTab";
 
 type Onglet = "accueil" | "calendrier" | "classements" | "club" | "profil" | "bureau";
 type ModeSession = "bureau" | "membre" | "inscription";
+type SousClub = "reglement" | "idees" | "partenaires";
 
 interface ProfilSupabase {
   id: string;
@@ -166,8 +166,7 @@ export default function App() {
   );
   const [texteIdee, setTexteIdee] = useState("");
   const [filtre, setFiltre] = useState("tous");
- 
-const [sousClub] = useState<"reglement" | "idees" | "partenaires">("reglement");
+  const [sousClub, setSousClub] = useState<SousClub>("reglement");
   const [message, setMessage] = useState<string | null>(null);
   const timerMessage = useRef<number | null>(null);
 
@@ -369,7 +368,6 @@ const [sousClub] = useState<"reglement" | "idees" | "partenaires">("reglement");
   const prochaine = [...evenements].sort((a, b) => a.dateIso.localeCompare(b.dateIso))[0];
   const evenementsFiltres = filtre === "tous" ? evenements : evenements.filter((e) => e.type === filtre);
 
-
   const acteurId = profilAuth?.id ?? "";
 
   // Écran d'accueil public (visiteur non connecté) : uniquement entête, logo en arrière-plan, Connexion & Créer un compte
@@ -382,25 +380,24 @@ const [sousClub] = useState<"reglement" | "idees" | "partenaires">("reglement");
             "linear-gradient(rgba(7,13,20,0.82), rgba(7,13,20,0.94)), url('/fond-opc.jpg')",
         }}
       >
-       
         <div
           aria-hidden="true"
           className="pointer-events-none absolute inset-0 flex items-center justify-center p-6"
         >
           <img
-  src="/opc-badge.png"
-  alt="Logo OPC 19"
-  className="h-10 w-10 rounded-full border border-cyan-400/60 object-cover"
-/>
+            src="/opc-badge.png"
+            alt="Logo OPC 19"
+            className="h-10 w-10 rounded-full border border-cyan-400/60 object-cover"
+          />
         </div>
 
         <header className="relative z-10 flex items-center justify-between border-b border-cyan-500/20 bg-[#070D14]/90 px-4 py-3 backdrop-blur-sm">
           <div className="flex items-center gap-3">
             <img
-            src="/opc-badge.png"
-            alt="Logo OPC 19"
-            className="h-10 w-10 rounded-full border border-cyan-400/60 object-cover"
-          />
+              src="/opc-badge.png"
+              alt="Logo OPC 19"
+              className="h-10 w-10 rounded-full border border-cyan-400/60 object-cover"
+            />
             <div>
               <p className="text-sm font-black tracking-wide">OPC 19 • TEAM GOLLUM</p>
               <p className="text-[11px] text-cyan-300">Espace réservé aux membres</p>
@@ -420,10 +417,10 @@ const [sousClub] = useState<"reglement" | "idees" | "partenaires">("reglement");
         <main className="relative z-10 mx-auto flex w-full max-w-md flex-1 flex-col items-center justify-center px-4 py-10 text-center">
           <div className="w-full space-y-5 rounded-3xl border border-cyan-500/25 bg-[#0A1622]/85 p-6 shadow-2xl backdrop-blur-md">
             <img
-  src="/opc-badge.png"
-  alt="Badge OPC 19"
-  className="mx-auto h-28 w-28 rounded-full border-2 border-cyan-400/70 object-cover shadow-xl"
-/>
+              src="/opc-badge.png"
+              alt="Badge OPC 19"
+              className="mx-auto h-28 w-28 rounded-full border-2 border-cyan-400/70 object-cover shadow-xl"
+            />
             <div className="space-y-1">
               <h1 className="text-xl font-black tracking-wide text-white">
                 OPC 19 • TEAM GOLLUM
@@ -478,10 +475,10 @@ const [sousClub] = useState<"reglement" | "idees" | "partenaires">("reglement");
       <header className="sticky top-0 z-30 flex items-center justify-between border-b border-cyan-500/20 bg-[#070D14]/95 px-4 py-3">
         <div className="flex items-center gap-3">
           <img
-  src="/opc-badge.png"
-  alt="Logo OPC 19"
-  className="h-10 w-10 rounded-full border border-cyan-400/60 object-cover"
-/>
+            src="/opc-badge.png"
+            alt="Logo OPC 19"
+            className="h-10 w-10 rounded-full border border-cyan-400/60 object-cover"
+          />
           <div>
             <p className="text-sm font-black">OPC 19 • TEAM GOLLUM</p>
             <p className="text-[11px] text-cyan-300">
@@ -603,25 +600,65 @@ const [sousClub] = useState<"reglement" | "idees" | "partenaires">("reglement");
                 </button>
               </div>
             ))}
-              {aAccesClub && (onglet as string) === "classements" && (
-        <section className="space-y-3">
-          <TopTab isBureau={profilAuth?.role === "bureau"} />
-        </section>
-      )}
+          </section>
+        )}
+
+        {aAccesClub && onglet === "classements" && (
+          <section className="space-y-3">
+            <TopTab isBureau={profilAuth?.role === "bureau"} />
+          </section>
+        )}
+
+        {aAccesClub && onglet === "club" && (
+          <section className="space-y-3">
+            <div className="flex gap-1.5 overflow-x-auto pb-1">
+              {[
+                ["reglement", "Règlement"],
+                ["idees", "Idées"],
+                ["partenaires", "Partenaires"],
+              ].map(([k, l]) => (
+                <button
+                  key={k}
+                  type="button"
+                  onClick={() => setSousClub(k as SousClub)}
+                  className={`rounded-full px-3 py-1.5 text-xs font-bold ${
+                    sousClub === k ? "bg-cyan-400 text-slate-950" : "bg-[#111A24] text-slate-300"
+                  }`}
+                >
+                  {l}
+                </button>
+              ))}
+            </div>
+
             {sousClub === "reglement" && (
               <div className="rounded-2xl border border-slate-800 bg-[#111A24] p-4 text-xs text-slate-300">
                 Règlement intérieur OPC (Poker, Tarot, Belote) : fair-play, ponctualité le jeudi soir, respect des décisions de table.
               </div>
             )}
+
             {sousClub === "idees" && (
               <div className="space-y-2">
                 <div className="flex gap-2">
-                  <input value={texteIdee} onChange={(e) => setTexteIdee(e.target.value)} placeholder="Déposer une idée..." className="flex-1 rounded-xl border border-slate-700 bg-[#111A24] px-3 py-2 text-sm" />
-                  <button type="button" onClick={() => {
-                    if (!texteIdee.trim()) return;
-                    setIdees((prev) => [{ id: String(Date.now()), auteur: pseudoAffiche, texte: texteIdee.trim(), votes: 1, statut: "En attente" }, ...prev]);
-                    setTexteIdee("");
-                  }} className="rounded-xl bg-amber-400 px-3 text-sm font-bold text-slate-950">Envoyer</button>
+                  <input
+                    value={texteIdee}
+                    onChange={(e) => setTexteIdee(e.target.value)}
+                    placeholder="Déposer une idée..."
+                    className="flex-1 rounded-xl border border-slate-700 bg-[#111A24] px-3 py-2 text-sm"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => {
+                      if (!texteIdee.trim()) return;
+                      setIdees((prev) => [
+                        { id: String(Date.now()), auteur: pseudoAffiche, texte: texteIdee.trim(), votes: 1, statut: "En attente" },
+                        ...prev,
+                      ]);
+                      setTexteIdee("");
+                    }}
+                    className="rounded-xl bg-amber-400 px-3 text-sm font-bold text-slate-950"
+                  >
+                    Envoyer
+                  </button>
                 </div>
                 {idees.map((idItem) => (
                   <div key={idItem.id} className="flex items-center justify-between rounded-2xl border border-slate-800 bg-[#111A24] p-3">
@@ -629,19 +666,25 @@ const [sousClub] = useState<"reglement" | "idees" | "partenaires">("reglement");
                       <p className="text-sm font-bold">{idItem.texte}</p>
                       <p className="text-[11px] text-slate-400">{idItem.auteur}</p>
                     </div>
-                    <button type="button" onClick={() => setIdees((prev) => prev.map((x) => (x.id === idItem.id ? { ...x, votes: x.votes + 1 } : x)))} className="rounded-lg border border-cyan-400/40 px-3 py-1.5 text-xs font-bold text-cyan-200">
+                    <button
+                      type="button"
+                      onClick={() => setIdees((prev) => prev.map((x) => (x.id === idItem.id ? { ...x, votes: x.votes + 1 } : x)))}
+                      className="rounded-lg border border-cyan-400/40 px-3 py-1.5 text-xs font-bold text-cyan-200"
+                    >
                       {idItem.votes} vote(s)
                     </button>
                   </div>
                 ))}
               </div>
             )}
-            {sousClub === "partenaires" && PARTENAIRES.map((p) => (
-              <div key={p.nom} className="flex justify-between rounded-2xl border border-slate-800 bg-[#111A24] p-4">
-                <span className="font-bold">{p.nom}</span>
-                <span className="text-xs text-amber-300">{p.role}</span>
-              </div>
-            ))}
+
+            {sousClub === "partenaires" &&
+              PARTENAIRES.map((p) => (
+                <div key={p.nom} className="flex justify-between rounded-2xl border border-slate-800 bg-[#111A24] p-4">
+                  <span className="font-bold">{p.nom}</span>
+                  <span className="text-xs text-amber-300">{p.role}</span>
+                </div>
+              ))}
           </section>
         )}
 
