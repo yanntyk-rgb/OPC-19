@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type ChangeEvent, type SyntheticEvent } from "react";
+import { FondCartesConnecte } from "./components/FondCartesConnecte";
 import {
   EVENEMENTS_INIT,
   IDEES_INIT,
@@ -461,17 +462,22 @@ export default function App() {
           />
         )}
       </div>
-    );
+);
   }
 
   return (
     <div
-      className="min-h-screen bg-cover bg-center bg-fixed pb-24 text-slate-100"
-      style={{
-        backgroundImage:
-          "linear-gradient(rgba(7,13,20,0.78), rgba(7,13,20,0.92)), url('/fond-opc.jpg')",
-      }}
+      className="relative min-h-screen bg-cover bg-center bg-fixed pb-24 text-slate-100"
+      style={
+        estConnecte
+          ? undefined
+          : {
+              backgroundImage:
+                "linear-gradient(rgba(7,13,20,0.78), rgba(7,13,20,0.92)), url('/fond-opc.jpg')",
+            }
+      }
     >
+      {estConnecte && <FondCartesConnecte />}
       <header className="sticky top-0 z-30 flex items-center justify-between border-b border-cyan-500/20 bg-[#070D14]/95 px-4 py-3">
         <div className="flex items-center gap-3">
           <img
