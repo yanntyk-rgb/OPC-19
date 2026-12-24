@@ -1,6 +1,12 @@
 import { useEffect, useState } from "react";
 import { supabase } from "../lib/supabase";
-import { INTERCLUB_ETAPES_INFO, estJoueurOpc } from "../data/interclubOpc";
+import {
+  CALENDRIER_INTERCLUB_2026_27,
+  CLUBS_INTERCLUB_2026_27,
+  INTERCLUB_ETAPES_INFO,
+  REGLES_INTERCLUB_2026_27,
+  estJoueurOpc,
+} from "../data/interclubOpc";
 import { CLASSEMENT_JEUDI_INIT, type ResultatJeudi } from "../data/jeudiData";
 export interface LigneClassement {
   rang: number;
@@ -501,6 +507,44 @@ export function TopTab({ isBureau }: TopTabProps) {
                       ? "flex items-center justify-between rounded-xl border border-amber-400/70 bg-amber-500/15 px-3.5 py-2 text-sm"
                       : "flex items-center justify-between rounded-xl border border-slate-800 bg-[#111A24] px-3.5 py-2 text-sm"
                   }
+                  <div className="mt-4 space-y-3 rounded-lg border border-slate-700/70 bg-slate-900/60 p-4 text-sm text-slate-200">
+  <div className="flex flex-wrap items-center justify-between gap-2">
+    <h4 className="font-semibold text-amber-300">
+      Calendrier Interclub {REGLES_INTERCLUB_2026_27.saison}
+    </h4>
+    <span className="text-xs text-slate-400">
+      {CLUBS_INTERCLUB_2026_27.join(" • ")}
+    </span>
+  </div>
+
+  <div className="grid gap-2 sm:grid-cols-2">
+    {CALENDRIER_INTERCLUB_2026_27.map((etape) => (
+      <div
+        key={etape.etape}
+        className="rounded border border-slate-800 bg-slate-950/60 p-2.5"
+      >
+        <div className="font-medium text-white">{etape.titre}</div>
+        <div className="text-xs text-slate-300">{etape.dateLibelle}</div>
+        <div className="text-xs text-cyan-300">
+          Club hôte : {etape.clubHoteNom} ({etape.clubHoteCode})
+        </div>
+      </div>
+    ))}
+  </div>
+
+  <div className="space-y-1 border-t border-slate-800 pt-2 text-xs text-slate-300">
+    <p>{REGLES_INTERCLUB_2026_27.principe}</p>
+    <p>
+      Max/étape : {REGLES_INTERCLUB_2026_27.joueursMaxParEtape} joueurs •
+      Retenus/club : {REGLES_INTERCLUB_2026_27.joueursRetenusClub} • Formule :{" "}
+      <code className="text-amber-200">
+        {REGLES_INTERCLUB_2026_27.formulePointsIndividuels}
+      </code>
+    </p>
+    <p>{REGLES_INTERCLUB_2026_27.pointsKo.auDela}</p>
+    <p>{REGLES_INTERCLUB_2026_27.tableFinaleIndividuelle}</p>
+  </div>
+</div>
                 >
                   <div className="flex items-center gap-3">
                     <span className="w-7 font-bold text-amber-400">#{ligne.position}</span>
