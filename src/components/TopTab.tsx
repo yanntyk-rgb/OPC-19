@@ -8,6 +8,11 @@ import {
   estJoueurOpc,
 } from "../data/interclubOpc";
 import { CLASSEMENT_JEUDI_INIT, type ResultatJeudi } from "../data/jeudiData";
+import {
+  CAVE_MAX_GACHETTE,
+  STACK_INITIAL_GACHETTE,
+  calculerClassementGachette,
+} from "../data/laGachetteData";
 
 export interface LigneClassement {
   rang: number;
@@ -56,6 +61,9 @@ export function TopTab({ isBureau }: TopTabProps) {
     const valB = periodeJeudi === "general" ? b.totalGeneral : b[periodeJeudi];
     return valB - valA || a.rang - b.rang;
   });
+
+  const classementGachette = calculerClassementGachette();
+
   const [message, setMessage] = useState<string | null>(null);
 
   // Formulaire Bureau
@@ -175,8 +183,8 @@ export function TopTab({ isBureau }: TopTabProps) {
     },
     {
       id: "secondaire",
-      label: "Tournois Secondaires",
-      sousTitre: "Jetons acquis ou perdus sur la saison",
+      label: "La Gachette",
+      sousTitre: `Stack initial ${STACK_INITIAL_GACHETTE.toLocaleString("fr-FR")} • Cave max ${CAVE_MAX_GACHETTE.toLocaleString("fr-FR")}`,
     },
     {
       id: "interclub",
@@ -221,7 +229,7 @@ export function TopTab({ isBureau }: TopTabProps) {
               className="rounded-lg border border-slate-700 bg-slate-900 px-3 py-2 text-xs text-white"
             >
               <option value="jeudi">Tournoi du Jeudi</option>
-              <option value="secondaire">Tournoi Secondaire</option>
+              <option value="secondaire">La Gachette</option>
               <option value="interclub">Tournoi Interclub</option>
             </select>
             <input
@@ -263,7 +271,7 @@ export function TopTab({ isBureau }: TopTabProps) {
               onChange={(e) => setTexteClassement(e.target.value)}
               placeholder={
                 categorie === "secondaire"
-                  ? "Gollum;+14500\nFrodon;-3200"
+                  ? "Narco;+20000\nBrendon;0"
                   : "Gollum;120\nFrodon;95"
               }
               className="w-full rounded-lg border border-slate-700 bg-slate-900 px-3 py-2 text-xs text-white"
@@ -402,6 +410,82 @@ export function TopTab({ isBureau }: TopTabProps) {
                           </div>
                         )}
                       </>
+                    )}
+
+                    {cat.id === "secondaire" && (
+                      <div className="mt-2 space-y-3 rounded-2xl border border-slate-800 bg-[#0B121B] p-4">
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <div>
+                            <p className="text-sm font-bold text-amber-300">
+                              Classement La Gachette (saison en cours)
+                            </p>
+                            <p className="text-xs text-slate-400">
+                              Stack restant • Résultat net cumulé • Manches jouées
+                            </p>
+                          </div>
+                        </div>
+
+                        <div className="overflow-x-auto">
+                          <table className="w-full text-left text-xs">
+                            <thead>
+                              <tr className="border-b border-slate-800 text-slate-400">
+                                <th className="py-2 pr-2">#</th>
+                                <th className="py-2 pr-2">Joueur</th>
+                                <th className="py-2 pr-2 text-center">Manches</th>
+                                <th className="py-2 pr-2 text-right">Net</th>
+                                <th className="py-2 pr-2 text-right">Stack</th>
+                                <th className="py-2 text-right">Statut</th>
+                              </tr>
+                            </thead>
+                            <tbody>
+                              {classementGachette.map((ligne) => (
+                                <tr
+                                  key={ligne.joueur}
+                                  className="border-b border-slate-800/50 text-slate-200"
+                                >
+                                  <td className="py-1.5 pr-2 font-bold text-amber-400">
+                                    #{ligne.rang}
+                                  </td>
+                                  <td className="py-1.5 pr-2 font-semibold text-slate-100">
+                                    {ligne.joueur}
+                                  </td>
+                                  <td className="py-1.5 pr-2 text-center text-slate-300">
+                                    {ligne.manches}
+                                  </td>
+                                  <td
+                                    className={`py-1.5 pr-2 text-right font-mono ${
+                                      ligne.resultatCumule > 0
+                                        ? "text-emerald-400"
+                                        : ligne.resultatCumule < 0
+                                        ? "text-rose-400"
+                                        : "text-slate-400"
+                                    }`}
+                                  >
+                                    {ligne.resultatCumule > 0 ? "+" : ""}
+                                    {ligne.resultatCumule.toLocaleString("fr-FR")}
+                                  </td>
+                                  <td className="py-1.5 pr-2 text-right font-mono text-cyan-300">
+                                    {ligne.stackRestant.toLocaleString("fr-FR")}
+                                  </td>
+                                  <td className="py-1.5 text-right">
+                                    <span
+                                      className={`rounded px-1.5 py-0.5 text-[10px] font-semibold ${
+                                        ligne.statut === "Actif"
+                                          ? "bg-emerald-500/20 text-emerald-300"
+                                          : ligne.statut === "Éliminé"
+                                          ? "bg-rose-500/20 text-rose-300"
+                                          : "bg-slate-700/70 text-slate-300"
+                                      }`}
+                                    >
+                                      {ligne.statut}
+                                    </span>
+                                  </td>
+                                </tr>
+                              ))}
+                            </tbody>
+                          </table>
+                        </div>
+                      </div>
                     )}
 
                     {cat.id === "jeudi" && (
