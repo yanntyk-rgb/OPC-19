@@ -8,6 +8,7 @@ import {
   estJoueurOpc,
 } from "../data/interclubOpc";
 import { CLASSEMENT_JEUDI_INIT, type ResultatJeudi } from "../data/jeudiData";
+
 export interface LigneClassement {
   rang: number;
   pseudo: string;
@@ -15,7 +16,9 @@ export interface LigneClassement {
   jetons?: number;
   club?: string;
 }
+
 export type CategorieEpreuve = "jeudi" | "secondaire" | "interclub";
+
 export interface EpreuveResultat {
   id: string;
   categorie: CategorieEpreuve;
@@ -398,175 +401,200 @@ export function TopTab({ isBureau }: TopTabProps) {
                             </table>
                           </div>
                         )}
-                        {cat.id === "jeudi" && (
-        <div className="mt-4 space-y-3 rounded-2xl border border-slate-800 bg-[#0B121B] p-4">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <div>
-              <p className="text-sm font-bold text-amber-300">
-                Championnat du Jeudi — Trêve de Noël (au 17/12/2026)
-              </p>
-              <p className="text-xs text-slate-400">
-                Base + bonus podium (+3/+2/+1) + bounty (+2)
-              </p>
-            </div>
-            <div className="flex flex-wrap gap-1.5">
-              {(
-                [
-                  ["general", "Général"],
-                  ["sept", "Sept."],
-                  ["oct", "Oct."],
-                  ["nov", "Nov."],
-                  ["dec", "Déc."],
-                ] as const
-              ).map(([key, label]) => (
-                <button
-                  key={key}
-                  type="button"
-                  onClick={() => setPeriodeJeudi(key)}
-                  className={
-                    periodeJeudi === key
-                      ? "rounded-lg bg-amber-500 px-2.5 py-1 text-xs font-bold text-slate-950"
-                      : "rounded-lg border border-slate-700 px-2.5 py-1 text-xs text-slate-300"
-                  }
-                >
-                  {label}
-                </button>
-              ))}
-            </div>
-          </div>
-
-          <div className="space-y-1.5">
-            {classementJeudiFiltre.map((joueur, idx) => {
-              const pts = periodeJeudi === "general" ? joueur.totalGeneral : joueur[periodeJeudi];
-              return (
-                <div
-                  key={joueur.pseudo}
-                  className="flex items-center justify-between rounded-xl border border-slate-800 bg-[#111A24] px-3.5 py-2 text-sm"
-                >
-                  <div className="flex items-center gap-3">
-                    <span className="w-7 font-bold text-amber-400">#{idx + 1}</span>
-                    <span className="font-semibold text-slate-100">{joueur.pseudo}</span>
-                    {joueur.statutConfirmation === "a_confirmer" && (
-                      <span className="rounded bg-slate-700 px-1.5 py-0.5 text-[10px] text-amber-200">
-                        à confirmer
-                      </span>
-                    )}
-                  </div>
-                  <span className="font-mono text-xs text-cyan-300">{pts} pts</span>
-                </div>
-              );
-            })}
-          </div>
-        </div>
-      )}
-                        {cat.id === "interclub" && (
-        <div className="mt-4 space-y-3 rounded-2xl border border-slate-800 bg-[#0B121B] p-4">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <div>
-              <p className="text-sm font-bold text-amber-300">
-                {INTERCLUB_ETAPES_INFO[etapeInterclub].titre}
-              </p>
-              <p className="text-xs text-slate-400">
-                Classement informatif — pseudos/noms OPC surlignés
-              </p>
-            </div>
-            <div className="flex gap-2">
-              <button
-                type="button"
-                onClick={() => setEtapeInterclub(1)}
-                className={
-                  etapeInterclub === 1
-                    ? "rounded-lg bg-amber-500 px-3 py-1.5 text-xs font-bold text-slate-950"
-                    : "rounded-lg border border-slate-700 px-3 py-1.5 text-xs text-slate-300"
-                }
-              >
-                Étape 1
-              </button>
-              <button
-                type="button"
-                onClick={() => setEtapeInterclub(2)}
-                className={
-                  etapeInterclub === 2
-                    ? "rounded-lg bg-amber-500 px-3 py-1.5 text-xs font-bold text-slate-950"
-                    : "rounded-lg border border-slate-700 px-3 py-1.5 text-xs text-slate-300"
-                }
-              >
-                Étape 2
-              </button>
-            </div>
-          </div>
-
-          <div className="space-y-1.5">
-            {INTERCLUB_ETAPES_INFO[etapeInterclub].lignes.map((ligne) => {
-              const estOpc = estJoueurOpc(ligne.joueur, pseudosOpc);
-              return (
-                <div
-                  key={`${etapeInterclub}-${ligne.position}-${ligne.joueur}`}
-                  className={
-                    estOpc
-                      ? "flex items-center justify-between rounded-xl border border-amber-400/70 bg-amber-500/15 px-3.5 py-2 text-sm"
-                      : "flex items-center justify-between rounded-xl border border-slate-800 bg-[#111A24] px-3.5 py-2 text-sm"
-                  }
-                  <div className="mt-4 space-y-3 rounded-lg border border-slate-700/70 bg-slate-900/60 p-4 text-sm text-slate-200">
-  <div className="flex flex-wrap items-center justify-between gap-2">
-    <h4 className="font-semibold text-amber-300">
-      Calendrier Interclub {REGLES_INTERCLUB_2026_27.saison}
-    </h4>
-    <span className="text-xs text-slate-400">
-      {CLUBS_INTERCLUB_2026_27.join(" • ")}
-    </span>
-  </div>
-
-  <div className="grid gap-2 sm:grid-cols-2">
-    {CALENDRIER_INTERCLUB_2026_27.map((etape) => (
-      <div
-        key={etape.etape}
-        className="rounded border border-slate-800 bg-slate-950/60 p-2.5"
-      >
-        <div className="font-medium text-white">{etape.titre}</div>
-        <div className="text-xs text-slate-300">{etape.dateLibelle}</div>
-        <div className="text-xs text-cyan-300">
-          Club hôte : {etape.clubHoteNom} ({etape.clubHoteCode})
-        </div>
-      </div>
-    ))}
-  </div>
-
-  <div className="space-y-1 border-t border-slate-800 pt-2 text-xs text-slate-300">
-    <p>{REGLES_INTERCLUB_2026_27.principe}</p>
-    <p>
-      Max/étape : {REGLES_INTERCLUB_2026_27.joueursMaxParEtape} joueurs •
-      Retenus/club : {REGLES_INTERCLUB_2026_27.joueursRetenusClub} • Formule :{" "}
-      <code className="text-amber-200">
-        {REGLES_INTERCLUB_2026_27.formulePointsIndividuels}
-      </code>
-    </p>
-    <p>{REGLES_INTERCLUB_2026_27.pointsKo.auDela}</p>
-    <p>{REGLES_INTERCLUB_2026_27.tableFinaleIndividuelle}</p>
-  </div>
-</div>
-                >
-                  <div className="flex items-center gap-3">
-                    <span className="w-7 font-bold text-amber-400">#{ligne.position}</span>
-                    <span className={estOpc ? "font-semibold text-amber-200" : "text-slate-100"}>
-                      {ligne.joueur}
-                    </span>
-                    {estOpc && (
-                      <span className="rounded bg-amber-400 px-1.5 py-0.5 text-[10px] font-bold text-slate-950">
-                        OPC
-                      </span>
-                    )}
-                  </div>
-                  <span className="font-mono text-xs text-cyan-300">
-                    {ligne.gain.toFixed(2)}
-                  </span>
-                </div>
-              );
-            })}
-          </div>
-        </div>
-      )}
                       </>
+                    )}
+
+                    {cat.id === "jeudi" && (
+                      <div className="mt-4 space-y-3 rounded-2xl border border-slate-800 bg-[#0B121B] p-4">
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <div>
+                            <p className="text-sm font-bold text-amber-300">
+                              Championnat du Jeudi — Trêve de Noël (au 17/12/2026)
+                            </p>
+                            <p className="text-xs text-slate-400">
+                              Base + bonus podium (+3/+2/+1) + bounty (+2)
+                            </p>
+                          </div>
+                          <div className="flex flex-wrap gap-1.5">
+                            {(
+                              [
+                                ["general", "Général"],
+                                ["sept", "Sept."],
+                                ["oct", "Oct."],
+                                ["nov", "Nov."],
+                                ["dec", "Déc."],
+                              ] as const
+                            ).map(([key, label]) => (
+                              <button
+                                key={key}
+                                type="button"
+                                onClick={() => setPeriodeJeudi(key)}
+                                className={
+                                  periodeJeudi === key
+                                    ? "rounded-lg bg-amber-500 px-2.5 py-1 text-xs font-bold text-slate-950"
+                                    : "rounded-lg border border-slate-700 px-2.5 py-1 text-xs text-slate-300"
+                                }
+                              >
+                                {label}
+                              </button>
+                            ))}
+                          </div>
+                        </div>
+
+                        <div className="space-y-1.5">
+                          {classementJeudiFiltre.map((joueur, idx) => {
+                            const pts =
+                              periodeJeudi === "general"
+                                ? joueur.totalGeneral
+                                : joueur[periodeJeudi];
+                            return (
+                              <div
+                                key={joueur.pseudo}
+                                className="flex items-center justify-between rounded-xl border border-slate-800 bg-[#111A24] px-3.5 py-2 text-sm"
+                              >
+                                <div className="flex items-center gap-3">
+                                  <span className="w-7 font-bold text-amber-400">
+                                    #{idx + 1}
+                                  </span>
+                                  <span className="font-semibold text-slate-100">
+                                    {joueur.pseudo}
+                                  </span>
+                                  {joueur.statutConfirmation === "a_confirmer" && (
+                                    <span className="rounded bg-slate-700 px-1.5 py-0.5 text-[10px] text-amber-200">
+                                      à confirmer
+                                    </span>
+                                  )}
+                                </div>
+                                <span className="font-mono text-xs text-cyan-300">
+                                  {pts} pts
+                                </span>
+                              </div>
+                            );
+                          })}
+                        </div>
+                      </div>
+                    )}
+
+                    {cat.id === "interclub" && (
+                      <div className="mt-4 space-y-3 rounded-2xl border border-slate-800 bg-[#0B121B] p-4">
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <div>
+                            <p className="text-sm font-bold text-amber-300">
+                              {INTERCLUB_ETAPES_INFO[etapeInterclub].titre}
+                            </p>
+                            <p className="text-xs text-slate-400">
+                              Classement informatif — pseudos/noms OPC surlignés
+                            </p>
+                          </div>
+                          <div className="flex gap-2">
+                            <button
+                              type="button"
+                              onClick={() => setEtapeInterclub(1)}
+                              className={
+                                etapeInterclub === 1
+                                  ? "rounded-lg bg-amber-500 px-3 py-1.5 text-xs font-bold text-slate-950"
+                                  : "rounded-lg border border-slate-700 px-3 py-1.5 text-xs text-slate-300"
+                              }
+                            >
+                              Étape 1
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => setEtapeInterclub(2)}
+                              className={
+                                etapeInterclub === 2
+                                  ? "rounded-lg bg-amber-500 px-3 py-1.5 text-xs font-bold text-slate-950"
+                                  : "rounded-lg border border-slate-700 px-3 py-1.5 text-xs text-slate-300"
+                              }
+                            >
+                              Étape 2
+                            </button>
+                          </div>
+                        </div>
+
+                        <div className="space-y-1.5">
+                          {INTERCLUB_ETAPES_INFO[etapeInterclub].lignes.map((ligne) => {
+                            const estOpc = estJoueurOpc(ligne.joueur, pseudosOpc);
+                            return (
+                              <div
+                                key={`${etapeInterclub}-${ligne.position}-${ligne.joueur}`}
+                                className={
+                                  estOpc
+                                    ? "flex items-center justify-between rounded-xl border border-amber-400/70 bg-amber-500/15 px-3.5 py-2 text-sm"
+                                    : "flex items-center justify-between rounded-xl border border-slate-800 bg-[#111A24] px-3.5 py-2 text-sm"
+                                }
+                              >
+                                <div className="flex items-center gap-3">
+                                  <span className="w-7 font-bold text-amber-400">
+                                    #{ligne.position}
+                                  </span>
+                                  <span
+                                    className={
+                                      estOpc
+                                        ? "font-semibold text-amber-200"
+                                        : "text-slate-100"
+                                    }
+                                  >
+                                    {ligne.joueur}
+                                  </span>
+                                  {estOpc && (
+                                    <span className="rounded bg-amber-400 px-1.5 py-0.5 text-[10px] font-bold text-slate-950">
+                                      OPC
+                                    </span>
+                                  )}
+                                </div>
+                                <span className="font-mono text-xs text-cyan-300">
+                                  {ligne.gain.toFixed(2)}
+                                </span>
+                              </div>
+                            );
+                          })}
+                        </div>
+
+                        <div className="mt-4 space-y-3 rounded-lg border border-slate-700/70 bg-slate-900/60 p-4 text-sm text-slate-200">
+                          <div className="flex flex-wrap items-center justify-between gap-2">
+                            <h4 className="font-semibold text-amber-300">
+                              Calendrier Interclub {REGLES_INTERCLUB_2026_27.saison}
+                            </h4>
+                            <span className="text-xs text-slate-400">
+                              {CLUBS_INTERCLUB_2026_27.join(" • ")}
+                            </span>
+                          </div>
+
+                          <div className="grid gap-2 sm:grid-cols-2">
+                            {CALENDRIER_INTERCLUB_2026_27.map((etape) => (
+                              <div
+                                key={etape.etape}
+                                className="rounded border border-slate-800 bg-slate-950/60 p-2.5"
+                              >
+                                <div className="font-medium text-white">
+                                  {etape.titre}
+                                </div>
+                                <div className="text-xs text-slate-300">
+                                  {etape.dateLibelle}
+                                </div>
+                                <div className="text-xs text-cyan-300">
+                                  Club hôte : {etape.clubHoteNom} ({etape.clubHoteCode})
+                                </div>
+                              </div>
+                            ))}
+                          </div>
+
+                          <div className="space-y-1 border-t border-slate-800 pt-2 text-xs text-slate-300">
+                            <p>{REGLES_INTERCLUB_2026_27.principe}</p>
+                            <p>
+                              Max/étape : {REGLES_INTERCLUB_2026_27.joueursMaxParEtape}{" "}
+                              joueurs • Retenus/club :{" "}
+                              {REGLES_INTERCLUB_2026_27.joueursRetenusClub} • Formule :{" "}
+                              <code className="text-amber-200">
+                                {REGLES_INTERCLUB_2026_27.formulePointsIndividuels}
+                              </code>
+                            </p>
+                            <p>{REGLES_INTERCLUB_2026_27.pointsKo.auDela}</p>
+                            <p>{REGLES_INTERCLUB_2026_27.tableFinaleIndividuelle}</p>
+                          </div>
+                        </div>
+                      </div>
                     )}
                   </div>
                 )}
