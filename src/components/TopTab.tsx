@@ -1,5 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { supabase } from "../lib/supabase";
+import { dateIsoParis, prochainJeudiIsoParis } from "../lib/dateOpc";
+import { HorlogeOpc } from "./HorlogeOpc";
 import {
   CALENDRIER_INTERCLUB_2026_27,
   CLUBS_INTERCLUB_2026_27,
@@ -104,9 +106,7 @@ export function TopTab({ isBureau }: TopTabProps) {
   const [editingId, setEditingId] = useState<string | null>(null);
   const [categorie, setCategorie] = useState<CategorieEpreuve>("jeudi");
   const [titre, setTitre] = useState("");
-  const [dateEpreuve, setDateEpreuve] = useState(() =>
-    new Date().toISOString().slice(0, 10)
-  );
+  const [dateEpreuve, setDateEpreuve] = useState(() => dateIsoParis());
   const [fichier, setFichier] = useState<File | null>(null);
   const [texteClassement, setTexteClassement] = useState("");
   const [saving, setSaving] = useState(false);
@@ -175,6 +175,7 @@ export function TopTab({ isBureau }: TopTabProps) {
   const effacerBrouillon = () => {
     setEditingId(null);
     setTitre("");
+    setDateEpreuve(dateIsoParis());
     setFichier(null);
     setTexteClassement("");
     localStorage.removeItem(BROUILLON_KEY);
@@ -313,20 +314,17 @@ export function TopTab({ isBureau }: TopTabProps) {
 
   return (
     <div className="space-y-4">
-      <div className="flex items-center justify-between gap-3">
-        <h2 className="text-lg font-black tracking-wide text-amber-300">
-          Classements & Résultats
-        </h2>
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="flex flex-wrap items-center gap-3">
+          <h2 className="text-lg font-black tracking-wide text-amber-300">
+            Classements & Résultats
+          </h2>
+          <HorlogeOpc />
+        </div>
         {isBureau && (
           <button
             type="button"
-            onClick={() => {
-              if (showForm) {
-                setShowForm(false);
-              } else {
-                setShowForm(true);
-              }
-            }}
+            onClick={() => setShowForm((v) => !v)}
             className="rounded-lg bg-amber-400 px-3 py-1.5 text-xs font-bold text-slate-950 hover:bg-amber-300"
           >
             {showForm
@@ -354,19 +352,36 @@ export function TopTab({ isBureau }: TopTabProps) {
             <p className="text-xs font-bold text-amber-300">
               {editingId ? "Modifier une épreuve" : "Nouvelle épreuve (brouillon auto)"}
             </p>
-            <button
-              type="button"
-              onClick={effacerBrouillon}
-              className="rounded border border-slate-700 px-2 py-1 text-[11px] text-slate-300 hover:bg-slate-800"
-            >
-              Effacer le brouillon
-            </button>
+            <div className="flex flex-wrap gap-2">
+              {categorie === "jeudi" && !editingId && (
+                <button
+                  type="button"
+                  onClick={() => setDateEpreuve(prochainJeudiIsoParis())}
+                  className="rounded border border-cyan-500/40 px-2 py-1 text-[11px] text-cyan-300 hover:bg-cyan-500/10"
+                >
+                  Date du jeudi
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={effacerBrouillon}
+                className="rounded border border-slate-700 px-2 py-1 text-[11px] text-slate-300 hover:bg-slate-800"
+              >
+                Effacer le brouillon
+              </button>
+            </div>
           </div>
 
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
             <select
               value={categorie}
-              onChange={(e) => setCategorie(e.target.value as CategorieEpreuve)}
+              onChange={(e) => {
+                const next = e.target.value as CategorieEpreuve;
+                setCategorie(next);
+                if (next === "jeudi" && !editingId) {
+                  setDateEpreuve(prochainJeudiIsoParis());
+                }
+              }}
               className="rounded-lg border border-slate-700 bg-slate-900 px-3 py-2 text-xs text-white"
             >
               <option value="jeudi">Tournoi du Jeudi</option>
