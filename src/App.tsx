@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type ChangeEvent, type SyntheticEvent } from "react";
-import { FondCartesConnecte } from "./components/FondCartesConnecte";
+
 import {
   EVENEMENTS_INIT,
   IDEES_INIT,
@@ -477,7 +477,7 @@ export default function App() {
             }
       }
     >
-      {/* {estConnecte && <FondCartesConnecte/>} */}
+
       <header className="sticky top-0 z-30 flex items-center justify-between border-b border-cyan-500/20 bg-[#070D14]/95 px-4 py-3">
         <div className="flex items-center gap-3">
           <img
