@@ -19,10 +19,15 @@ import {
   calculerPointsSoiree,
   dateProchainJeudiFormatee,
   moisJeudiDepuisIso,
+  prochainJeudiIsoParis,
   trierClassementJour,
   type JoueurJeudiLive,
 } from "./lib/jeudiLive";
-import { prochainJeudiIsoParis } from "./lib/dateOpc";
+import {
+  chargerJoueursJeudiDb,
+  inscrireJoueurJeudiDb,
+  majStatutJoueurJeudiDb,
+} from "./lib/jeudiLiveSync";
 
 type Onglet = "accueil" | "calendrier" | "classements" | "club" | "profil" | "bureau";
 type ModeSession = "bureau" | "membre" | "inscription";
@@ -200,6 +205,42 @@ export default function App() {
   useEffect(() => localStorage.setItem("opc-idees-v2", JSON.stringify(idees)), [idees]);
   useEffect(() => localStorage.setItem("opc-jeudi-live-v1", JSON.stringify(joueursJeudiLive)), [joueursJeudiLive]);
 
+  const dateJeudiActif = prochainJeudiIsoParis();
+  const estConnecte = Boolean(profilAuth);
+
+  // Synchronisation Supabase Realtime pour le Jeudi Live (multi-appareils)
+  useEffect(() => {
+    if (!estConnecte) return;
+    let actif = true;
+
+    chargerJoueursJeudiDb(dateJeudiActif).then((liste) => {
+      if (actif && liste.length > 0) setJoueursJeudiLive(liste);
+    });
+
+    const canal = supabase
+      .channel(`jeudi-live-${dateJeudiActif}`)
+      .on(
+        "postgres_changes",
+        {
+          event: "*",
+          schema: "public",
+          table: "jeudi_live_joueurs",
+          filter: `date_jeudi=eq.${dateJeudiActif}`,
+        },
+        () => {
+          chargerJoueursJeudiDb(dateJeudiActif).then((liste) => {
+            if (actif) setJoueursJeudiLive(liste);
+          });
+        },
+      )
+      .subscribe();
+
+    return () => {
+      actif = false;
+      supabase.removeChannel(canal);
+    };
+  }, [estConnecte, dateJeudiActif]);
+
   useEffect(() => () => {
     if (timerMessage.current !== null) window.clearTimeout(timerMessage.current);
   }, []);
@@ -215,7 +256,6 @@ export default function App() {
     membres.find((m) => m.statut === "actif") ??
     membres[0];
 
-  const estConnecte = Boolean(profilAuth);
   const estBureau = profilAuth?.role === "bureau";
   const aAccesClub = estConnecte && modeSession !== "inscription";
 
@@ -374,34 +414,47 @@ export default function App() {
 
   const acteurId = profilAuth?.id ?? "";
 
-  const inscrireMoiJeudi = () => {
+  const inscrireMoiJeudi = async () => {
     if (!aAccesClub || !profilAuth) return;
     setJoueursJeudiLive((prev) => {
       if (prev.some((j) => j.id === profilAuth.id)) return prev;
       return [...prev, { id: profilAuth.id, pseudo: pseudoAffiche, statut: "actif" }];
     });
     if (prochaine) toggleInscriptionTournoi(prochaine.id);
+    const res = await inscrireJoueurJeudiDb(dateJeudiActif, profilAuth.id, pseudoAffiche);
+    if (!res.ok && res.message) {
+      notifier(`Synchro impossible : ${res.message}`);
+      return;
+    }
     notifier("Inscrit au tournoi du jeudi !");
   };
 
-  const eliminerJoueurJeudi = (id: string) => {
+  const eliminerJoueurJeudi = async (id: string) => {
     if (!estBureau) return;
-    setJoueursJeudiLive((prev) => {
-      const nbElimines = prev.filter((j) => j.statut === "elimine").length;
-      return prev.map((j) =>
-        j.id === id ? { ...j, statut: "elimine", ordreElimination: nbElimines + 1 } : j,
-      );
-    });
+    const ordreElimination = joueursJeudiLive.filter((j) => j.statut === "elimine").length + 1;
+    setJoueursJeudiLive((prev) =>
+      prev.map((j) => (j.id === id ? { ...j, statut: "elimine", ordreElimination } : j)),
+    );
+    const res = await majStatutJoueurJeudiDb(dateJeudiActif, id, "elimine", ordreElimination);
+    if (!res.ok && res.message) {
+      notifier(`Synchro élimination impossible : ${res.message}`);
+      return;
+    }
     notifier("Joueur éliminé et classement synchronisé.");
   };
 
-  const reintegrerJoueurJeudi = (id: string) => {
+  const reintegrerJoueurJeudi = async (id: string) => {
     if (!estBureau) return;
     setJoueursJeudiLive((prev) =>
       prev.map((j) =>
         j.id === id ? { ...j, statut: "actif", ordreElimination: undefined } : j,
       ),
     );
+    const res = await majStatutJoueurJeudiDb(dateJeudiActif, id, "actif", null);
+    if (!res.ok && res.message) {
+      notifier(`Synchro réintégration impossible : ${res.message}`);
+      return;
+    }
     notifier("Joueur réintégré.");
   };
 
@@ -414,7 +467,7 @@ export default function App() {
   joueursJeudiLive.forEach((j) => {
     pointsSoireeJeudi[j.pseudo] = gainsParId[j.id] ?? 0;
   });
-  const moisSoireeJeudi = moisJeudiDepuisIso(prochainJeudiIsoParis());
+  const moisSoireeJeudi = moisJeudiDepuisIso(dateJeudiActif);
 
   if (!verificationSession && !estConnecte && !lienInscriptionInitial) {
     return (
