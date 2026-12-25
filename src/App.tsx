@@ -202,7 +202,7 @@ export default function App() {
     lienInscriptionInitial ? "inscription" : "membre",
   );
   const [onglet, setOnglet] = useState<Onglet>("accueil");
-  const [membres, setMembres] = useState<Membre[]>(() =>
+  const [membres] = useState<Membre[]>(() =>
     lireStockage("opc-membres-v2", MEMBRES_INIT),
   );
   const [evenements, setEvenements] = useState<Evenement[]>(() =>
