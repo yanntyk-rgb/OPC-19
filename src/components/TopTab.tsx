@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
+import { MEMBRES_INIT, type Membre } from "../data/clubData";
 import { supabase } from "../lib/supabase";
 import { prochainJeudiIsoParis } from "../lib/jeudiLive";
 
@@ -11,17 +12,6 @@ interface TopTabProps {
 type SousOnglet = "jeudi" | "gachette" | "interclub";
 type PeriodeJeudi = "general" | "sept" | "oct" | "nov" | "dec";
 type StatutBrouillon = "brouillon" | "publie";
-
-interface ResultatJeudi {
-  rang: number;
-  pseudo: string;
-  sept: number;
-  oct: number;
-  nov: number;
-  dec: number;
-  totalGeneral: number;
-  statutConfirmation: "valide" | "a_confirmer";
-}
 
 interface LigneSaisie {
   rang: number;
@@ -40,34 +30,10 @@ interface EpreuveResultatDb {
   updated_at: string;
 }
 
-const CLASSEMENT_JEUDI_INIT: ResultatJeudi[] = [
-  { rang: 1, pseudo: "Gollum19", sept: 35, oct: 40, nov: 30, dec: 25, totalGeneral: 130, statutConfirmation: "valide" },
-  { rang: 2, pseudo: "BriveAs", sept: 28, oct: 32, nov: 26, dec: 20, totalGeneral: 106, statutConfirmation: "valide" },
-  { rang: 3, pseudo: "LarcheRiver", sept: 22, oct: 25, nov: 24, dec: 18, totalGeneral: 89, statutConfirmation: "valide" },
-  { rang: 4, pseudo: "CorrezeNut", sept: 18, oct: 20, nov: 19, dec: 15, totalGeneral: 72, statutConfirmation: "a_confirmer" },
-];
-
-const CLASSEMENT_LA_GACHETTE = [
-  { rang: 1, pseudo: "Gollum19", points: 64 },
-  { rang: 2, pseudo: "BriveAs", points: 52 },
-  { rang: 3, pseudo: "LarcheRiver", points: 41 },
-];
-
-const RESULTATS_INTERCLUB = [
-  { club: "OPC 19 vs Club voisin", date: "Nov. 2026", points: 120 },
-  { club: "OPC 19 vs Limousin Poker", date: "Oct. 2026", points: 95 },
-];
-
 function stylePodium(index: number): string {
-  if (index === 0) {
-    return "border-amber-400/60 bg-amber-400/10 shadow-sm shadow-amber-500/10";
-  }
-  if (index === 1) {
-    return "border-slate-300/45 bg-slate-300/10";
-  }
-  if (index === 2) {
-    return "border-orange-500/45 bg-orange-500/10";
-  }
+  if (index === 0) return "border-amber-400/60 bg-amber-400/10 shadow-sm shadow-amber-500/10";
+  if (index === 1) return "border-slate-300/45 bg-slate-300/10";
+  if (index === 2) return "border-orange-500/45 bg-orange-500/10";
   return "border-slate-800/80 bg-[#0B121A]/85";
 }
 
@@ -130,29 +96,22 @@ function HorlogeOpc() {
   );
 }
 
-function creerLignesInitiales(type: SousOnglet): LigneSaisie[] {
-  if (type === "jeudi") {
-    return CLASSEMENT_JEUDI_INIT.map((j) => ({
-      rang: j.rang,
-      pseudo: j.pseudo,
-      points: j.totalGeneral,
-      statut: j.statutConfirmation,
-    }));
-  }
-  if (type === "gachette") {
-    return CLASSEMENT_LA_GACHETTE.map((j) => ({
-      rang: j.rang,
-      pseudo: j.pseudo,
-      points: j.points,
-      statut: "valide",
-    }));
-  }
-  return RESULTATS_INTERCLUB.map((r, i) => ({
-    rang: i + 1,
-    pseudo: `${r.club} (${r.date})`,
-    points: r.points,
-    statut: "valide",
-  }));
+function lignesDepuisMembres(type: SousOnglet, membres: Membre[]): LigneSaisie[] {
+  return [...membres]
+    .map((m) => ({
+      pseudo: m.pseudo,
+      points:
+        type === "jeudi"
+          ? m.pointsRegulier
+          : type === "gachette"
+          ? m.jetonsSecondaire
+          : m.pointsInterclub,
+      statut: (m.statut === "actif" || m.statut === "membre_honneur" ? "valide" : "a_confirmer") as
+        | "valide"
+        | "a_confirmer",
+    }))
+    .sort((a, b) => b.points - a.points)
+    .map((l, i) => ({ rang: i + 1, ...l }));
 }
 
 export function TopTab({
@@ -162,11 +121,12 @@ export function TopTab({
 }: TopTabProps) {
   const [sousOnglet, setSousOnglet] = useState<SousOnglet>("jeudi");
   const [periodeJeudi, setPeriodeJeudi] = useState<PeriodeJeudi>("general");
+  const [afficherRefs, setAfficherRefs] = useState(true);
 
   const [dateEpreuve, setDateEpreuve] = useState<string>(() => prochainJeudiIsoParis());
-  const [epreuveLabel, setEpreuveLabel] = useState<string>("Tournoi du Jeudi");
+  const [epreuveLabel, setEpreuveLabel] = useState<string>("Championnat Régulier (Jeudi soir)");
   const [lignesSaisie, setLignesSaisie] = useState<LigneSaisie[]>(() =>
-    creerLignesInitiales("jeudi"),
+    lignesDepuisMembres("jeudi", MEMBRES_INIT),
   );
   const [statutCourant, setStatutCourant] = useState<StatutBrouillon>("brouillon");
   const [historique, setHistorique] = useState<EpreuveResultatDb[]>([]);
@@ -187,7 +147,7 @@ export function TopTab({
 
     setChargement(false);
     if (error) {
-      setFeedback(`Lecture impossible : ${error.message}`);
+      setFeedback(`Historique Supabase indisponible (${error.message}). Affichage des données club.`);
       return;
     }
     setHistorique((data as EpreuveResultatDb[]) ?? []);
@@ -200,10 +160,10 @@ export function TopTab({
   const handleChangerSousOnglet = (next: SousOnglet) => {
     setSousOnglet(next);
     setApercuAvantPublier(false);
-    if (next === "jeudi") setEpreuveLabel("Tournoi du Jeudi");
-    if (next === "gachette") setEpreuveLabel("La Gachette");
+    if (next === "jeudi") setEpreuveLabel("Championnat Régulier (Jeudi soir)");
+    if (next === "gachette") setEpreuveLabel("Championnat Secondaire (Jetons)");
     if (next === "interclub") setEpreuveLabel("Interclub");
-    setLignesSaisie(creerLignesInitiales(next));
+    setLignesSaisie(lignesDepuisMembres(next, MEMBRES_INIT));
     setStatutCourant("brouillon");
   };
 
@@ -220,11 +180,7 @@ export function TopTab({
     ]);
   };
 
-  const modifierLigne = (
-    index: number,
-    champ: keyof LigneSaisie,
-    valeur: string | number,
-  ) => {
+  const modifierLigne = (index: number, champ: keyof LigneSaisie, valeur: string | number) => {
     setLignesSaisie((prev) =>
       prev.map((ligne, i) => {
         if (i !== index) return ligne;
@@ -238,9 +194,7 @@ export function TopTab({
 
   const supprimerLigne = (index: number) => {
     setLignesSaisie((prev) =>
-      prev
-        .filter((_, i) => i !== index)
-        .map((ligne, i) => ({ ...ligne, rang: i + 1 })),
+      prev.filter((_, i) => i !== index).map((ligne, i) => ({ ...ligne, rang: i + 1 })),
     );
   };
 
@@ -289,9 +243,7 @@ export function TopTab({
 
     setStatutCourant(statutCible);
     setApercuAvantPublier(false);
-    if (statutCible === "publie") {
-      setModeEditionBureau(false);
-    }
+    if (statutCible === "publie") setModeEditionBureau(false);
     setFeedback(
       statutCible === "brouillon"
         ? "Brouillon enregistré dans Supabase."
@@ -311,48 +263,48 @@ export function TopTab({
     setFeedback(`Épreuve du ${formaterDateCourteParis(item.date_epreuve)} chargée.`);
   };
 
-  const classementJeudiFiltre: (ResultatJeudi & { affichePoints: number })[] =
-    useMemo(() => {
-      const baseAvecLive = CLASSEMENT_JEUDI_INIT.map((joueur) => {
-        const bonus = pointsSoireeJeudi[joueur.pseudo] ?? 0;
-        const moisMaj = {
-          ...joueur,
-          [moisSoireeJeudi]: joueur[moisSoireeJeudi] + bonus,
-          totalGeneral: joueur.totalGeneral + bonus,
-        };
-        const affichePoints =
-          periodeJeudi === "general" ? moisMaj.totalGeneral : moisMaj[periodeJeudi];
-        return { ...moisMaj, affichePoints };
-      });
+  const classementJeudi = useMemo(() => {
+    const base = MEMBRES_INIT.map((m) => {
+      const bonus = pointsSoireeJeudi[m.pseudo] ?? 0;
+      const total = m.pointsRegulier + bonus;
+      return {
+        id: m.id,
+        pseudo: m.pseudo,
+        bonus,
+        points: periodeJeudi === "general" ? total : bonus,
+        statut: m.statut,
+      };
+    });
 
-      Object.entries(pointsSoireeJeudi).forEach(([pseudo, bonus]) => {
-        if (!bonus) return;
-        const existe = baseAvecLive.some((j) => j.pseudo === pseudo);
-        if (!existe) {
-          const nouveau: ResultatJeudi = {
-            rang: baseAvecLive.length + 1,
-            pseudo,
-            sept: moisSoireeJeudi === "sept" ? bonus : 0,
-            oct: moisSoireeJeudi === "oct" ? bonus : 0,
-            nov: moisSoireeJeudi === "nov" ? bonus : 0,
-            dec: moisSoireeJeudi === "dec" ? bonus : 0,
-            totalGeneral: bonus,
-            statutConfirmation: "a_confirmer",
-          };
-          const affichePoints =
-            periodeJeudi === "general" ? nouveau.totalGeneral : nouveau[periodeJeudi];
-          baseAvecLive.push({ ...nouveau, affichePoints });
-        }
-      });
+    Object.entries(pointsSoireeJeudi).forEach(([pseudo, bonus]) => {
+      if (!bonus) return;
+      if (!base.some((j) => j.pseudo === pseudo)) {
+        base.push({
+          id: `live-${pseudo}`,
+          pseudo,
+          bonus,
+          points: bonus,
+          statut: "actif",
+        });
+      }
+    });
 
-      return baseAvecLive.sort(
-        (a, b) => b.affichePoints - a.affichePoints || a.rang - b.rang,
-      );
-    }, [pointsSoireeJeudi, moisSoireeJeudi, periodeJeudi]);
+    return base.sort((a, b) => b.points - a.points);
+  }, [pointsSoireeJeudi, periodeJeudi]);
+
+  const classementGachette = useMemo(
+    () => [...MEMBRES_INIT].sort((a, b) => b.jetonsSecondaire - a.jetonsSecondaire),
+    [],
+  );
+
+  const classementInterclub = useMemo(
+    () => [...MEMBRES_INIT].sort((a, b) => b.pointsInterclub - a.pointsInterclub),
+    [],
+  );
 
   const epreuvesPubliees = useMemo(
-    () => historique.filter((h) => h.statut === "publie"),
-    [historique],
+    () => historique.filter((h) => h.statut === "publie" && h.epreuve_type === sousOnglet),
+    [historique, sousOnglet],
   );
 
   const brouillonsBureau = useMemo(
@@ -368,22 +320,32 @@ export function TopTab({
           <HorlogeOpc />
         </div>
 
-        {isBureau && (
+        <div className="flex flex-wrap gap-1.5">
           <button
             type="button"
-            onClick={() => {
-              setModeEditionBureau((prev) => !prev);
-              setApercuAvantPublier(false);
-            }}
-            className={`rounded-xl px-3 py-1.5 text-xs font-extrabold transition active:scale-[0.98] ${
-              modeEditionBureau
-                ? "border border-slate-600 bg-slate-800/90 text-slate-200 hover:bg-slate-700"
-                : "bg-amber-400 text-slate-950 shadow-md shadow-amber-500/20 hover:bg-amber-300"
-            }`}
+            onClick={() => setAfficherRefs((v) => !v)}
+            className="rounded-xl border border-cyan-400/35 bg-[#0B121A]/85 px-3 py-1.5 text-xs font-bold text-cyan-200 transition active:scale-[0.98]"
           >
-            {modeEditionBureau ? "Fermer la saisie" : "Saisir / Modifier résultats"}
+            {afficherRefs ? "Masquer réf. adhérents" : "Réf. adhérents"}
           </button>
-        )}
+
+          {isBureau && (
+            <button
+              type="button"
+              onClick={() => {
+                setModeEditionBureau((prev) => !prev);
+                setApercuAvantPublier(false);
+              }}
+              className={`rounded-xl px-3 py-1.5 text-xs font-extrabold transition active:scale-[0.98] ${
+                modeEditionBureau
+                  ? "border border-slate-600 bg-slate-800/90 text-slate-200 hover:bg-slate-700"
+                  : "bg-amber-400 text-slate-950 shadow-md shadow-amber-500/20 hover:bg-amber-300"
+              }`}
+            >
+              {modeEditionBureau ? "Fermer la saisie" : "Saisir / Modifier résultats"}
+            </button>
+          )}
+        </div>
       </div>
 
       <div className="flex gap-1.5 overflow-x-auto pb-1">
@@ -434,29 +396,28 @@ export function TopTab({
                 }`}
               >
                 {label}
+                {key === moisSoireeJeudi ? " (live)" : ""}
               </button>
             ))}
           </div>
 
           <div className="space-y-1.5 rounded-2xl border border-slate-700/60 bg-[#0B121A]/80 p-3 shadow-lg shadow-black/40 backdrop-blur-md">
-            {classementJeudiFiltre.map((joueur, idx) => (
+            {classementJeudi.map((joueur, idx) => (
               <div
-                key={joueur.pseudo}
+                key={joueur.id}
                 className={`flex items-center justify-between rounded-xl border px-3 py-2 text-xs ${stylePodium(idx)}`}
               >
                 <div className="flex items-center gap-2.5">
-                  <span className={`w-6 font-extrabold ${couleurRangPodium(idx)}`}>
-                    #{idx + 1}
-                  </span>
+                  <span className={`w-6 font-extrabold ${couleurRangPodium(idx)}`}>#{idx + 1}</span>
                   <span className="font-bold text-white">{joueur.pseudo}</span>
-                  {joueur.statutConfirmation === "a_confirmer" && (
-                    <span className="rounded bg-amber-500/20 px-1.5 py-0.5 text-[10px] text-amber-300">
-                      à confirmer
+                  {joueur.bonus > 0 && (
+                    <span className="rounded bg-emerald-500/20 px-1.5 py-0.5 text-[10px] text-emerald-300">
+                      +{joueur.bonus} live
                     </span>
                   )}
                 </div>
                 <span className="font-mono text-sm font-extrabold text-cyan-300">
-                  {joueur.affichePoints} pts
+                  {joueur.points} pts
                 </span>
               </div>
             ))}
@@ -466,19 +427,17 @@ export function TopTab({
 
       {sousOnglet === "gachette" && (
         <div className="space-y-1.5 rounded-2xl border border-slate-700/60 bg-[#0B121A]/80 p-3 shadow-lg shadow-black/40 backdrop-blur-md">
-          {CLASSEMENT_LA_GACHETTE.map((joueur, idx) => (
+          {classementGachette.map((m, idx) => (
             <div
-              key={joueur.pseudo}
+              key={m.id}
               className={`flex items-center justify-between rounded-xl border px-3 py-2 text-xs ${stylePodium(idx)}`}
             >
               <div className="flex items-center gap-2.5">
-                <span className={`w-6 font-extrabold ${couleurRangPodium(idx)}`}>
-                  #{joueur.rang}
-                </span>
-                <span className="font-bold text-white">{joueur.pseudo}</span>
+                <span className={`w-6 font-extrabold ${couleurRangPodium(idx)}`}>#{idx + 1}</span>
+                <span className="font-bold text-white">{m.pseudo}</span>
               </div>
               <span className="font-mono text-sm font-extrabold text-cyan-300">
-                {joueur.points} pts
+                {m.jetonsSecondaire.toLocaleString("fr-FR")} jetons
               </span>
             </div>
           ))}
@@ -486,21 +445,57 @@ export function TopTab({
       )}
 
       {sousOnglet === "interclub" && (
-        <div className="space-y-2 rounded-2xl border border-slate-700/60 bg-[#0B121A]/80 p-3 shadow-lg shadow-black/40 backdrop-blur-md">
-          {RESULTATS_INTERCLUB.map((res, idx) => (
+        <div className="space-y-1.5 rounded-2xl border border-slate-700/60 bg-[#0B121A]/80 p-3 shadow-lg shadow-black/40 backdrop-blur-md">
+          {classementInterclub.map((m, idx) => (
             <div
-              key={`${res.club}-${res.date}`}
-              className={`flex items-center justify-between rounded-xl border px-3 py-2.5 text-xs ${stylePodium(idx)}`}
+              key={m.id}
+              className={`flex items-center justify-between rounded-xl border px-3 py-2 text-xs ${stylePodium(idx)}`}
             >
-              <div>
-                <p className="font-bold text-white">{res.club}</p>
-                <p className="text-[11px] text-slate-400">{res.date}</p>
+              <div className="flex items-center gap-2.5">
+                <span className={`w-6 font-extrabold ${couleurRangPodium(idx)}`}>#{idx + 1}</span>
+                <span className="font-bold text-white">{m.pseudo}</span>
               </div>
               <span className="font-mono text-sm font-extrabold text-emerald-300">
-                {res.points} pts
+                {m.pointsInterclub} pts
               </span>
             </div>
           ))}
+        </div>
+      )}
+
+      {afficherRefs && (
+        <div className="space-y-2 rounded-2xl border border-cyan-500/25 bg-[#0B121A]/80 p-4 shadow-lg shadow-black/40 backdrop-blur-md">
+          <h3 className="text-xs font-extrabold uppercase tracking-wide text-cyan-300">
+            Références adhérents (clubData)
+          </h3>
+          <div className="space-y-1.5">
+            {MEMBRES_INIT.map((m) => (
+              <div
+                key={m.id}
+                className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-800/80 bg-[#070D14]/85 px-3 py-2 text-xs"
+              >
+                <div>
+                  <span className="font-bold text-white">{m.pseudo}</span>{" "}
+                  <span className="text-slate-400">
+                    ({m.id} • {m.prenom} {m.nom})
+                  </span>
+                </div>
+                <div className="flex items-center gap-1.5 text-[10px]">
+                  <span className="rounded bg-slate-800 px-2 py-0.5 text-slate-200">{m.role}</span>
+                  <span className="rounded bg-cyan-500/15 px-2 py-0.5 text-cyan-300">{m.statut}</span>
+                  <span
+                    className={`rounded px-2 py-0.5 ${
+                      m.assoConnectOk
+                        ? "bg-emerald-500/20 text-emerald-300"
+                        : "bg-amber-500/20 text-amber-300"
+                    }`}
+                  >
+                    AssoConnect {m.assoConnectOk ? "OK" : "Non"}
+                  </span>
+                </div>
+              </div>
+            ))}
+          </div>
         </div>
       )}
 
