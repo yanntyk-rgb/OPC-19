@@ -32,6 +32,7 @@ import {
 type Onglet = "accueil" | "calendrier" | "classements" | "club" | "profil" | "bureau";
 type ModeSession = "bureau" | "membre" | "inscription";
 type SousClub = "reglement" | "idees" | "partenaires";
+type FiltreAgenda = "tous" | "regulier" | "secondaire" | "interclub" | "main_event";
 
 interface ProfilSupabase {
   id: string;
@@ -48,6 +49,29 @@ interface ProfilSupabase {
   age: number | null;
   sexe: string | null;
 }
+
+const TEXTES_EPREUVES: Record<Exclude<FiltreAgenda, "tous">, { titre: string; texte: string }> = {
+  regulier: {
+    titre: "Déroulement — Championnat Régulier (Jeudi soir)",
+    texte:
+      "Tournoi hebdomadaire du club comptant pour le classement général mensuel et annuel. L'inscription est synchronisée avec la page d'Accueil : dès que tu t'inscris ici ou sur l'Accueil, tu apparais dans le tableau du jour. Le Bureau gère les éliminations en direct.",
+  },
+  secondaire: {
+    titre: "Déroulement — La Gachette (Cash Game / Stack cumulé)",
+    texte:
+      "Format libre sur la saison : stack total initial de 20 000 jetons avec une cave de 5 000 jetons maximum par manche. Tu peux quitter la table quand tu veux grâce au bouton « Sortir » dans l'onglet « Tous » pour enregistrer ton stack restant et mettre à jour ton classement général.",
+  },
+  interclub: {
+    titre: "Déroulement — Interclub (Pré-inscription)",
+    texte:
+      "Rencontres entre clubs partenaires sur plusieurs étapes. La pré-inscription permet au Bureau de connaître les joueurs disponibles et motivés, mais c'est le Bureau qui compose et valide la sélection finale de l'équipe.",
+  },
+  main_event: {
+    titre: "Déroulement — Main Event OPC (Pré-inscription)",
+    texte:
+      "Grand tournoi de la saison ouvert selon les modalités du club. Dépose ta pré-inscription depuis l'onglet « Tous » : ta place sera confirmée après validation du Bureau.",
+  },
+};
 
 function lireStockage<T>(cle: string, valeurDefaut: T): T {
   try {
@@ -202,7 +226,7 @@ export default function App() {
     lienInscriptionInitial ? "inscription" : "membre",
   );
   const [onglet, setOnglet] = useState<Onglet>("accueil");
-  const [membres] = useState<Membre[]>(() =>
+  const [membres, setMembres] = useState<Membre[]>(() =>
     lireStockage("opc-membres-v2", MEMBRES_INIT),
   );
   const [evenements, setEvenements] = useState<Evenement[]>(() =>
@@ -212,7 +236,7 @@ export default function App() {
     lireStockage("opc-idees-v2", IDEES_INIT),
   );
   const [texteIdee, setTexteIdee] = useState("");
-  const [filtre, setFiltre] = useState("tous");
+  const [filtre, setFiltre] = useState<FiltreAgenda>("tous");
   const [sousClub, setSousClub] = useState<SousClub>("reglement");
   const [message, setMessage] = useState<string | null>(null);
   const timerMessage = useRef<number | null>(null);
@@ -220,6 +244,10 @@ export default function App() {
   const [joueursJeudiLive, setJoueursJeudiLive] = useState<JoueurJeudiLive[]>(() =>
     lireStockage("opc-jeudi-live-v1", []),
   );
+
+  // Gestion de la sortie La Gachette (saisie du stack restant)
+  const [gachetteSortieOuverte, setGachetteSortieOuverte] = useState(false);
+  const [stackSortieInput, setStackSortieInput] = useState("20000");
 
   const [form, setForm] = useState({
     nom: "",
@@ -467,16 +495,20 @@ export default function App() {
     notifier(res.label);
   };
 
-  const toggleInscriptionTournoi = (evId: string) => {
+  const toggleInscriptionTournoi = (evId: string, estPreinscription = false) => {
     if (!aAccesClub || !profilAuth) return;
     const acteurId = profilAuth.id;
+    let actionLabel = estPreinscription ? "Pré-inscription enregistrée." : "Inscription mise à jour.";
     setEvenements((prev) =>
       prev.map((ev) => {
         if (ev.id !== evId) return ev;
         const deja = ev.inscrits.includes(acteurId);
         if (!deja && ev.placesMax && ev.inscrits.length >= ev.placesMax) {
-          notifier("Complet !");
+          actionLabel = "Complet !";
           return ev;
+        }
+        if (deja && estPreinscription) {
+          actionLabel = "Pré-inscription annulée.";
         }
         return {
           ...ev,
@@ -484,7 +516,7 @@ export default function App() {
         };
       }),
     );
-    notifier("Inscription au tournoi mise à jour.");
+    notifier(actionLabel);
   };
 
   const copierLienInscription = async () => {
@@ -510,13 +542,64 @@ export default function App() {
       if (prev.some((j) => j.id === profilAuth.id)) return prev;
       return [...prev, { id: profilAuth.id, pseudo: pseudoAffiche, statut: "actif" }];
     });
-    if (prochaine) toggleInscriptionTournoi(prochaine.id);
+    const evRegulier = evenements.find((e) => e.type === "regulier");
+    if (evRegulier && !evRegulier.inscrits.includes(profilAuth.id)) {
+      setEvenements((prev) =>
+        prev.map((ev) =>
+          ev.id === evRegulier.id ? { ...ev, inscrits: [...ev.inscrits, profilAuth.id] } : ev,
+        ),
+      );
+    }
     const res = await inscrireJoueurJeudiDb(dateJeudiActif, profilAuth.id, pseudoAffiche);
     if (!res.ok && res.message) {
       notifier(`Synchro impossible : ${res.message}`);
       return;
     }
-    notifier("Inscrit au tournoi du jeudi !");
+    notifier("Inscrit au tournoi du jeudi (Accueil + Agenda synchronisés) !");
+  };
+
+  const enregistrerSortieGachette = (evId: string) => {
+    if (!profilAuth) return;
+    const stackVal = Math.max(0, Number(stackSortieInput) || 0);
+    setMembres((prev) => {
+      const existe = prev.some(
+        (m) => m.pseudo.toLowerCase() === pseudoAffiche.toLowerCase(),
+      );
+      if (existe) {
+        return prev.map((m) =>
+          m.pseudo.toLowerCase() === pseudoAffiche.toLowerCase()
+            ? { ...m, jetonsSecondaire: stackVal }
+            : m,
+        );
+      }
+      return [
+        ...prev,
+        {
+          id: profilAuth.id,
+          prenom: profilDb?.prenom || pseudoAffiche,
+          nom: profilDb?.nom || "OPC",
+          pseudo: pseudoAffiche,
+          age: profilDb?.age || 35,
+          sexe: (profilDb?.sexe as Sexe) || "Homme",
+          telephone: profilDb?.telephone || "",
+          email: profilAuth.email || "",
+          role: estBureau ? "bureau" : "membre",
+          statut: "actif",
+          sanction: "aucun",
+          assoConnectOk: true,
+          pointsRegulier: 0,
+          jetonsSecondaire: stackVal,
+          pointsInterclub: 0,
+        },
+      ];
+    });
+    setEvenements((prev) =>
+      prev.map((ev) =>
+        ev.id === evId ? { ...ev, inscrits: ev.inscrits.filter((x) => x !== profilAuth.id) } : ev,
+      ),
+    );
+    setGachetteSortieOuverte(false);
+    notifier(`Sortie enregistrée : ${stackVal.toLocaleString("fr-FR")} jetons liés au Top La Gachette !`);
   };
 
   const eliminerJoueurJeudi = async (id: string) => {
@@ -917,19 +1000,23 @@ export default function App() {
         )}
 
         {aAccesClub && onglet === "calendrier" && (
-          <section className="space-y-2">
+          <section className="space-y-3">
             <div className="flex gap-1.5 overflow-x-auto pb-1">
               {[
                 ["tous", "Tous"],
                 ["regulier", "Jeudi"],
+                ["secondaire", "La Gachette"],
                 ["interclub", "Interclub"],
                 ["main_event", "Main Event"],
               ].map(([k, l]) => (
                 <button
                   key={k}
                   type="button"
-                  onClick={() => setFiltre(k)}
-                  className={`rounded-full px-3 py-1.5 text-xs font-bold transition active:scale-[0.98] ${
+                  onClick={() => {
+                    setFiltre(k as FiltreAgenda);
+                    setGachetteSortieOuverte(false);
+                  }}
+                  className={`rounded-full px-3 py-1.5 text-xs font-bold whitespace-nowrap transition active:scale-[0.98] ${
                     filtre === k
                       ? "bg-cyan-400 text-slate-950"
                       : "border border-slate-700/60 bg-[#0B121A]/80 text-slate-300 backdrop-blur-md"
@@ -939,26 +1026,137 @@ export default function App() {
                 </button>
               ))}
             </div>
-            {evenementsFiltres.map((ev) => (
-              <div
-                key={ev.id}
-                className="flex items-center justify-between rounded-2xl border border-slate-700/60 bg-[#0B121A]/80 p-4 shadow-lg shadow-black/40 backdrop-blur-md"
-              >
-                <div>
-                  <p className="text-sm font-bold">{ev.titre}</p>
-                  <p className="text-xs text-slate-400">
-                    {ev.dateIso.replace("T", " • ")} — {ev.lieu}
-                  </p>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => toggleInscriptionTournoi(ev.id)}
-                  className="rounded-lg bg-cyan-400 px-3 py-1.5 text-xs font-bold text-slate-950 transition active:scale-[0.98]"
-                >
-                  {ev.inscrits.includes(acteurId) ? "Inscrit" : "S'inscrire"}
-                </button>
+
+            {filtre !== "tous" && (
+              <div className="space-y-1.5 rounded-2xl border border-cyan-400/30 bg-[#0B121A]/85 p-4 text-xs text-slate-300 shadow-lg shadow-black/40 backdrop-blur-md">
+                <p className="font-extrabold text-cyan-300">{TEXTES_EPREUVES[filtre].titre}</p>
+                <p className="leading-relaxed">{TEXTES_EPREUVES[filtre].texte}</p>
               </div>
-            ))}
+            )}
+
+            {evenementsFiltres.map((ev) => {
+              const estInscrit = ev.inscrits.includes(acteurId);
+              const estJeudiLie = ev.type === "regulier" && estDejaInscritJeudi;
+
+              return (
+                <div
+                  key={ev.id}
+                  className="space-y-2.5 rounded-2xl border border-slate-700/60 bg-[#0B121A]/80 p-4 shadow-lg shadow-black/40 backdrop-blur-md"
+                >
+                  <div className="flex items-start justify-between gap-3">
+                    <div>
+                      <p className="text-sm font-bold text-white">{ev.titre}</p>
+                      <p className="text-xs text-slate-400">
+                        {ev.dateIso.replace("T", " • ")} — {ev.lieu}
+                      </p>
+                      <p className="mt-1 text-[11px] text-cyan-300">
+                        {ev.inscrits.length} participant(s) / pré-inscrit(s)
+                        {ev.placesMax ? ` • max ${ev.placesMax}` : ""}
+                      </p>
+                    </div>
+
+                    {filtre === "tous" && (
+                      <div className="flex flex-col items-end gap-1.5">
+                        {ev.type === "regulier" && (
+                          <button
+                            type="button"
+                            onClick={inscrireMoiJeudi}
+                            className={`rounded-lg px-3 py-1.5 text-xs font-bold transition active:scale-[0.98] ${
+                              estJeudiLie
+                                ? "bg-emerald-500/20 text-emerald-300 border border-emerald-400/40"
+                                : "bg-cyan-400 text-slate-950"
+                            }`}
+                          >
+                            {estJeudiLie ? "Inscrit (Jeudi)" : "S'inscrire"}
+                          </button>
+                        )}
+
+                        {ev.type === "secondaire" && (
+                          <div className="flex gap-1.5">
+                            {!estInscrit ? (
+                              <button
+                                type="button"
+                                onClick={() => toggleInscriptionTournoi(ev.id)}
+                                className="rounded-lg bg-cyan-400 px-3 py-1.5 text-xs font-bold text-slate-950 transition active:scale-[0.98]"
+                              >
+                                S'inscrire
+                              </button>
+                            ) : (
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  const membreActuel = membres.find(
+                                    (m) => m.pseudo.toLowerCase() === pseudoAffiche.toLowerCase(),
+                                  );
+                                  setStackSortieInput(String(membreActuel?.jetonsSecondaire ?? 20000));
+                                  setGachetteSortieOuverte((v) => !v);
+                                }}
+                                className="rounded-lg bg-amber-400 px-3 py-1.5 text-xs font-bold text-slate-950 transition active:scale-[0.98]"
+                              >
+                                Sortir
+                              </button>
+                            )}
+                          </div>
+                        )}
+
+                        {(ev.type === "interclub" || ev.type === "main_event") && (
+                          <button
+                            type="button"
+                            onClick={() => toggleInscriptionTournoi(ev.id, true)}
+                            className={`rounded-lg px-3 py-1.5 text-xs font-bold transition active:scale-[0.98] ${
+                              estInscrit
+                                ? "border border-amber-400/40 bg-amber-400/15 text-amber-200"
+                                : "bg-cyan-400 text-slate-950"
+                            }`}
+                          >
+                            {estInscrit ? "Pré-inscrit" : "Pré-inscription"}
+                          </button>
+                        )}
+
+                        {ev.type !== "regulier" &&
+                          ev.type !== "secondaire" &&
+                          ev.type !== "interclub" &&
+                          ev.type !== "main_event" && (
+                            <button
+                              type="button"
+                              onClick={() => toggleInscriptionTournoi(ev.id)}
+                              className="rounded-lg bg-cyan-400 px-3 py-1.5 text-xs font-bold text-slate-950 transition active:scale-[0.98]"
+                            >
+                              {estInscrit ? "Inscrit" : "S'inscrire"}
+                            </button>
+                          )}
+                      </div>
+                    )}
+                  </div>
+
+                  {filtre === "tous" && ev.type === "secondaire" && gachetteSortieOuverte && estInscrit && (
+                    <div className="space-y-2 rounded-xl border border-amber-400/40 bg-[#070D14]/90 p-3 text-xs">
+                      <p className="font-bold text-amber-300">
+                        Sortie La Gachette — Enregistrer mon stack restant
+                      </p>
+                      <div className="flex gap-2">
+                        <input
+                          type="number"
+                          min={0}
+                          step={100}
+                          value={stackSortieInput}
+                          onChange={(e) => setStackSortieInput(e.target.value)}
+                          className="flex-1 rounded-lg border border-slate-700 bg-[#0B121A] px-3 py-2 text-sm text-white"
+                          placeholder="Stack en jetons"
+                        />
+                        <button
+                          type="button"
+                          onClick={() => enregistrerSortieGachette(ev.id)}
+                          className="rounded-lg bg-emerald-500 px-3 py-2 font-bold text-slate-950 transition active:scale-[0.98]"
+                        >
+                          Valider
+                        </button>
+                      </div>
+                    </div>
+                  )}
+                </div>
+              );
+            })}
           </section>
         )}
 
