@@ -263,18 +263,44 @@ export function TopTab({
     setFeedback(`Épreuve du ${formaterDateCourteParis(item.date_epreuve)} chargée.`);
   };
 
-  const classementJeudi = useMemo(() => {
+const classementJeudi = useMemo(() => {
     const base = MEMBRES_INIT.map((m) => {
       const bonus = pointsSoireeJeudi[m.pseudo] ?? 0;
-      const total = m.pointsRegulier + bonus;
+      const ptsMois =
+        periodeJeudi === "sept"
+          ? (m.pointsSept ?? 0) + (moisSoireeJeudi === "sept" ? bonus : 0)
+          : periodeJeudi === "oct"
+          ? (m.pointsOct ?? 0) + (moisSoireeJeudi === "oct" ? bonus : 0)
+          : periodeJeudi === "nov"
+          ? (m.pointsNov ?? 0) + (moisSoireeJeudi === "nov" ? bonus : 0)
+          : periodeJeudi === "dec"
+          ? (m.pointsDec ?? 0) + (moisSoireeJeudi === "dec" ? bonus : 0)
+          : m.pointsRegulier + bonus;
+
       return {
         id: m.id,
         pseudo: m.pseudo,
         bonus,
-        points: periodeJeudi === "general" ? total : bonus,
+        points: ptsMois,
         statut: m.statut,
       };
     });
+
+    Object.entries(pointsSoireeJeudi).forEach(([pseudo, bonus]) => {
+      if (!bonus) return;
+      if (!base.some((j) => j.pseudo === pseudo)) {
+        base.push({
+          id: `live-${pseudo}`,
+          pseudo,
+          bonus,
+          points: bonus,
+          statut: "actif",
+        });
+      }
+    });
+
+    return base.sort((a, b) => b.points - a.points);
+  }, [pointsSoireeJeudi, moisSoireeJeudi, periodeJeudi]);
 
     Object.entries(pointsSoireeJeudi).forEach(([pseudo, bonus]) => {
       if (!bonus) return;
