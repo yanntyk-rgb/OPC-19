@@ -58,6 +58,26 @@ const RESULTATS_INTERCLUB = [
   { club: "OPC 19 vs Limousin Poker", date: "Oct. 2026", points: 95 },
 ];
 
+function stylePodium(index: number): string {
+  if (index === 0) {
+    return "border-amber-400/60 bg-amber-400/10 shadow-sm shadow-amber-500/10";
+  }
+  if (index === 1) {
+    return "border-slate-300/45 bg-slate-300/10";
+  }
+  if (index === 2) {
+    return "border-orange-500/45 bg-orange-500/10";
+  }
+  return "border-slate-800/80 bg-[#0B121A]/85";
+}
+
+function couleurRangPodium(index: number): string {
+  if (index === 0) return "text-amber-300";
+  if (index === 1) return "text-slate-200";
+  if (index === 2) return "text-orange-300";
+  return "text-slate-400";
+}
+
 function formaterDateCourteParis(isoDate: string): string {
   const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(isoDate.trim());
   if (!match) return isoDate;
@@ -101,7 +121,7 @@ function HorlogeOpc() {
   );
 
   return (
-    <div className="inline-flex items-center gap-1.5 rounded-full border border-cyan-400/30 bg-[#0B121A] px-2.5 py-1 text-[11px] text-cyan-200">
+    <div className="inline-flex items-center gap-1.5 rounded-full border border-cyan-400/30 bg-[#0B121A]/85 px-2.5 py-1 text-[11px] text-cyan-200 backdrop-blur-md">
       <span className="h-1.5 w-1.5 rounded-full bg-emerald-400" />
       <span className="font-semibold capitalize">{dateParis}</span>
       <span className="font-mono font-bold text-white">{heureParis}</span>
@@ -355,10 +375,10 @@ export function TopTab({
               setModeEditionBureau((prev) => !prev);
               setApercuAvantPublier(false);
             }}
-            className={`rounded-xl px-3 py-1.5 text-xs font-extrabold transition ${
+            className={`rounded-xl px-3 py-1.5 text-xs font-extrabold transition active:scale-[0.98] ${
               modeEditionBureau
-                ? "border border-slate-600 bg-slate-800 text-slate-200 hover:bg-slate-700"
-                : "bg-amber-400 text-slate-950 hover:bg-amber-300"
+                ? "border border-slate-600 bg-slate-800/90 text-slate-200 hover:bg-slate-700"
+                : "bg-amber-400 text-slate-950 shadow-md shadow-amber-500/20 hover:bg-amber-300"
             }`}
           >
             {modeEditionBureau ? "Fermer la saisie" : "Saisir / Modifier résultats"}
@@ -376,10 +396,10 @@ export function TopTab({
             key={key}
             type="button"
             onClick={() => handleChangerSousOnglet(key as SousOnglet)}
-            className={`rounded-full px-3.5 py-1.5 text-xs font-bold ${
+            className={`rounded-full px-3.5 py-1.5 text-xs font-bold transition active:scale-[0.98] ${
               sousOnglet === key
-                ? "bg-cyan-400 text-slate-950"
-                : "bg-[#111A24] text-slate-300 hover:bg-slate-800"
+                ? "bg-cyan-400 text-slate-950 shadow-sm shadow-cyan-500/25"
+                : "border border-slate-700/60 bg-[#0B121A]/80 text-slate-300 backdrop-blur-md hover:bg-slate-800"
             }`}
           >
             {label}
@@ -388,7 +408,7 @@ export function TopTab({
       </div>
 
       {feedback && (
-        <div className="rounded-xl border border-cyan-400/40 bg-cyan-500/10 px-3 py-2 text-xs text-cyan-200">
+        <div className="rounded-xl border border-cyan-400/40 bg-cyan-500/10 px-3 py-2 text-xs text-cyan-200 backdrop-blur-md">
           {feedback}
         </div>
       )}
@@ -407,10 +427,10 @@ export function TopTab({
                 key={key}
                 type="button"
                 onClick={() => setPeriodeJeudi(key as PeriodeJeudi)}
-                className={`rounded-lg px-3 py-1 text-xs font-semibold ${
+                className={`rounded-lg px-3 py-1 text-xs font-semibold transition active:scale-[0.98] ${
                   periodeJeudi === key
-                    ? "bg-amber-400 text-slate-950"
-                    : "border border-slate-700 bg-[#0B121A] text-slate-300"
+                    ? "bg-amber-400 text-slate-950 shadow-sm shadow-amber-500/20"
+                    : "border border-slate-700/70 bg-[#0B121A]/80 text-slate-300 backdrop-blur-md"
                 }`}
               >
                 {label}
@@ -418,14 +438,16 @@ export function TopTab({
             ))}
           </div>
 
-          <div className="space-y-1.5 rounded-2xl border border-slate-800 bg-[#111A24] p-3">
+          <div className="space-y-1.5 rounded-2xl border border-slate-700/60 bg-[#0B121A]/80 p-3 shadow-lg shadow-black/40 backdrop-blur-md">
             {classementJeudiFiltre.map((joueur, idx) => (
               <div
                 key={joueur.pseudo}
-                className="flex items-center justify-between rounded-xl border border-slate-800/80 bg-[#0B121A] px-3 py-2 text-xs"
+                className={`flex items-center justify-between rounded-xl border px-3 py-2 text-xs ${stylePodium(idx)}`}
               >
                 <div className="flex items-center gap-2.5">
-                  <span className="w-6 font-extrabold text-amber-300">#{idx + 1}</span>
+                  <span className={`w-6 font-extrabold ${couleurRangPodium(idx)}`}>
+                    #{idx + 1}
+                  </span>
                   <span className="font-bold text-white">{joueur.pseudo}</span>
                   {joueur.statutConfirmation === "a_confirmer" && (
                     <span className="rounded bg-amber-500/20 px-1.5 py-0.5 text-[10px] text-amber-300">
@@ -443,14 +465,16 @@ export function TopTab({
       )}
 
       {sousOnglet === "gachette" && (
-        <div className="space-y-1.5 rounded-2xl border border-slate-800 bg-[#111A24] p-3">
-          {CLASSEMENT_LA_GACHETTE.map((joueur) => (
+        <div className="space-y-1.5 rounded-2xl border border-slate-700/60 bg-[#0B121A]/80 p-3 shadow-lg shadow-black/40 backdrop-blur-md">
+          {CLASSEMENT_LA_GACHETTE.map((joueur, idx) => (
             <div
               key={joueur.pseudo}
-              className="flex items-center justify-between rounded-xl border border-slate-800/80 bg-[#0B121A] px-3 py-2 text-xs"
+              className={`flex items-center justify-between rounded-xl border px-3 py-2 text-xs ${stylePodium(idx)}`}
             >
               <div className="flex items-center gap-2.5">
-                <span className="w-6 font-extrabold text-amber-300">#{joueur.rang}</span>
+                <span className={`w-6 font-extrabold ${couleurRangPodium(idx)}`}>
+                  #{joueur.rang}
+                </span>
                 <span className="font-bold text-white">{joueur.pseudo}</span>
               </div>
               <span className="font-mono text-sm font-extrabold text-cyan-300">
@@ -462,11 +486,11 @@ export function TopTab({
       )}
 
       {sousOnglet === "interclub" && (
-        <div className="space-y-2 rounded-2xl border border-slate-800 bg-[#111A24] p-3">
-          {RESULTATS_INTERCLUB.map((res) => (
+        <div className="space-y-2 rounded-2xl border border-slate-700/60 bg-[#0B121A]/80 p-3 shadow-lg shadow-black/40 backdrop-blur-md">
+          {RESULTATS_INTERCLUB.map((res, idx) => (
             <div
               key={`${res.club}-${res.date}`}
-              className="flex items-center justify-between rounded-xl border border-slate-800/80 bg-[#0B121A] px-3 py-2.5 text-xs"
+              className={`flex items-center justify-between rounded-xl border px-3 py-2.5 text-xs ${stylePodium(idx)}`}
             >
               <div>
                 <p className="font-bold text-white">{res.club}</p>
@@ -481,14 +505,14 @@ export function TopTab({
       )}
 
       {epreuvesPubliees.length > 0 && (
-        <div className="space-y-2 rounded-2xl border border-emerald-500/30 bg-[#111A24] p-4">
+        <div className="space-y-2 rounded-2xl border border-emerald-500/30 bg-[#0B121A]/80 p-4 shadow-lg shadow-black/40 backdrop-blur-md">
           <h3 className="text-xs font-extrabold uppercase tracking-wide text-emerald-300">
             Épreuves publiées
           </h3>
           {epreuvesPubliees.map((ep) => (
             <div
               key={ep.id}
-              className="space-y-1.5 rounded-xl border border-slate-800 bg-[#0B121A] p-3 text-xs"
+              className="space-y-1.5 rounded-xl border border-slate-800/80 bg-[#070D14]/80 p-3 text-xs"
             >
               <div className="flex items-center justify-between">
                 <span className="font-bold text-white">
@@ -514,7 +538,7 @@ export function TopTab({
       )}
 
       {isBureau && modeEditionBureau && (
-        <div className="space-y-3 rounded-2xl border border-amber-400/40 bg-[#111A24] p-4">
+        <div className="space-y-3 rounded-2xl border border-amber-400/40 bg-[#0B121A]/85 p-4 shadow-xl shadow-black/50 backdrop-blur-md">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <h3 className="text-sm font-extrabold text-amber-300">
               Saisie Bureau (Brouillon / Publication)
@@ -530,7 +554,7 @@ export function TopTab({
               <input
                 value={epreuveLabel}
                 onChange={(e) => setEpreuveLabel(e.target.value)}
-                className="w-full rounded-xl border border-slate-700 bg-[#0B121A] px-3 py-2 text-sm text-white"
+                className="w-full rounded-xl border border-slate-700 bg-[#070D14] px-3 py-2 text-sm text-white"
               />
             </label>
             <div className="space-y-1 text-xs text-slate-300">
@@ -540,12 +564,12 @@ export function TopTab({
                   type="date"
                   value={dateEpreuve}
                   onChange={(e) => setDateEpreuve(e.target.value)}
-                  className="flex-1 rounded-xl border border-slate-700 bg-[#0B121A] px-3 py-2 text-sm text-white"
+                  className="flex-1 rounded-xl border border-slate-700 bg-[#070D14] px-3 py-2 text-sm text-white"
                 />
                 <button
                   type="button"
                   onClick={handleChangerDateJeudi}
-                  className="rounded-xl border border-cyan-400/40 bg-cyan-500/15 px-2.5 text-[11px] font-bold text-cyan-200 hover:bg-cyan-500/25"
+                  className="rounded-xl border border-cyan-400/40 bg-cyan-500/15 px-2.5 text-[11px] font-bold text-cyan-200 transition active:scale-[0.98] hover:bg-cyan-500/25"
                 >
                   Date du jeudi
                 </button>
@@ -560,26 +584,26 @@ export function TopTab({
                   type="number"
                   value={ligne.rang}
                   onChange={(e) => modifierLigne(idx, "rang", e.target.value)}
-                  className="col-span-2 rounded-lg border border-slate-700 bg-[#0B121A] px-2 py-1.5 text-xs text-white"
+                  className="col-span-2 rounded-lg border border-slate-700 bg-[#070D14] px-2 py-1.5 text-xs text-white"
                   placeholder="#"
                 />
                 <input
                   value={ligne.pseudo}
                   onChange={(e) => modifierLigne(idx, "pseudo", e.target.value)}
-                  className="col-span-6 rounded-lg border border-slate-700 bg-[#0B121A] px-2.5 py-1.5 text-xs text-white"
+                  className="col-span-6 rounded-lg border border-slate-700 bg-[#070D14] px-2.5 py-1.5 text-xs text-white"
                   placeholder="Pseudo joueur"
                 />
                 <input
                   type="number"
                   value={ligne.points}
                   onChange={(e) => modifierLigne(idx, "points", e.target.value)}
-                  className="col-span-3 rounded-lg border border-slate-700 bg-[#0B121A] px-2 py-1.5 text-xs text-white"
+                  className="col-span-3 rounded-lg border border-slate-700 bg-[#070D14] px-2 py-1.5 text-xs text-white"
                   placeholder="Pts"
                 />
                 <button
                   type="button"
                   onClick={() => supprimerLigne(idx)}
-                  className="col-span-1 rounded-lg bg-rose-600/80 text-xs font-bold text-white hover:bg-rose-600"
+                  className="col-span-1 rounded-lg bg-rose-600/80 text-xs font-bold text-white transition active:scale-[0.98] hover:bg-rose-600"
                   title="Supprimer"
                 >
                   ×
@@ -591,13 +615,13 @@ export function TopTab({
           <button
             type="button"
             onClick={ajouterLigne}
-            className="w-full rounded-xl border border-dashed border-slate-600 py-2 text-xs font-bold text-slate-300 hover:border-cyan-400 hover:text-cyan-200"
+            className="w-full rounded-xl border border-dashed border-slate-600 py-2 text-xs font-bold text-slate-300 transition active:scale-[0.98] hover:border-cyan-400 hover:text-cyan-200"
           >
             + Ajouter une ligne
           </button>
 
           {apercuAvantPublier ? (
-            <div className="space-y-2 rounded-xl border border-amber-400/50 bg-[#0B121A] p-3 text-xs">
+            <div className="space-y-2 rounded-xl border border-amber-400/50 bg-[#070D14] p-3 text-xs">
               <p className="font-bold text-amber-300">
                 Aperçu avant publication ({formaterDateCourteParis(dateEpreuve)})
               </p>
@@ -616,14 +640,14 @@ export function TopTab({
                   type="button"
                   disabled={sauvegardeEnCours}
                   onClick={() => enregistrerEpreuve("publie")}
-                  className="flex-1 rounded-xl bg-emerald-500 py-2 text-xs font-extrabold text-slate-950 hover:bg-emerald-400 disabled:opacity-60"
+                  className="flex-1 rounded-xl bg-emerald-500 py-2 text-xs font-extrabold text-slate-950 transition active:scale-[0.98] hover:bg-emerald-400 disabled:opacity-60"
                 >
                   {sauvegardeEnCours ? "Publication..." : "Confirmer la publication"}
                 </button>
                 <button
                   type="button"
                   onClick={() => setApercuAvantPublier(false)}
-                  className="rounded-xl border border-slate-700 bg-slate-800 px-3 py-2 text-xs font-bold text-slate-200"
+                  className="rounded-xl border border-slate-700 bg-slate-800 px-3 py-2 text-xs font-bold text-slate-200 transition active:scale-[0.98]"
                 >
                   Retour
                 </button>
@@ -635,14 +659,14 @@ export function TopTab({
                 type="button"
                 disabled={sauvegardeEnCours}
                 onClick={() => enregistrerEpreuve("brouillon")}
-                className="flex-1 rounded-xl border border-cyan-400/50 bg-cyan-500/15 py-2.5 text-xs font-extrabold text-cyan-200 hover:bg-cyan-500/25 disabled:opacity-60"
+                className="flex-1 rounded-xl border border-cyan-400/50 bg-cyan-500/15 py-2.5 text-xs font-extrabold text-cyan-200 transition active:scale-[0.98] hover:bg-cyan-500/25 disabled:opacity-60"
               >
                 {sauvegardeEnCours ? "Enregistrement..." : "Enregistrer en brouillon"}
               </button>
               <button
                 type="button"
                 onClick={() => setApercuAvantPublier(true)}
-                className="flex-1 rounded-xl bg-amber-400 py-2.5 text-xs font-extrabold text-slate-950 hover:bg-amber-300"
+                className="flex-1 rounded-xl bg-amber-400 py-2.5 text-xs font-extrabold text-slate-950 shadow-md shadow-amber-500/20 transition active:scale-[0.98] hover:bg-amber-300"
               >
                 Aperçu & Publier
               </button>
@@ -657,7 +681,7 @@ export function TopTab({
               {brouillonsBureau.map((b) => (
                 <div
                   key={b.id}
-                  className="flex items-center justify-between rounded-xl border border-slate-800 bg-[#0B121A] px-3 py-2 text-xs"
+                  className="flex items-center justify-between rounded-xl border border-slate-800 bg-[#070D14] px-3 py-2 text-xs"
                 >
                   <span>
                     {b.epreuve_label} — {formaterDateCourteParis(b.date_epreuve)}
@@ -665,7 +689,7 @@ export function TopTab({
                   <button
                     type="button"
                     onClick={() => chargerDansFormulaire(b)}
-                    className="rounded-lg bg-slate-800 px-2.5 py-1 text-[11px] font-bold text-cyan-300 hover:bg-slate-700"
+                    className="rounded-lg bg-slate-800 px-2.5 py-1 text-[11px] font-bold text-cyan-300 transition active:scale-[0.98] hover:bg-slate-700"
                   >
                     Reprendre
                   </button>
