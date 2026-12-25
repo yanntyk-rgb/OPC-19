@@ -263,7 +263,7 @@ export function TopTab({
     setFeedback(`Épreuve du ${formaterDateCourteParis(item.date_epreuve)} chargée.`);
   };
 
-const classementJeudi = useMemo(() => {
+  const classementJeudi = useMemo(() => {
     const base = MEMBRES_INIT.map((m) => {
       const bonus = pointsSoireeJeudi[m.pseudo] ?? 0;
       const ptsMois =
@@ -301,22 +301,6 @@ const classementJeudi = useMemo(() => {
 
     return base.sort((a, b) => b.points - a.points);
   }, [pointsSoireeJeudi, moisSoireeJeudi, periodeJeudi]);
-
-    Object.entries(pointsSoireeJeudi).forEach(([pseudo, bonus]) => {
-      if (!bonus) return;
-      if (!base.some((j) => j.pseudo === pseudo)) {
-        base.push({
-          id: `live-${pseudo}`,
-          pseudo,
-          bonus,
-          points: bonus,
-          statut: "actif",
-        });
-      }
-    });
-
-    return base.sort((a, b) => b.points - a.points);
-  }, [pointsSoireeJeudi, periodeJeudi]);
 
   const classementGachette = useMemo(
     () => [...MEMBRES_INIT].sort((a, b) => b.jetonsSecondaire - a.jetonsSecondaire),
