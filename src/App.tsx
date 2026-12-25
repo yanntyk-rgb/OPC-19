@@ -32,7 +32,7 @@ import {
 type Onglet = "accueil" | "calendrier" | "classements" | "club" | "profil" | "bureau";
 type ModeSession = "bureau" | "membre" | "inscription";
 type SousClub = "reglement" | "idees" | "partenaires";
-type FiltreAgenda = "tous" | "regulier" | "secondaire" | "interclub" | "main_event";
+type FiltreAgenda = "tous" | "regulier" | "gachette" | "interclub" | "main_event";
 
 interface ProfilSupabase {
   id: string;
@@ -56,10 +56,10 @@ const TEXTES_EPREUVES: Record<Exclude<FiltreAgenda, "tous">, { titre: string; te
     texte:
       "Tournoi hebdomadaire du club comptant pour le classement général mensuel et annuel. L'inscription est synchronisée avec la page d'Accueil : dès que tu t'inscris ici ou sur l'Accueil, tu apparais dans le tableau du jour. Le Bureau gère les éliminations en direct.",
   },
-  secondaire: {
+  gachette: {
     titre: "Déroulement — La Gachette (Cash Game / Stack cumulé)",
     texte:
-      "Format libre sur la saison : stack total initial de 20 000 jetons avec une cave de 5 000 jetons maximum par manche. Tu peux quitter la table quand tu veux grâce au bouton « Sortir » dans l'onglet « Tous » pour enregistrer ton stack restant et mettre à jour ton classement général.",
+      "Format libre sur la saison : stack total initial de 20 000 jetons avec une cave de 5 000 jetons maximum par manche. Tu peux quitter la table quand tu veux grâce au bouton « Sortir » dans l'onglet « Tous » pour enregistrer ton stack restant.",
   },
   interclub: {
     titre: "Déroulement — Interclub (Pré-inscription)",
@@ -72,6 +72,11 @@ const TEXTES_EPREUVES: Record<Exclude<FiltreAgenda, "tous">, { titre: string; te
       "Grand tournoi de la saison ouvert selon les modalités du club. Dépose ta pré-inscription depuis l'onglet « Tous » : ta place sera confirmée après validation du Bureau.",
   },
 };
+
+function estEvenementGachette(ev: Evenement): boolean {
+  const typeStr = String(ev.type);
+  return typeStr === "gachette" || ev.titre.toLowerCase().includes("gachette");
+}
 
 function lireStockage<T>(cle: string, valeurDefaut: T): T {
   try {
@@ -532,7 +537,11 @@ export default function App() {
   const demandesEnAttente = profilsBureau.filter((p) => p.statut === "en_attente");
   const prochaine = [...evenements].sort((a, b) => a.dateIso.localeCompare(b.dateIso))[0];
   const evenementsFiltres =
-    filtre === "tous" ? evenements : evenements.filter((e) => e.type === filtre);
+    filtre === "tous"
+      ? evenements
+      : filtre === "gachette"
+      ? evenements.filter(estEvenementGachette)
+      : evenements.filter((e) => e.type === filtre);
 
   const acteurId = profilAuth?.id ?? "";
 
@@ -599,7 +608,7 @@ export default function App() {
       ),
     );
     setGachetteSortieOuverte(false);
-    notifier(`Sortie enregistrée : ${stackVal.toLocaleString("fr-FR")} jetons liés au Top La Gachette !`);
+    notifier(`Sortie enregistrée : ${stackVal.toLocaleString("fr-FR")} jetons.`);
   };
 
   const eliminerJoueurJeudi = async (id: string) => {
@@ -1005,7 +1014,7 @@ export default function App() {
               {[
                 ["tous", "Tous"],
                 ["regulier", "Jeudi"],
-                ["secondaire", "La Gachette"],
+                ["gachette", "La Gachette"],
                 ["interclub", "Interclub"],
                 ["main_event", "Main Event"],
               ].map(([k, l]) => (
@@ -1037,6 +1046,7 @@ export default function App() {
             {evenementsFiltres.map((ev) => {
               const estInscrit = ev.inscrits.includes(acteurId);
               const estJeudiLie = ev.type === "regulier" && estDejaInscritJeudi;
+              const estGachette = estEvenementGachette(ev);
 
               return (
                 <div
@@ -1063,7 +1073,7 @@ export default function App() {
                             onClick={inscrireMoiJeudi}
                             className={`rounded-lg px-3 py-1.5 text-xs font-bold transition active:scale-[0.98] ${
                               estJeudiLie
-                                ? "bg-emerald-500/20 text-emerald-300 border border-emerald-400/40"
+                                ? "border border-emerald-400/40 bg-emerald-500/20 text-emerald-300"
                                 : "bg-cyan-400 text-slate-950"
                             }`}
                           >
@@ -1071,7 +1081,7 @@ export default function App() {
                           </button>
                         )}
 
-                        {ev.type === "secondaire" && (
+                        {ev.type !== "regulier" && estGachette && (
                           <div className="flex gap-1.5">
                             {!estInscrit ? (
                               <button
@@ -1099,22 +1109,24 @@ export default function App() {
                           </div>
                         )}
 
-                        {(ev.type === "interclub" || ev.type === "main_event") && (
-                          <button
-                            type="button"
-                            onClick={() => toggleInscriptionTournoi(ev.id, true)}
-                            className={`rounded-lg px-3 py-1.5 text-xs font-bold transition active:scale-[0.98] ${
-                              estInscrit
-                                ? "border border-amber-400/40 bg-amber-400/15 text-amber-200"
-                                : "bg-cyan-400 text-slate-950"
-                            }`}
-                          >
-                            {estInscrit ? "Pré-inscrit" : "Pré-inscription"}
-                          </button>
-                        )}
+                        {ev.type !== "regulier" &&
+                          !estGachette &&
+                          (ev.type === "interclub" || ev.type === "main_event") && (
+                            <button
+                              type="button"
+                              onClick={() => toggleInscriptionTournoi(ev.id, true)}
+                              className={`rounded-lg px-3 py-1.5 text-xs font-bold transition active:scale-[0.98] ${
+                                estInscrit
+                                  ? "border border-amber-400/40 bg-amber-400/15 text-amber-200"
+                                  : "bg-cyan-400 text-slate-950"
+                              }`}
+                            >
+                              {estInscrit ? "Pré-inscrit" : "Pré-inscription"}
+                            </button>
+                          )}
 
                         {ev.type !== "regulier" &&
-                          ev.type !== "secondaire" &&
+                          !estGachette &&
                           ev.type !== "interclub" &&
                           ev.type !== "main_event" && (
                             <button
@@ -1129,7 +1141,7 @@ export default function App() {
                     )}
                   </div>
 
-                  {filtre === "tous" && ev.type === "secondaire" && gachetteSortieOuverte && estInscrit && (
+                  {filtre === "tous" && estGachette && gachetteSortieOuverte && estInscrit && (
                     <div className="space-y-2 rounded-xl border border-amber-400/40 bg-[#070D14]/90 p-3 text-xs">
                       <p className="font-bold text-amber-300">
                         Sortie La Gachette — Enregistrer mon stack restant
