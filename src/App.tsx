@@ -1,5 +1,4 @@
 import { useEffect, useMemo, useRef, useState, type ChangeEvent, type SyntheticEvent } from "react";
-
 import {
   EVENEMENTS_INIT,
   IDEES_INIT,
@@ -16,6 +15,14 @@ import {
 import { supabase, type ProfilAuth } from "./lib/supabase";
 import { AuthModal } from "./components/AuthModal";
 import { TopTab } from "./components/TopTab";
+import {
+  calculerPointsSoiree,
+  dateProchainJeudiFormatee,
+  moisJeudiDepuisIso,
+  trierClassementJour,
+  type JoueurJeudiLive,
+} from "./lib/jeudiLive";
+import { prochainJeudiIsoParis } from "./lib/dateOpc";
 
 type Onglet = "accueil" | "calendrier" | "classements" | "club" | "profil" | "bureau";
 type ModeSession = "bureau" | "membre" | "inscription";
@@ -49,7 +56,6 @@ export default function App() {
   const [showAuthModal, setShowAuthModal] = useState(false);
   const [authInitialMode, setAuthInitialMode] = useState<"connexion" | "inscription">("connexion");
 
-  // État d'édition du profil personnel
   const [editionProfil, setEditionProfil] = useState(false);
   const [sauvegardeEnCours, setSauvegardeEnCours] = useState(false);
   const [formProfil, setFormProfil] = useState({
@@ -171,7 +177,10 @@ export default function App() {
   const [message, setMessage] = useState<string | null>(null);
   const timerMessage = useRef<number | null>(null);
 
-  // Formulaire d'inscription nouveau membre
+  const [joueursJeudiLive, setJoueursJeudiLive] = useState<JoueurJeudiLive[]>(() =>
+    lireStockage("opc-jeudi-live-v1", []),
+  );
+
   const [form, setForm] = useState({
     nom: "",
     prenom: "",
@@ -189,6 +198,7 @@ export default function App() {
   useEffect(() => localStorage.setItem("opc-session-id", JSON.stringify(membreConnecteId)), [membreConnecteId]);
   useEffect(() => localStorage.setItem("opc-evenements-v2", JSON.stringify(evenements)), [evenements]);
   useEffect(() => localStorage.setItem("opc-idees-v2", JSON.stringify(idees)), [idees]);
+  useEffect(() => localStorage.setItem("opc-jeudi-live-v1", JSON.stringify(joueursJeudiLive)), [joueursJeudiLive]);
 
   useEffect(() => () => {
     if (timerMessage.current !== null) window.clearTimeout(timerMessage.current);
@@ -246,14 +256,7 @@ export default function App() {
       return;
     }
 
-    setProfilDb((prev) =>
-      prev
-        ? {
-            ...prev,
-            ...payload,
-          }
-        : null,
-    );
+    setProfilDb((prev) => (prev ? { ...prev, ...payload } : null));
     setEditionProfil(false);
     notifier("Profil enregistré dans Supabase !");
   };
@@ -371,7 +374,48 @@ export default function App() {
 
   const acteurId = profilAuth?.id ?? "";
 
-  // Écran d'accueil public (visiteur non connecté) : uniquement entête, logo en arrière-plan, Connexion & Créer un compte
+  const inscrireMoiJeudi = () => {
+    if (!aAccesClub || !profilAuth) return;
+    setJoueursJeudiLive((prev) => {
+      if (prev.some((j) => j.id === profilAuth.id)) return prev;
+      return [...prev, { id: profilAuth.id, pseudo: pseudoAffiche, statut: "actif" }];
+    });
+    if (prochaine) toggleInscriptionTournoi(prochaine.id);
+    notifier("Inscrit au tournoi du jeudi !");
+  };
+
+  const eliminerJoueurJeudi = (id: string) => {
+    if (!estBureau) return;
+    setJoueursJeudiLive((prev) => {
+      const nbElimines = prev.filter((j) => j.statut === "elimine").length;
+      return prev.map((j) =>
+        j.id === id ? { ...j, statut: "elimine", ordreElimination: nbElimines + 1 } : j,
+      );
+    });
+    notifier("Joueur éliminé et classement synchronisé.");
+  };
+
+  const reintegrerJoueurJeudi = (id: string) => {
+    if (!estBureau) return;
+    setJoueursJeudiLive((prev) =>
+      prev.map((j) =>
+        j.id === id ? { ...j, statut: "actif", ordreElimination: undefined } : j,
+      ),
+    );
+    notifier("Joueur réintégré.");
+  };
+
+  const classementJour = trierClassementJour(joueursJeudiLive);
+  const nbActifsJour = joueursJeudiLive.filter((j) => j.statut === "actif").length;
+  const estDejaInscritJeudi = joueursJeudiLive.some((j) => j.id === acteurId);
+
+  const gainsParId = calculerPointsSoiree(joueursJeudiLive);
+  const pointsSoireeJeudi: Record<string, number> = {};
+  joueursJeudiLive.forEach((j) => {
+    pointsSoireeJeudi[j.pseudo] = gainsParId[j.id] ?? 0;
+  });
+  const moisSoireeJeudi = moisJeudiDepuisIso(prochainJeudiIsoParis());
+
   if (!verificationSession && !estConnecte && !lienInscriptionInitial) {
     return (
       <div
@@ -381,17 +425,6 @@ export default function App() {
             "linear-gradient(rgba(7,13,20,0.82), rgba(7,13,20,0.94)), url('/fond-opc.jpg')",
         }}
       >
-        <div
-          aria-hidden="true"
-          className="pointer-events-none absolute inset-0 flex items-center justify-center p-6"
-        >
-          <img
-            src="/opc-badge.png"
-            alt="Logo OPC 19"
-            className="h-10 w-10 rounded-full border border-cyan-400/60 object-cover"
-          />
-        </div>
-
         <header className="relative z-10 flex items-center justify-between border-b border-cyan-500/20 bg-[#070D14]/90 px-4 py-3 backdrop-blur-sm">
           <div className="flex items-center gap-3">
             <img
@@ -462,22 +495,17 @@ export default function App() {
           />
         )}
       </div>
-);
+    );
   }
 
   return (
     <div
-      className="relative min-h-screen bg-cover bg-center bg-fixed pb-24 text-slate-100"
-      style={
-        estConnecte
-          ? undefined
-          : {
-              backgroundImage:
-                "linear-gradient(rgba(7,13,20,0.78), rgba(7,13,20,0.92)), url('/fond-opc.jpg')",
-            }
-      }
+      className="min-h-screen bg-cover bg-center bg-fixed pb-24 text-slate-100"
+      style={{
+        backgroundImage:
+          "linear-gradient(rgba(7,13,20,0.78), rgba(7,13,20,0.92)), url('/fond-opc.jpg')",
+      }}
     >
-
       <header className="sticky top-0 z-30 flex items-center justify-between border-b border-cyan-500/20 bg-[#070D14]/95 px-4 py-3">
         <div className="flex items-center gap-3">
           <img
@@ -576,13 +604,84 @@ export default function App() {
         )}
 
         {aAccesClub && onglet === "accueil" && prochaine && (
-          <section className="space-y-3 rounded-2xl border border-cyan-400/30 bg-[#102236] p-4">
-            <p className="text-xs font-bold uppercase text-cyan-300">Prochaine épreuve</p>
-            <h1 className="text-lg font-extrabold">{prochaine.titre}</h1>
-            <p className="text-xs text-slate-300">{prochaine.dateIso.replace("T", " • ")} — {prochaine.lieu}</p>
-            <button type="button" onClick={() => toggleInscriptionTournoi(prochaine.id)} className="w-full rounded-xl bg-amber-400 py-3 text-sm font-extrabold text-slate-950">
-              {prochaine.inscrits.includes(acteurId) ? "Inscrit (cliquer pour se désister)" : "S'inscrire au tournoi"}
+          <section className="space-y-4 rounded-2xl border border-cyan-400/30 bg-[#102236] p-4">
+            <div className="space-y-1">
+              <p className="text-xs font-bold uppercase text-cyan-300">
+                Prochaine épreuve — {dateProchainJeudiFormatee()}
+              </p>
+              <h1 className="text-lg font-extrabold">{prochaine.titre}</h1>
+              <p className="text-xs text-slate-300">{prochaine.lieu}</p>
+            </div>
+
+            <button
+              type="button"
+              onClick={inscrireMoiJeudi}
+              className="w-full rounded-xl bg-amber-400 py-3 text-sm font-extrabold text-slate-950 hover:bg-amber-300"
+            >
+              {estDejaInscritJeudi ? "Inscrit pour ce jeudi" : "S'inscrire au tournoi du jeudi"}
             </button>
+
+            <div className="space-y-2 border-t border-slate-700/60 pt-3">
+              <div className="flex items-center justify-between">
+                <p className="text-xs font-bold uppercase text-amber-300">
+                  Classement du jour ({classementJour.length} inscrit(s))
+                </p>
+                <span className="text-[11px] text-slate-300">{nbActifsJour} en jeu</span>
+              </div>
+
+              {classementJour.length === 0 ? (
+                <p className="text-xs text-slate-400">Aucun joueur inscrit pour le moment.</p>
+              ) : (
+                <div className="space-y-1.5">
+                  {classementJour.map((j, idx) => {
+                    const estVainqueur = j.statut === "actif" && nbActifsJour === 1;
+                    return (
+                      <div
+                        key={j.id}
+                        className={`flex items-center justify-between rounded-xl border px-3 py-2 text-xs ${
+                          estVainqueur
+                            ? "border-amber-400 bg-amber-400/15"
+                            : j.statut === "elimine"
+                            ? "border-slate-800 bg-slate-950/60 text-slate-400"
+                            : "border-cyan-500/25 bg-[#0B121A] text-slate-100"
+                        }`}
+                      >
+                        <div className="flex items-center gap-2">
+                          <span className="w-6 font-bold text-amber-300">#{idx + 1}</span>
+                          <span className="font-semibold">{j.pseudo}</span>
+                          {estVainqueur && (
+                            <span className="rounded bg-amber-400 px-1.5 py-0.5 text-[10px] font-bold text-slate-950">
+                              Vainqueur
+                            </span>
+                          )}
+                          {j.statut === "elimine" && (
+                            <span className="rounded bg-rose-500/20 px-1.5 py-0.5 text-[10px] text-rose-300">
+                              Éliminé
+                            </span>
+                          )}
+                        </div>
+
+                        {estBureau && (
+                          <button
+                            type="button"
+                            onClick={() =>
+                              j.statut === "actif" ? eliminerJoueurJeudi(j.id) : reintegrerJoueurJeudi(j.id)
+                            }
+                            className={`rounded-lg px-2.5 py-1 text-[11px] font-bold ${
+                              j.statut === "actif"
+                                ? "bg-rose-600 text-white hover:bg-rose-500"
+                                : "border border-slate-600 bg-slate-800 text-slate-200 hover:bg-slate-700"
+                            }`}
+                          >
+                            {j.statut === "actif" ? "Éliminer" : "Réintégrer"}
+                          </button>
+                        )}
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
           </section>
         )}
 
@@ -611,7 +710,11 @@ export default function App() {
 
         {aAccesClub && onglet === "classements" && (
           <section className="space-y-3">
-            <TopTab isBureau={profilAuth?.role === "bureau"} />
+            <TopTab
+              isBureau={profilAuth?.role === "bureau"}
+              pointsSoireeJeudi={pointsSoireeJeudi}
+              moisSoireeJeudi={moisSoireeJeudi}
+            />
           </section>
         )}
 
