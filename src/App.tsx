@@ -521,14 +521,14 @@ export default function App() {
               <button
                 type="button"
                 onClick={() => ouvrirAuth("connexion")}
-                className="rounded-xl bg-amber-400 px-4 py-3 text-sm font-extrabold text-slate-950 hover:bg-amber-300"
+                className="rounded-xl bg-amber-400 px-4 py-3 text-sm font-extrabold text-slate-950 shadow-md shadow-amber-500/20 transition active:scale-[0.98] hover:bg-amber-300"
               >
                 Connexion
               </button>
               <button
                 type="button"
                 onClick={() => ouvrirAuth("inscription")}
-                className="rounded-xl border border-cyan-400/50 bg-cyan-500/15 px-4 py-3 text-sm font-bold text-cyan-200 hover:bg-cyan-500/25"
+                className="rounded-xl border border-cyan-400/50 bg-cyan-500/15 px-4 py-3 text-sm font-bold text-cyan-200 transition active:scale-[0.98] hover:bg-cyan-500/25"
               >
                 Créer un compte
               </button>
@@ -559,7 +559,7 @@ export default function App() {
           "linear-gradient(rgba(7,13,20,0.78), rgba(7,13,20,0.92)), url('/fond-opc.jpg')",
       }}
     >
-      <header className="sticky top-0 z-30 flex items-center justify-between border-b border-cyan-500/20 bg-[#070D14]/95 px-4 py-3">
+      <header className="sticky top-0 z-30 flex items-center justify-between border-b border-cyan-500/20 bg-[#070D14]/90 px-4 py-3 backdrop-blur-md">
         <div className="flex items-center gap-3">
           <img
             src="/opc-badge.png"
@@ -588,7 +588,7 @@ export default function App() {
               <button
                 type="button"
                 onClick={() => supabase.auth.signOut()}
-                className="rounded-lg border border-slate-600 bg-slate-800/80 px-3 py-1.5 text-xs font-medium text-slate-200 hover:bg-slate-700"
+                className="rounded-lg border border-slate-600 bg-slate-800/80 px-3 py-1.5 text-xs font-medium text-slate-200 transition active:scale-[0.98] hover:bg-slate-700"
               >
                 Déconnexion
               </button>
@@ -597,7 +597,7 @@ export default function App() {
             <button
               type="button"
               onClick={() => ouvrirAuth("connexion")}
-              className="rounded-lg bg-amber-400 px-3 py-1.5 text-xs font-semibold text-slate-950 hover:bg-amber-300"
+              className="rounded-lg bg-amber-400 px-3 py-1.5 text-xs font-semibold text-slate-950 transition active:scale-[0.98] hover:bg-amber-300"
             >
               Connexion
             </button>
@@ -606,31 +606,31 @@ export default function App() {
       </header>
 
       {message && (
-        <div role="status" className="fixed left-1/2 top-16 z-50 -translate-x-1/2 rounded-full bg-cyan-400 px-4 py-2 text-xs font-bold text-slate-950">
+        <div role="status" className="fixed left-1/2 top-16 z-50 -translate-x-1/2 rounded-full bg-cyan-400 px-4 py-2 text-xs font-bold text-slate-950 shadow-lg">
           {message}
         </div>
       )}
 
       <main className="mx-auto max-w-xl space-y-4 px-4 pt-4">
         {modeSession === "inscription" && (
-          <form onSubmit={soumettreInscription} className="space-y-3 rounded-2xl border border-cyan-400/30 bg-[#111A24] p-4">
+          <form onSubmit={soumettreInscription} className="space-y-3 rounded-2xl border border-cyan-400/30 bg-[#0B121A]/85 p-4 shadow-lg shadow-black/40 backdrop-blur-md">
             <h1 className="text-lg font-extrabold text-cyan-300">Fiche d’inscription — OPC 19</h1>
             <p className="text-xs text-slate-300">
               Après validation, ton dossier est transmis au Bureau. L’inscription officielle passe par AssoConnect (don libre).
             </p>
             <div className="grid grid-cols-2 gap-2">
-              <input required placeholder="Nom *" value={form.nom} onChange={(e) => setForm({ ...form, nom: e.target.value })} className="rounded-xl border border-slate-700 bg-[#0B121A] px-3 py-2 text-sm" />
-              <input required placeholder="Prénom *" value={form.prenom} onChange={(e) => setForm({ ...form, prenom: e.target.value })} className="rounded-xl border border-slate-700 bg-[#0B121A] px-3 py-2 text-sm" />
-              <input required placeholder="Pseudo *" value={form.pseudo} onChange={(e) => setForm({ ...form, pseudo: e.target.value })} className="rounded-xl border border-slate-700 bg-[#0B121A] px-3 py-2 text-sm" />
-              <input required type="number" min={16} max={110} placeholder="Âge *" value={form.age} onChange={(e) => setForm({ ...form, age: e.target.value })} className="rounded-xl border border-slate-700 bg-[#0B121A] px-3 py-2 text-sm" />
-              <select value={form.sexe} onChange={(e) => setForm({ ...form, sexe: e.target.value as Sexe })} className="rounded-xl border border-slate-700 bg-[#0B121A] px-3 py-2 text-sm">
+              <input required placeholder="Nom *" value={form.nom} onChange={(e) => setForm({ ...form, nom: e.target.value })} className="rounded-xl border border-slate-700 bg-[#070D14] px-3 py-2 text-sm" />
+              <input required placeholder="Prénom *" value={form.prenom} onChange={(e) => setForm({ ...form, prenom: e.target.value })} className="rounded-xl border border-slate-700 bg-[#070D14] px-3 py-2 text-sm" />
+              <input required placeholder="Pseudo *" value={form.pseudo} onChange={(e) => setForm({ ...form, pseudo: e.target.value })} className="rounded-xl border border-slate-700 bg-[#070D14] px-3 py-2 text-sm" />
+              <input required type="number" min={16} max={110} placeholder="Âge *" value={form.age} onChange={(e) => setForm({ ...form, age: e.target.value })} className="rounded-xl border border-slate-700 bg-[#070D14] px-3 py-2 text-sm" />
+              <select value={form.sexe} onChange={(e) => setForm({ ...form, sexe: e.target.value as Sexe })} className="rounded-xl border border-slate-700 bg-[#070D14] px-3 py-2 text-sm">
                 <option value="Homme">Homme</option>
                 <option value="Femme">Femme</option>
                 <option value="Autre / Non précisé">Autre / Non précisé</option>
               </select>
-              <input type="tel" placeholder="Téléphone" value={form.telephone} onChange={(e) => setForm({ ...form, telephone: e.target.value })} className="rounded-xl border border-slate-700 bg-[#0B121A] px-3 py-2 text-sm" />
+              <input type="tel" placeholder="Téléphone" value={form.telephone} onChange={(e) => setForm({ ...form, telephone: e.target.value })} className="rounded-xl border border-slate-700 bg-[#070D14] px-3 py-2 text-sm" />
             </div>
-            <input required type="email" placeholder="Adresse e-mail *" value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value })} className="w-full rounded-xl border border-slate-700 bg-[#0B121A] px-3 py-2 text-sm" />
+            <input required type="email" placeholder="Adresse e-mail *" value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value })} className="w-full rounded-xl border border-slate-700 bg-[#070D14] px-3 py-2 text-sm" />
             <label className="block text-xs text-slate-300">
               Photo (optionnelle)
               <input type="file" accept="image/*" onChange={handlePhotoChange} className="mt-1 block w-full text-xs text-slate-400" />
@@ -640,14 +640,14 @@ export default function App() {
               <input type="checkbox" checked={form.assoConnectOk} onChange={(e) => setForm({ ...form, assoConnectOk: e.target.checked })} />
               J’ai effectué ma démarche sur AssoConnect
             </label>
-            <button type="submit" className="w-full rounded-xl bg-amber-400 py-3 text-sm font-extrabold text-slate-950">
+            <button type="submit" className="w-full rounded-xl bg-amber-400 py-3 text-sm font-extrabold text-slate-950 shadow-md shadow-amber-500/20 transition active:scale-[0.98]">
               Envoyer ma demande au Bureau
             </button>
           </form>
         )}
 
         {modeSession !== "inscription" && !aAccesClub && (
-          <section className="space-y-2 rounded-2xl border border-amber-400/40 bg-[#111A24] p-4">
+          <section className="space-y-2 rounded-2xl border border-amber-400/40 bg-[#0B121A]/85 p-4 shadow-lg shadow-black/40 backdrop-blur-md">
             <h1 className="text-base font-extrabold text-amber-300">Accès joueurs restreint</h1>
             <p className="text-xs text-slate-300">
               Statut actuel : <strong>{compteActif?.statut}</strong>.
@@ -657,19 +657,19 @@ export default function App() {
         )}
 
         {aAccesClub && onglet === "accueil" && prochaine && (
-          <section className="space-y-4 rounded-2xl border border-cyan-400/30 bg-[#102236] p-4">
+          <section className="space-y-4 rounded-2xl border border-cyan-400/35 bg-[#0B121A]/80 p-4 shadow-xl shadow-black/45 backdrop-blur-md">
             <div className="space-y-1">
               <p className="text-xs font-bold uppercase text-cyan-300">
                 Prochaine épreuve — {dateProchainJeudiFormatee()}
               </p>
-              <h1 className="text-lg font-extrabold">{prochaine.titre}</h1>
+              <h1 className="text-lg font-extrabold text-white">{prochaine.titre}</h1>
               <p className="text-xs text-slate-300">{prochaine.lieu}</p>
             </div>
 
             <button
               type="button"
               onClick={inscrireMoiJeudi}
-              className="w-full rounded-xl bg-amber-400 py-3 text-sm font-extrabold text-slate-950 hover:bg-amber-300"
+              className="w-full rounded-xl bg-amber-400 py-3 text-sm font-extrabold text-slate-950 shadow-md shadow-amber-500/20 transition active:scale-[0.98] hover:bg-amber-300"
             >
               {estDejaInscritJeudi ? "Inscrit pour ce jeudi" : "S'inscrire au tournoi du jeudi"}
             </button>
@@ -693,10 +693,10 @@ export default function App() {
                         key={j.id}
                         className={`flex items-center justify-between rounded-xl border px-3 py-2 text-xs ${
                           estVainqueur
-                            ? "border-amber-400 bg-amber-400/15"
+                            ? "border-amber-400 bg-amber-400/15 shadow-sm shadow-amber-500/15"
                             : j.statut === "elimine"
-                            ? "border-slate-800 bg-slate-950/60 text-slate-400"
-                            : "border-cyan-500/25 bg-[#0B121A] text-slate-100"
+                            ? "border-slate-800/80 bg-[#070D14]/70 text-slate-400"
+                            : "border-cyan-500/25 bg-[#070D14]/85 text-slate-100"
                         }`}
                       >
                         <div className="flex items-center gap-2">
@@ -720,7 +720,7 @@ export default function App() {
                             onClick={() =>
                               j.statut === "actif" ? eliminerJoueurJeudi(j.id) : reintegrerJoueurJeudi(j.id)
                             }
-                            className={`rounded-lg px-2.5 py-1 text-[11px] font-bold ${
+                            className={`rounded-lg px-2.5 py-1 text-[11px] font-bold transition active:scale-[0.98] ${
                               j.statut === "actif"
                                 ? "bg-rose-600 text-white hover:bg-rose-500"
                                 : "border border-slate-600 bg-slate-800 text-slate-200 hover:bg-slate-700"
@@ -742,18 +742,18 @@ export default function App() {
           <section className="space-y-2">
             <div className="flex gap-1.5 overflow-x-auto pb-1">
               {[["tous", "Tous"], ["regulier", "Jeudi"], ["interclub", "Interclub"], ["main_event", "Main Event"]].map(([k, l]) => (
-                <button key={k} type="button" onClick={() => setFiltre(k)} className={`rounded-full px-3 py-1.5 text-xs font-bold ${filtre === k ? "bg-cyan-400 text-slate-950" : "bg-[#111A24] text-slate-300"}`}>
+                <button key={k} type="button" onClick={() => setFiltre(k)} className={`rounded-full px-3 py-1.5 text-xs font-bold transition active:scale-[0.98] ${filtre === k ? "bg-cyan-400 text-slate-950" : "border border-slate-700/60 bg-[#0B121A]/80 text-slate-300 backdrop-blur-md"}`}>
                   {l}
                 </button>
               ))}
             </div>
             {evenementsFiltres.map((ev) => (
-              <div key={ev.id} className="flex items-center justify-between rounded-2xl border border-slate-800 bg-[#111A24] p-4">
+              <div key={ev.id} className="flex items-center justify-between rounded-2xl border border-slate-700/60 bg-[#0B121A]/80 p-4 shadow-lg shadow-black/40 backdrop-blur-md">
                 <div>
                   <p className="text-sm font-bold">{ev.titre}</p>
                   <p className="text-xs text-slate-400">{ev.dateIso.replace("T", " • ")} — {ev.lieu}</p>
                 </div>
-                <button type="button" onClick={() => toggleInscriptionTournoi(ev.id)} className="rounded-lg bg-cyan-400 px-3 py-1.5 text-xs font-bold text-slate-950">
+                <button type="button" onClick={() => toggleInscriptionTournoi(ev.id)} className="rounded-lg bg-cyan-400 px-3 py-1.5 text-xs font-bold text-slate-950 transition active:scale-[0.98]">
                   {ev.inscrits.includes(acteurId) ? "Inscrit" : "S'inscrire"}
                 </button>
               </div>
@@ -783,8 +783,8 @@ export default function App() {
                   key={k}
                   type="button"
                   onClick={() => setSousClub(k as SousClub)}
-                  className={`rounded-full px-3 py-1.5 text-xs font-bold ${
-                    sousClub === k ? "bg-cyan-400 text-slate-950" : "bg-[#111A24] text-slate-300"
+                  className={`rounded-full px-3 py-1.5 text-xs font-bold transition active:scale-[0.98] ${
+                    sousClub === k ? "bg-cyan-400 text-slate-950" : "border border-slate-700/60 bg-[#0B121A]/80 text-slate-300 backdrop-blur-md"
                   }`}
                 >
                   {l}
@@ -793,7 +793,7 @@ export default function App() {
             </div>
 
             {sousClub === "reglement" && (
-              <div className="rounded-2xl border border-slate-800 bg-[#111A24] p-4 text-xs text-slate-300">
+              <div className="rounded-2xl border border-slate-700/60 bg-[#0B121A]/80 p-4 text-xs text-slate-300 shadow-lg shadow-black/40 backdrop-blur-md">
                 Règlement intérieur OPC (Poker, Tarot, Belote) : fair-play, ponctualité le jeudi soir, respect des décisions de table.
               </div>
             )}
@@ -805,7 +805,7 @@ export default function App() {
                     value={texteIdee}
                     onChange={(e) => setTexteIdee(e.target.value)}
                     placeholder="Déposer une idée..."
-                    className="flex-1 rounded-xl border border-slate-700 bg-[#111A24] px-3 py-2 text-sm"
+                    className="flex-1 rounded-xl border border-slate-700 bg-[#0B121A]/85 px-3 py-2 text-sm backdrop-blur-md"
                   />
                   <button
                     type="button"
@@ -817,13 +817,13 @@ export default function App() {
                       ]);
                       setTexteIdee("");
                     }}
-                    className="rounded-xl bg-amber-400 px-3 text-sm font-bold text-slate-950"
+                    className="rounded-xl bg-amber-400 px-3 text-sm font-bold text-slate-950 transition active:scale-[0.98]"
                   >
                     Envoyer
                   </button>
                 </div>
                 {idees.map((idItem) => (
-                  <div key={idItem.id} className="flex items-center justify-between rounded-2xl border border-slate-800 bg-[#111A24] p-3">
+                  <div key={idItem.id} className="flex items-center justify-between rounded-2xl border border-slate-700/60 bg-[#0B121A]/80 p-3 backdrop-blur-md">
                     <div>
                       <p className="text-sm font-bold">{idItem.texte}</p>
                       <p className="text-[11px] text-slate-400">{idItem.auteur}</p>
@@ -831,7 +831,7 @@ export default function App() {
                     <button
                       type="button"
                       onClick={() => setIdees((prev) => prev.map((x) => (x.id === idItem.id ? { ...x, votes: x.votes + 1 } : x)))}
-                      className="rounded-lg border border-cyan-400/40 px-3 py-1.5 text-xs font-bold text-cyan-200"
+                      className="rounded-lg border border-cyan-400/40 px-3 py-1.5 text-xs font-bold text-cyan-200 transition active:scale-[0.98]"
                     >
                       {idItem.votes} vote(s)
                     </button>
@@ -842,7 +842,7 @@ export default function App() {
 
             {sousClub === "partenaires" &&
               PARTENAIRES.map((p) => (
-                <div key={p.nom} className="flex justify-between rounded-2xl border border-slate-800 bg-[#111A24] p-4">
+                <div key={p.nom} className="flex justify-between rounded-2xl border border-slate-700/60 bg-[#0B121A]/80 p-4 backdrop-blur-md">
                   <span className="font-bold">{p.nom}</span>
                   <span className="text-xs text-amber-300">{p.role}</span>
                 </div>
@@ -851,14 +851,14 @@ export default function App() {
         )}
 
         {modeSession !== "inscription" && onglet === "profil" && (
-          <section className="space-y-3 rounded-2xl border border-slate-800 bg-[#111A24] p-4 text-xs text-slate-300">
+          <section className="space-y-3 rounded-2xl border border-slate-700/60 bg-[#0B121A]/80 p-4 text-xs text-slate-300 shadow-lg shadow-black/40 backdrop-blur-md">
             <div className="flex items-center justify-between">
               <h1 className="text-base font-extrabold text-white">Mon inscription & données personnelles</h1>
               {profilAuth && !editionProfil && (
                 <button
                   type="button"
                   onClick={() => setEditionProfil(true)}
-                  className="rounded-lg bg-cyan-400 px-3 py-1.5 text-xs font-bold text-slate-950 hover:bg-cyan-300"
+                  className="rounded-lg bg-cyan-400 px-3 py-1.5 text-xs font-bold text-slate-950 transition active:scale-[0.98] hover:bg-cyan-300"
                 >
                   Modifier
                 </button>
@@ -866,14 +866,14 @@ export default function App() {
             </div>
 
             {!profilAuth ? (
-              <div className="space-y-2 rounded-xl border border-amber-400/30 bg-[#0B121A] p-3">
+              <div className="space-y-2 rounded-xl border border-amber-400/30 bg-[#070D14] p-3">
                 <p className="text-amber-200">
                   Connecte-toi avec ton compte Supabase pour charger et modifier tes vraies informations.
                 </p>
                 <button
                   type="button"
                   onClick={() => ouvrirAuth("connexion")}
-                  className="rounded-lg bg-amber-400 px-3 py-1.5 text-xs font-bold text-slate-950"
+                  className="rounded-lg bg-amber-400 px-3 py-1.5 text-xs font-bold text-slate-950 transition active:scale-[0.98]"
                 >
                   Se connecter
                 </button>
@@ -885,25 +885,25 @@ export default function App() {
                     placeholder="Prénom"
                     value={formProfil.prenom}
                     onChange={(e) => setFormProfil({ ...formProfil, prenom: e.target.value })}
-                    className="rounded-xl border border-slate-700 bg-[#0B121A] px-3 py-2 text-sm text-white"
+                    className="rounded-xl border border-slate-700 bg-[#070D14] px-3 py-2 text-sm text-white"
                   />
                   <input
                     placeholder="Nom"
                     value={formProfil.nom}
                     onChange={(e) => setFormProfil({ ...formProfil, nom: e.target.value })}
-                    className="rounded-xl border border-slate-700 bg-[#0B121A] px-3 py-2 text-sm text-white"
+                    className="rounded-xl border border-slate-700 bg-[#070D14] px-3 py-2 text-sm text-white"
                   />
                   <input
                     placeholder="Pseudo"
                     value={formProfil.pseudo}
                     onChange={(e) => setFormProfil({ ...formProfil, pseudo: e.target.value })}
-                    className="rounded-xl border border-slate-700 bg-[#0B121A] px-3 py-2 text-sm text-white"
+                    className="rounded-xl border border-slate-700 bg-[#070D14] px-3 py-2 text-sm text-white"
                   />
                   <input
                     placeholder="Téléphone"
                     value={formProfil.telephone}
                     onChange={(e) => setFormProfil({ ...formProfil, telephone: e.target.value })}
-                    className="rounded-xl border border-slate-700 bg-[#0B121A] px-3 py-2 text-sm text-white"
+                    className="rounded-xl border border-slate-700 bg-[#070D14] px-3 py-2 text-sm text-white"
                   />
                   <input
                     type="number"
@@ -912,12 +912,12 @@ export default function App() {
                     placeholder="Âge"
                     value={formProfil.age}
                     onChange={(e) => setFormProfil({ ...formProfil, age: e.target.value })}
-                    className="rounded-xl border border-slate-700 bg-[#0B121A] px-3 py-2 text-sm text-white"
+                    className="rounded-xl border border-slate-700 bg-[#070D14] px-3 py-2 text-sm text-white"
                   />
                   <select
                     value={formProfil.sexe}
                     onChange={(e) => setFormProfil({ ...formProfil, sexe: e.target.value as Sexe })}
-                    className="rounded-xl border border-slate-700 bg-[#0B121A] px-3 py-2 text-sm text-white"
+                    className="rounded-xl border border-slate-700 bg-[#070D14] px-3 py-2 text-sm text-white"
                   >
                     <option value="Homme">Homme</option>
                     <option value="Femme">Femme</option>
@@ -928,14 +928,14 @@ export default function App() {
                   <button
                     type="submit"
                     disabled={sauvegardeEnCours}
-                    className="flex-1 rounded-xl bg-amber-400 py-2.5 text-sm font-extrabold text-slate-950 disabled:opacity-60"
+                    className="flex-1 rounded-xl bg-amber-400 py-2.5 text-sm font-extrabold text-slate-950 transition active:scale-[0.98] disabled:opacity-60"
                   >
                     {sauvegardeEnCours ? "Enregistrement..." : "Enregistrer"}
                   </button>
                   <button
                     type="button"
                     onClick={() => setEditionProfil(false)}
-                    className="rounded-xl border border-slate-700 bg-slate-800 px-4 py-2.5 text-sm font-bold text-slate-200"
+                    className="rounded-xl border border-slate-700 bg-slate-800 px-4 py-2.5 text-sm font-bold text-slate-200 transition active:scale-[0.98]"
                   >
                     Annuler
                   </button>
@@ -971,25 +971,25 @@ export default function App() {
 
         {onglet === "bureau" && estBureau && (
           <section className="space-y-4">
-            <div className="flex items-center justify-between rounded-2xl border border-amber-400/40 bg-[#111A24] p-4">
+            <div className="flex items-center justify-between rounded-2xl border border-amber-400/40 bg-[#0B121A]/80 p-4 shadow-lg shadow-black/40 backdrop-blur-md">
               <div>
                 <h1 className="text-sm font-extrabold text-amber-300">Lien d’inscription membres</h1>
                 <p className="text-xs text-slate-400">{demandesEnAttente.length} demande(s) en attente</p>
               </div>
-              <button type="button" onClick={copierLienInscription} className="rounded-xl bg-cyan-400 px-3 py-2 text-xs font-bold text-slate-950">
+              <button type="button" onClick={copierLienInscription} className="rounded-xl bg-cyan-400 px-3 py-2 text-xs font-bold text-slate-950 transition active:scale-[0.98]">
                 Copier le lien
               </button>
             </div>
 
-            <div className="space-y-2 rounded-2xl border border-slate-800 bg-[#111A24] p-4 text-xs text-slate-300">
+            <div className="space-y-2 rounded-2xl border border-slate-700/60 bg-[#0B121A]/80 p-4 text-xs text-slate-300 backdrop-blur-md">
               <p className="font-bold text-white">{INFOS_STATUTS.titre}</p>
               <p>{INFOS_STATUTS.siege} • MAJ {INFOS_STATUTS.maj} • {INFOS_STATUTS.inscription}</p>
             </div>
 
-            <div className="space-y-3 rounded-2xl border border-slate-800 bg-[#111A24] p-4">
+            <div className="space-y-3 rounded-2xl border border-slate-700/60 bg-[#0B121A]/80 p-4 backdrop-blur-md">
               <h2 className="text-sm font-extrabold">Validation & discipline</h2>
               {membres.map((m) => (
-                <div key={m.id} className="space-y-2 rounded-xl border border-slate-800 bg-[#0B121A] p-3">
+                <div key={m.id} className="space-y-2 rounded-xl border border-slate-800 bg-[#070D14]/85 p-3">
                   <div className="flex items-center justify-between">
                     <p className="text-sm font-bold">{m.pseudo} <span className="text-xs text-slate-400">({m.prenom} {m.nom} • {m.statut} • {m.sanction})</span></p>
                     <button type="button" onClick={() => toggleAssoConnect(m.id)} className={`rounded px-2 py-0.5 text-[11px] ${m.assoConnectOk ? "bg-emerald-500/20 text-emerald-300" : "bg-slate-800 text-slate-400"}`}>
@@ -997,10 +997,10 @@ export default function App() {
                     </button>
                   </div>
                   <div className="flex flex-wrap gap-1.5">
-                    <button type="button" onClick={() => changerStatut(m.id, "actif")} className="rounded bg-emerald-600 px-2.5 py-1 text-xs font-bold">Valider</button>
-                    <button type="button" onClick={() => changerStatut(m.id, "refuse")} className="rounded bg-slate-700 px-2.5 py-1 text-xs font-bold">Refuser</button>
-                    <button type="button" onClick={() => sanctionProgressive(m.id)} className="rounded bg-amber-400 px-2.5 py-1 text-xs font-bold text-slate-950">Avertissement / Exclure</button>
-                    <button type="button" onClick={() => changerStatut(m.id, "radie")} className="rounded bg-rose-600 px-2.5 py-1 text-xs font-bold">Radiation</button>
+                    <button type="button" onClick={() => changerStatut(m.id, "actif")} className="rounded bg-emerald-600 px-2.5 py-1 text-xs font-bold transition active:scale-[0.98]">Valider</button>
+                    <button type="button" onClick={() => changerStatut(m.id, "refuse")} className="rounded bg-slate-700 px-2.5 py-1 text-xs font-bold transition active:scale-[0.98]">Refuser</button>
+                    <button type="button" onClick={() => sanctionProgressive(m.id)} className="rounded bg-amber-400 px-2.5 py-1 text-xs font-bold text-slate-950 transition active:scale-[0.98]">Avertissement / Exclure</button>
+                    <button type="button" onClick={() => changerStatut(m.id, "radie")} className="rounded bg-rose-600 px-2.5 py-1 text-xs font-bold transition active:scale-[0.98]">Radiation</button>
                   </div>
                 </div>
               ))}
@@ -1009,7 +1009,7 @@ export default function App() {
         )}
       </main>
 
-      <nav className="fixed inset-x-0 bottom-0 z-30 border-t border-slate-800 bg-[#070D14]/95">
+      <nav className="fixed inset-x-0 bottom-0 z-30 border-t border-slate-800 bg-[#070D14]/95 backdrop-blur-md">
         <div className={`mx-auto grid max-w-xl text-[11px] font-semibold ${estBureau ? "grid-cols-6" : "grid-cols-5"}`}>
           {[
             ["accueil", "Accueil"],
@@ -1026,7 +1026,7 @@ export default function App() {
                 if (modeSession === "inscription") setModeSession("membre");
                 setOnglet(k as Onglet);
               }}
-              className={`py-3 ${onglet === k && modeSession !== "inscription" ? "text-cyan-300" : "text-slate-400"}`}
+              className={`py-3 transition active:scale-[0.98] ${onglet === k && modeSession !== "inscription" ? "text-cyan-300" : "text-slate-400"}`}
             >
               {label}
             </button>
