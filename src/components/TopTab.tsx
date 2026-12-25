@@ -1,12 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
-import {
-  CLASSEMENT_JEUDI_INIT,
-  CLASSEMENT_LA_GACHETTE,
-  RESULTATS_INTERCLUB,
-  type ResultatJeudi,
-} from "../data/clubData";
 import { supabase } from "../lib/supabase";
-import { prochainJeudiIsoParis, formaterDateCourteParis } from "../lib/dateOpc";
+import { prochainJeudiIsoParis } from "../lib/jeudiLive";
 
 interface TopTabProps {
   isBureau: boolean;
@@ -17,6 +11,17 @@ interface TopTabProps {
 type SousOnglet = "jeudi" | "gachette" | "interclub";
 type PeriodeJeudi = "general" | "sept" | "oct" | "nov" | "dec";
 type StatutBrouillon = "brouillon" | "publie";
+
+interface ResultatJeudi {
+  rang: number;
+  pseudo: string;
+  sept: number;
+  oct: number;
+  nov: number;
+  dec: number;
+  totalGeneral: number;
+  statutConfirmation: "valide" | "a_confirmer";
+}
 
 interface LigneSaisie {
   rang: number;
@@ -33,6 +38,36 @@ interface EpreuveResultatDb {
   statut: StatutBrouillon;
   lignes: LigneSaisie[];
   updated_at: string;
+}
+
+const CLASSEMENT_JEUDI_INIT: ResultatJeudi[] = [
+  { rang: 1, pseudo: "Gollum19", sept: 35, oct: 40, nov: 30, dec: 25, totalGeneral: 130, statutConfirmation: "valide" },
+  { rang: 2, pseudo: "BriveAs", sept: 28, oct: 32, nov: 26, dec: 20, totalGeneral: 106, statutConfirmation: "valide" },
+  { rang: 3, pseudo: "LarcheRiver", sept: 22, oct: 25, nov: 24, dec: 18, totalGeneral: 89, statutConfirmation: "valide" },
+  { rang: 4, pseudo: "CorrezeNut", sept: 18, oct: 20, nov: 19, dec: 15, totalGeneral: 72, statutConfirmation: "a_confirmer" },
+];
+
+const CLASSEMENT_LA_GACHETTE = [
+  { rang: 1, pseudo: "Gollum19", points: 64 },
+  { rang: 2, pseudo: "BriveAs", points: 52 },
+  { rang: 3, pseudo: "LarcheRiver", points: 41 },
+];
+
+const RESULTATS_INTERCLUB = [
+  { club: "OPC 19 vs Club voisin", date: "Nov. 2026", points: 120 },
+  { club: "OPC 19 vs Limousin Poker", date: "Oct. 2026", points: 95 },
+];
+
+function formaterDateCourteParis(isoDate: string): string {
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(isoDate.trim());
+  if (!match) return isoDate;
+  const dt = new Date(Date.UTC(Number(match[1]), Number(match[2]) - 1, Number(match[3])));
+  return new Intl.DateTimeFormat("fr-FR", {
+    timeZone: "Europe/Paris",
+    day: "2-digit",
+    month: "short",
+    year: "numeric",
+  }).format(dt);
 }
 
 function HorlogeOpc() {
@@ -77,7 +112,7 @@ function HorlogeOpc() {
 
 function creerLignesInitiales(type: SousOnglet): LigneSaisie[] {
   if (type === "jeudi") {
-    return CLASSEMENT_JEUDI_INIT.slice(0, 8).map((j) => ({
+    return CLASSEMENT_JEUDI_INIT.map((j) => ({
       rang: j.rang,
       pseudo: j.pseudo,
       points: j.totalGeneral,
