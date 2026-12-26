@@ -29,8 +29,10 @@ import {
 type Onglet = "accueil" | "calendrier" | "classements" | "club" | "profil" | "bureau";
 type ModeSession = "bureau" | "membre" | "inscription";
 type SousClub = "discussions" | "partenaires" | "reglement";
+type SousBureau = "en_attente" | "membres_2026_2027";
 type FiltreAgenda = "tous" | "regulier" | "gachette" | "interclub" | "main_event";
 type CategorieDiscussion = "discussion" | "tournoi_voisin" | "bon_plan";
+type StatutEtendu = StatutAdherent | "sommeil";
 
 interface MessageClub {
   id: string;
@@ -101,7 +103,7 @@ interface ProfilSupabase {
   id: string;
   email: string | null;
   role: "bureau" | "membre";
-  statut: StatutAdherent;
+  statut: StatutEtendu;
   sanction: NiveauSanction;
   asso_connect_ok: boolean;
   photo_url: string | null;
@@ -173,6 +175,21 @@ export default function App() {
     sexe: "Homme" as Sexe,
   });
 
+  // Sous-navigation et édition des fiches dans Bureau
+  const [sousBureau, setSousBureau] = useState<SousBureau>("en_attente");
+  const [rechercheMembre, setRechercheMembre] = useState("");
+  const [membreSelectionneId, setMembreSelectionneId] = useState<string | null>(null);
+  const [editionMembreBureau, setEditionMembreBureau] = useState(false);
+  const [formMembreBureau, setFormMembreBureau] = useState({
+    prenom: "",
+    nom: "",
+    pseudo: "",
+    telephone: "",
+    age: "",
+    sexe: "Homme" as Sexe,
+  });
+  const [tournoiCibleBureau, setTournoiCibleBureau] = useState<string>("");
+
   const [vues, setVues] = useState<VuesOnglets>(() =>
     lireStockage<VuesOnglets>("opc-vues-onglets-v1", {
       accueil: "",
@@ -197,7 +214,7 @@ export default function App() {
           id: row.id,
           email: row.email ?? null,
           role: row.role === "bureau" ? "bureau" : "membre",
-          statut: (row.statut as StatutAdherent) || "en_attente",
+          statut: (row.statut as StatutEtendu) || "en_attente",
           sanction: (row.sanction as NiveauSanction) || "aucun",
           asso_connect_ok: Boolean(row.asso_connect_ok),
           photo_url: row.photo_url ?? null,
@@ -225,10 +242,10 @@ export default function App() {
       if (!actif) return;
 
       const roleFinal: "bureau" | "membre" = data?.role === "bureau" ? "bureau" : "membre";
-      const statutFinal: StatutAdherent =
+      const statutFinal: StatutEtendu =
         roleFinal === "bureau"
           ? "actif"
-          : (data?.statut as StatutAdherent) || "en_attente";
+          : (data?.statut as StatutEtendu) || "en_attente";
 
       setProfilAuth({
         id: userId,
@@ -317,6 +334,12 @@ export default function App() {
     lireStockage("opc-evenements-v2", EVENEMENTS_INIT),
   );
 
+  useEffect(() => {
+    if (!tournoiCibleBureau && evenements.length > 0) {
+      setTournoiCibleBureau(evenements[0].id);
+    }
+  }, [evenements, tournoiCibleBureau]);
+
   const [messagesClub, setMessagesClub] = useState<MessageClub[]>([]);
   const [chargementDiscussions, setChargementDiscussions] = useState(false);
   const [nouveauMsgClub, setNouveauMsgClub] = useState({
@@ -364,7 +387,7 @@ export default function App() {
   const dateJeudiActif = prochainJeudiIsoParis();
   const estConnecte = Boolean(profilAuth);
   const estBureau = profilAuth?.role === "bureau";
-  const statutReel: StatutAdherent = profilDb?.statut ?? "en_attente";
+  const statutReel: StatutEtendu = profilDb?.statut ?? "en_attente";
   const estValideParBureau =
     estBureau || statutReel === "actif" || statutReel === "membre_honneur";
   const aAccesClub = estConnecte && estValideParBureau && modeSession !== "inscription";
@@ -639,7 +662,7 @@ export default function App() {
       email: form.email.trim(),
       photo_url: form.photoUrl || null,
       asso_connect_ok: form.assoConnectOk,
-      statut: "en_attente" as StatutAdherent,
+      statut: "en_attente" as StatutEtendu,
     };
 
     const { error } = await supabase
@@ -668,7 +691,7 @@ export default function App() {
     notifier("Demande envoyée au Bureau. Accès activé après validation.");
   };
 
-  const changerStatutSupabase = async (id: string, statut: StatutAdherent) => {
+  const changerStatutSupabase = async (id: string, statut: StatutEtendu) => {
     if (!estBureau) return;
     const { error } = await supabase.from("profils").update({ statut }).eq("id", id);
     if (error) {
@@ -677,7 +700,93 @@ export default function App() {
     }
     setProfilsBureau((prev) => prev.map((p) => (p.id === id ? { ...p, statut } : p)));
     if (profilDb?.id === id) setProfilDb((prev) => (prev ? { ...prev, statut } : null));
-    notifier(`Statut mis à jour : ${statut}`);
+    notifier(
+      statut === "actif"
+        ? "Membre validé et classé dans « Membres OPC saison 2026-2027 »."
+        : `Statut mis à jour : ${statut}`,
+    );
+  };
+
+  const ouvrirFicheMembreBureau = (p: ProfilSupabase) => {
+    if (membreSelectionneId === p.id) {
+      setMembreSelectionneId(null);
+      setEditionMembreBureau(false);
+      return;
+    }
+    setMembreSelectionneId(p.id);
+    setEditionMembreBureau(false);
+    setFormMembreBureau({
+      prenom: p.prenom ?? "",
+      nom: p.nom ?? "",
+      pseudo: p.pseudo ?? "",
+      telephone: p.telephone ?? "",
+      age: p.age ? String(p.age) : "",
+      sexe: (p.sexe as Sexe) || "Homme",
+    });
+  };
+
+  const enregistrerMembreBureau = async (e: SyntheticEvent<HTMLFormElement>, id: string) => {
+    e.preventDefault();
+    if (!estBureau) return;
+    const ageNum = formMembreBureau.age.trim() ? Number(formMembreBureau.age) : null;
+    const payload = {
+      prenom: formMembreBureau.prenom.trim() || null,
+      nom: formMembreBureau.nom.trim() || null,
+      pseudo: formMembreBureau.pseudo.trim() || null,
+      telephone: formMembreBureau.telephone.trim() || null,
+      age: ageNum && Number.isFinite(ageNum) ? ageNum : null,
+      sexe: formMembreBureau.sexe,
+    };
+    const { error } = await supabase.from("profils").update(payload).eq("id", id);
+    if (error) {
+      notifier(`Erreur mise à jour fiche : ${error.message}`);
+      return;
+    }
+    setProfilsBureau((prev) => prev.map((p) => (p.id === id ? { ...p, ...payload } : p)));
+    setEditionMembreBureau(false);
+    notifier("Fiche adhérent mise à jour !");
+  };
+
+  const supprimerMembreBureau = async (p: ProfilSupabase) => {
+    if (!estBureau) return;
+    const nomAffiche = p.pseudo || p.email || p.id;
+    const ok = window.confirm(
+      `Supprimer définitivement la fiche de ${nomAffiche} ? Cette action est irréversible.`,
+    );
+    if (!ok) return;
+    const { error } = await supabase.from("profils").delete().eq("id", p.id);
+    if (error) {
+      notifier(`Erreur suppression : ${error.message}`);
+      return;
+    }
+    setProfilsBureau((prev) => prev.filter((x) => x.id !== p.id));
+    if (membreSelectionneId === p.id) setMembreSelectionneId(null);
+    notifier(`Fiche de ${nomAffiche} supprimée.`);
+  };
+
+  const integrerMembreTournoi = async (p: ProfilSupabase) => {
+    if (!estBureau || !tournoiCibleBureau) return;
+    const ev = evenements.find((e) => e.id === tournoiCibleBureau);
+    if (!ev) return;
+
+    setEvenements((prev) =>
+      prev.map((item) => {
+        if (item.id !== ev.id) return item;
+        if (item.inscrits.includes(p.id)) return item;
+        return { ...item, inscrits: [...item.inscrits, p.id] };
+      }),
+    );
+
+    if (ev.type === "regulier") {
+      const pseudoMembre = (p.pseudo || p.prenom || p.email?.split("@")[0] || "Membre").trim();
+      setJoueursJeudiLive((prev) => {
+        if (prev.some((j) => j.id === p.id)) return prev;
+        return [...prev, { id: p.id, pseudo: pseudoMembre, statut: "actif" }];
+      });
+      await inscrireJoueurJeudiDb(dateJeudiActif, p.id, pseudoMembre);
+    }
+
+    notifier(`${p.pseudo || "Joueur"} intégré à « ${ev.titre} ».`);
   };
 
   const toggleAssoConnectSupabase = async (id: string, actuel: boolean) => {
@@ -700,7 +809,7 @@ export default function App() {
     if (!estBureau) return;
     const ordre: Record<
       NiveauSanction,
-      { next: NiveauSanction; statut: StatutAdherent; label: string }
+      { next: NiveauSanction; statut: StatutEtendu; label: string }
     > = {
       aucun: { next: "avertissement_1", statut: item.statut, label: "1er avertissement (oral)" },
       avertissement_1: {
@@ -771,25 +880,35 @@ export default function App() {
   };
 
   const demandesEnAttente = profilsBureau.filter((p) => p.statut === "en_attente");
+  const membresSaison2026 = profilsBureau
+    .filter((p) => p.statut !== "en_attente")
+    .filter((p) => {
+      if (!rechercheMembre.trim()) return true;
+      const q = rechercheMembre.trim().toLowerCase();
+      return (
+        (p.pseudo ?? "").toLowerCase().includes(q) ||
+        (p.prenom ?? "").toLowerCase().includes(q) ||
+        (p.nom ?? "").toLowerCase().includes(q) ||
+        (p.email ?? "").toLowerCase().includes(q)
+      );
+    });
 
-const maintenantMs = Date.now();
-const derniereVueClubMs = vues.club ? Date.parse(vues.club) : 0;
+  const maintenantMs = Date.now();
+  const derniereVueClubMs = vues.club ? Date.parse(vues.club) : 0;
 
-const alertesClub =
-  onglet === "club"
-    ? 0
-    : messagesClub.filter((m) => {
-        if (profilAuth && m.auteurId === profilAuth.id) return false;
-        const msgMs = m.createdAtIso ? Date.parse(m.createdAtIso) : maintenantMs;
-        if (!derniereVueClubMs) return true;
-        return msgMs > derniereVueClubMs;
-      }).length;
+  const alertesClub =
+    onglet === "club"
+      ? 0
+      : messagesClub.filter((m) => {
+          if (profilAuth && m.auteurId === profilAuth.id) return false;
+          const msgMs = m.createdAtIso ? Date.parse(m.createdAtIso) : maintenantMs;
+          if (!derniereVueClubMs) return true;
+          return msgMs > derniereVueClubMs;
+        }).length;
 
-const alertesBureau = estBureau
-  ? profilsBureau.filter((p) => p.statut === "en_attente").length
-  : 0;
+  const alertesBureau = estBureau ? demandesEnAttente.length : 0;
+  const alertesAccueil = onglet === "accueil" ? 0 : majJeudiCount;
 
-const alertesAccueil = onglet === "accueil" ? 0 : majJeudiCount;
   const totalAlertes: number = alertesClub + alertesBureau + alertesAccueil;
 
   const badgesOnglets: Partial<Record<Onglet, number>> = {
@@ -1837,71 +1956,343 @@ const alertesAccueil = onglet === "accueil" ? 0 : majJeudiCount;
               </div>
             </div>
 
+            <div className="flex gap-2">
+              <button
+                type="button"
+                onClick={() => setSousBureau("en_attente")}
+                className={`flex-1 rounded-xl px-3 py-2.5 text-xs font-extrabold transition active:scale-[0.98] ${
+                  sousBureau === "en_attente"
+                    ? "bg-rose-500 text-white shadow-md shadow-rose-500/25"
+                    : "border border-slate-700 bg-[#0B121A]/80 text-slate-300"
+                }`}
+              >
+                En attente ({demandesEnAttente.length})
+              </button>
+              <button
+                type="button"
+                onClick={() => setSousBureau("membres_2026_2027")}
+                className={`flex-1 rounded-xl px-3 py-2.5 text-xs font-extrabold transition active:scale-[0.98] ${
+                  sousBureau === "membres_2026_2027"
+                    ? "bg-cyan-400 text-slate-950 shadow-md shadow-cyan-400/20"
+                    : "border border-slate-700 bg-[#0B121A]/80 text-slate-300"
+                }`}
+              >
+                Membres OPC saison 2026-2027
+              </button>
+            </div>
+
+            {sousBureau === "en_attente" && (
+              <div className="space-y-3 rounded-2xl border border-slate-700/60 bg-[#0B121A]/80 p-4 backdrop-blur-md">
+                <h2 className="text-sm font-extrabold text-white">
+                  Demandes en attente de validation
+                </h2>
+                {demandesEnAttente.length === 0 ? (
+                  <p className="text-xs text-slate-400">
+                    Aucune demande en attente. Tous les membres validés sont classés dans le dossier « Membres OPC saison 2026-2027 ».
+                  </p>
+                ) : (
+                  demandesEnAttente.map((p) => (
+                    <div
+                      key={p.id}
+                      className="space-y-2 rounded-xl border border-rose-500/35 bg-[#070D14]/85 p-3"
+                    >
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <p className="text-sm font-bold text-white">
+                          {p.pseudo || p.email || p.id}{" "}
+                          <span className="text-xs font-normal text-slate-400">
+                            ({p.prenom ?? ""} {p.nom ?? ""} • {p.email ?? "sans email"})
+                          </span>
+                        </p>
+                        <button
+                          type="button"
+                          onClick={() => toggleAssoConnectSupabase(p.id, p.asso_connect_ok)}
+                          className={`rounded px-2 py-0.5 text-[11px] font-bold ${
+                            p.asso_connect_ok
+                              ? "bg-emerald-500/20 text-emerald-300"
+                              : "bg-slate-800 text-slate-400"
+                          }`}
+                        >
+                          AssoConnect {p.asso_connect_ok ? "OK" : "Non"}
+                        </button>
+                      </div>
+                      <div className="flex flex-wrap gap-1.5">
+                        <button
+                          type="button"
+                          onClick={() => changerStatutSupabase(p.id, "actif")}
+                          className="rounded bg-emerald-600 px-3 py-1.5 text-xs font-bold text-white transition active:scale-[0.98]"
+                        >
+                          Valider & classer 2026-2027
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => changerStatutSupabase(p.id, "refuse")}
+                          className="rounded bg-slate-700 px-2.5 py-1.5 text-xs font-bold text-slate-200 transition active:scale-[0.98]"
+                        >
+                          Refuser
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => supprimerMembreBureau(p)}
+                          className="rounded bg-rose-600 px-2.5 py-1.5 text-xs font-bold text-white transition active:scale-[0.98]"
+                        >
+                          Supprimer
+                        </button>
+                      </div>
+                    </div>
+                  ))
+                )}
+              </div>
+            )}
+
+            {sousBureau === "membres_2026_2027" && (
+              <div className="space-y-3 rounded-2xl border border-cyan-500/30 bg-[#0B121A]/85 p-4 backdrop-blur-md">
+                <div className="flex flex-col gap-2">
+                  <h2 className="text-sm font-extrabold text-cyan-300">
+                    Dossier — Membres OPC saison 2026-2027 ({membresSaison2026.length})
+                  </h2>
+                  <input
+                    type="search"
+                    value={rechercheMembre}
+                    onChange={(e) => setRechercheMembre(e.target.value)}
+                    placeholder="Rechercher un joueur (pseudo, nom, prénom, e-mail)..."
+                    className="w-full rounded-xl border border-slate-700 bg-[#070D14] px-3 py-2 text-xs text-white"
+                  />
+                </div>
+
+                {membresSaison2026.length === 0 ? (
+                  <p className="text-xs text-slate-400">Aucun membre trouvé.</p>
+                ) : (
+                  <div className="space-y-2.5">
+                    {membresSaison2026.map((p) => {
+                      const ouvert = membreSelectionneId === p.id;
+                      const estSommeil = p.statut === "sommeil";
+                      return (
+                        <div
+                          key={p.id}
+                          className="space-y-2 rounded-xl border border-slate-800 bg-[#070D14]/90 p-3"
+                        >
+                          <div className="flex flex-wrap items-center justify-between gap-2">
+                            <button
+                              type="button"
+                              onClick={() => ouvrirFicheMembreBureau(p)}
+                              className="text-left"
+                            >
+                              <p className="text-sm font-bold text-white">
+                                {p.pseudo || p.email || p.id}{" "}
+                                <span
+                                  className={`ml-1 rounded-full px-2 py-0.5 text-[10px] font-bold ${
+                                    p.statut === "actif"
+                                      ? "bg-emerald-500/20 text-emerald-300"
+                                      : estSommeil
+                                      ? "bg-slate-700 text-slate-300"
+                                      : "bg-amber-500/20 text-amber-300"
+                                  }`}
+                                >
+                                  {estSommeil ? "En sommeil" : p.statut}
+                                </span>
+                              </p>
+                              <p className="text-[11px] text-slate-400">
+                                {p.prenom ?? ""} {p.nom ?? ""} • {p.sanction}
+                              </p>
+                            </button>
+
+                            <button
+                              type="button"
+                              onClick={() => ouvrirFicheMembreBureau(p)}
+                              className="rounded-lg border border-cyan-400/35 bg-cyan-500/10 px-2.5 py-1 text-[11px] font-bold text-cyan-200"
+                            >
+                              {ouvert ? "Fermer" : "Ouvrir fiche"}
+                            </button>
+                          </div>
+
+                          {ouvert && (
+                            <div className="space-y-3 border-t border-slate-800 pt-3 text-xs">
+                              {editionMembreBureau ? (
+                                <form
+                                  onSubmit={(e) => enregistrerMembreBureau(e, p.id)}
+                                  className="space-y-2"
+                                >
+                                  <div className="grid grid-cols-2 gap-2">
+                                    <input
+                                      placeholder="Prénom"
+                                      value={formMembreBureau.prenom}
+                                      onChange={(e) =>
+                                        setFormMembreBureau({
+                                          ...formMembreBureau,
+                                          prenom: e.target.value,
+                                        })
+                                      }
+                                      className="rounded-lg border border-slate-700 bg-[#0B121A] px-2.5 py-1.5 text-white"
+                                    />
+                                    <input
+                                      placeholder="Nom"
+                                      value={formMembreBureau.nom}
+                                      onChange={(e) =>
+                                        setFormMembreBureau({
+                                          ...formMembreBureau,
+                                          nom: e.target.value,
+                                        })
+                                      }
+                                      className="rounded-lg border border-slate-700 bg-[#0B121A] px-2.5 py-1.5 text-white"
+                                    />
+                                    <input
+                                      placeholder="Pseudo"
+                                      value={formMembreBureau.pseudo}
+                                      onChange={(e) =>
+                                        setFormMembreBureau({
+                                          ...formMembreBureau,
+                                          pseudo: e.target.value,
+                                        })
+                                      }
+                                      className="rounded-lg border border-slate-700 bg-[#0B121A] px-2.5 py-1.5 text-white"
+                                    />
+                                    <input
+                                      placeholder="Téléphone"
+                                      value={formMembreBureau.telephone}
+                                      onChange={(e) =>
+                                        setFormMembreBureau({
+                                          ...formMembreBureau,
+                                          telephone: e.target.value,
+                                        })
+                                      }
+                                      className="rounded-lg border border-slate-700 bg-[#0B121A] px-2.5 py-1.5 text-white"
+                                    />
+                                    <input
+                                      type="number"
+                                      placeholder="Âge"
+                                      value={formMembreBureau.age}
+                                      onChange={(e) =>
+                                        setFormMembreBureau({
+                                          ...formMembreBureau,
+                                          age: e.target.value,
+                                        })
+                                      }
+                                      className="rounded-lg border border-slate-700 bg-[#0B121A] px-2.5 py-1.5 text-white"
+                                    />
+                                    <select
+                                      value={formMembreBureau.sexe}
+                                      onChange={(e) =>
+                                        setFormMembreBureau({
+                                          ...formMembreBureau,
+                                          sexe: e.target.value as Sexe,
+                                        })
+                                      }
+                                      className="rounded-lg border border-slate-700 bg-[#0B121A] px-2.5 py-1.5 text-white"
+                                    >
+                                      <option value="Homme">Homme</option>
+                                      <option value="Femme">Femme</option>
+                                      <option value="Autre / Non précisé">Autre / Non précisé</option>
+                                    </select>
+                                  </div>
+                                  <div className="flex gap-2">
+                                    <button
+                                      type="submit"
+                                      className="rounded-lg bg-emerald-600 px-3 py-1.5 font-bold text-white"
+                                    >
+                                      Enregistrer
+                                    </button>
+                                    <button
+                                      type="button"
+                                      onClick={() => setEditionMembreBureau(false)}
+                                      className="rounded-lg bg-slate-700 px-3 py-1.5 font-bold text-slate-200"
+                                    >
+                                      Annuler
+                                    </button>
+                                  </div>
+                                </form>
+                              ) : (
+                                <div className="space-y-1 text-slate-300">
+                                  <p>
+                                    E-mail : <strong>{p.email || "Non renseigné"}</strong> • Tél :{" "}
+                                    <strong>{p.telephone || "Non renseigné"}</strong>
+                                  </p>
+                                  <p>
+                                    Âge : {p.age ? `${p.age} ans` : "—"} • Sexe : {p.sexe || "—"}
+                                  </p>
+                                </div>
+                              )}
+
+                              {/* Intégrer à un tournoi interne ou externe */}
+                              <div className="flex flex-wrap items-center gap-2 rounded-lg border border-slate-800 bg-[#0B121A] p-2">
+                                <select
+                                  value={tournoiCibleBureau}
+                                  onChange={(e) => setTournoiCibleBureau(e.target.value)}
+                                  className="flex-1 rounded-lg border border-slate-700 bg-[#070D14] px-2 py-1.5 text-[11px] text-white"
+                                >
+                                  {evenements.map((ev) => (
+                                    <option key={ev.id} value={ev.id}>
+                                      {ev.titre} ({ev.type})
+                                    </option>
+                                  ))}
+                                </select>
+                                <button
+                                  type="button"
+                                  onClick={() => integrerMembreTournoi(p)}
+                                  className="rounded-lg bg-cyan-400 px-2.5 py-1.5 text-[11px] font-bold text-slate-950"
+                                >
+                                  Intégrer au tournoi
+                                </button>
+                              </div>
+
+                              {/* Actions de gestion */}
+                              <div className="flex flex-wrap gap-1.5">
+                                <button
+                                  type="button"
+                                  onClick={() => setEditionMembreBureau(true)}
+                                  className="rounded bg-slate-700 px-2.5 py-1.5 font-bold text-white"
+                                >
+                                  Modifier la fiche
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => toggleAssoConnectSupabase(p.id, p.asso_connect_ok)}
+                                  className={`rounded px-2.5 py-1.5 font-bold ${
+                                    p.asso_connect_ok
+                                      ? "bg-emerald-500/20 text-emerald-300"
+                                      : "bg-slate-800 text-slate-400"
+                                  }`}
+                                >
+                                  AssoConnect {p.asso_connect_ok ? "OK" : "Non"}
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => sanctionProgressiveSupabase(p)}
+                                  className="rounded bg-amber-400 px-2.5 py-1.5 font-bold text-slate-950"
+                                >
+                                  Avertissement / Sanction
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    changerStatutSupabase(p.id, estSommeil ? "actif" : "sommeil")
+                                  }
+                                  className="rounded bg-indigo-500/80 px-2.5 py-1.5 font-bold text-white"
+                                >
+                                  {estSommeil ? "Réactiver" : "Mettre en sommeil"}
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => supprimerMembreBureau(p)}
+                                  className="rounded bg-rose-600 px-2.5 py-1.5 font-bold text-white"
+                                >
+                                  Supprimer
+                                </button>
+                              </div>
+                            </div>
+                          )}
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
+              </div>
+            )}
+
             <div className="space-y-2 rounded-2xl border border-slate-700/60 bg-[#0B121A]/80 p-4 text-xs text-slate-300 backdrop-blur-md">
               <p className="font-bold text-white">{INFOS_STATUTS.titre}</p>
               <p>
                 {INFOS_STATUTS.siege} • MAJ {INFOS_STATUTS.maj} • {INFOS_STATUTS.inscription}
               </p>
-            </div>
-
-            <div className="space-y-3 rounded-2xl border border-slate-700/60 bg-[#0B121A]/80 p-4 backdrop-blur-md">
-              <h2 className="text-sm font-extrabold">Validation & discipline (Supabase)</h2>
-              {profilsBureau.map((p) => (
-                <div
-                  key={p.id}
-                  className="space-y-2 rounded-xl border border-slate-800 bg-[#070D14]/85 p-3"
-                >
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <p className="text-sm font-bold">
-                      {p.pseudo || p.email || p.id}{" "}
-                      <span className="text-xs text-slate-400">
-                        ({p.prenom ?? ""} {p.nom ?? ""} • {p.statut} • {p.sanction})
-                      </span>
-                    </p>
-                    <button
-                      type="button"
-                      onClick={() => toggleAssoConnectSupabase(p.id, p.asso_connect_ok)}
-                      className={`rounded px-2 py-0.5 text-[11px] ${
-                        p.asso_connect_ok
-                          ? "bg-emerald-500/20 text-emerald-300"
-                          : "bg-slate-800 text-slate-400"
-                      }`}
-                    >
-                      AssoConnect {p.asso_connect_ok ? "OK" : "Non"}
-                    </button>
-                  </div>
-                  <div className="flex flex-wrap gap-1.5">
-                    <button
-                      type="button"
-                      onClick={() => changerStatutSupabase(p.id, "actif")}
-                      className="rounded bg-emerald-600 px-2.5 py-1 text-xs font-bold transition active:scale-[0.98]"
-                    >
-                      Valider
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => changerStatutSupabase(p.id, "refuse")}
-                      className="rounded bg-slate-700 px-2.5 py-1 text-xs font-bold transition active:scale-[0.98]"
-                    >
-                      Refuser
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => sanctionProgressiveSupabase(p)}
-                      className="rounded bg-amber-400 px-2.5 py-1 text-xs font-bold text-slate-950 transition active:scale-[0.98]"
-                    >
-                      Avertissement / Exclure
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => changerStatutSupabase(p.id, "radie")}
-                      className="rounded bg-rose-600 px-2.5 py-1 text-xs font-bold transition active:scale-[0.98]"
-                    >
-                      Radiation
-                    </button>
-                  </div>
-                </div>
-              ))}
             </div>
           </section>
         )}
