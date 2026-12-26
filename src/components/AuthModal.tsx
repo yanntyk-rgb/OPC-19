@@ -158,9 +158,7 @@ export function AuthModal({
         <p className="mb-4 text-xs text-slate-300">
           {mode === "connexion" && (
             <>
-              Connecte-toi avec ton e-mail et ton mot de passe. L’accès à
-              l’onglet <strong className="text-amber-300">Bureau</strong> est
-              réservé aux comptes autorisés.
+              Connecte-toi avec ton e-mail et ton mot de passe.
             </>
           )}
           {mode === "inscription" && (
