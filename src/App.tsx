@@ -252,7 +252,38 @@ function heureJeudiParisMs(dateIso: string, heure: number, minute: number): numb
   })();
   return utcCandidate - parisOffsetMinutes * 60 * 1000;
 }
-
+function BandeauOfficielPokerClub() {
+  return (
+    <div className="pointer-events-none relative mx-auto mb-2 w-full max-w-md select-none overflow-visible pt-2">
+      <svg
+        viewBox="0 0 420 36"
+        className="mx-auto h-7 w-72 overflow-visible text-cyan-300/80"
+        aria-hidden="true"
+      >
+        <path
+          d="M12 22 L95 10 L145 27 L215 7 L285 25 L345 11 L408 20"
+          fill="none"
+          stroke="currentColor"
+          strokeWidth="1.6"
+          strokeLinecap="round"
+          className="animate-pulse"
+        />
+        <path
+          d="M162 4 L154 18 L171 18 L160 34"
+          fill="none"
+          stroke="#fde68a"
+          strokeWidth="2"
+          strokeLinejoin="round"
+        />
+      </svg>
+      <div className="-rotate-3 rounded-2xl border border-amber-300/35 bg-gradient-to-r from-cyan-500/15 via-slate-900/75 to-amber-400/15 px-4 py-2 text-center shadow-lg shadow-cyan-950/50 backdrop-blur-sm">
+        <p className="text-xl font-black italic tracking-[0.12em] text-transparent bg-clip-text bg-gradient-to-r from-amber-200 via-white to-cyan-200 drop-shadow sm:text-2xl">
+          OFFICIEL POKER CLUB
+        </p>
+      </div>
+    </div>
+  );
+}
 export default function App() {
   const [profilAuth, setProfilAuth] = useState<ProfilAuth | null>(null);
   const [profilDb, setProfilDb] = useState<ProfilSupabase | null>(null);
@@ -1132,7 +1163,7 @@ export default function App() {
       >
         <header className="flex items-center justify-between border-b border-cyan-400/15 bg-[#091520]/85 px-4 py-3 backdrop-blur-md">
           <div className="flex items-center gap-3">
-            <img
+            <img <BandeauOfficielPokerClub/>
               src="/opc-badge.png"
               alt="Logo OPC 19"
               className="h-10 w-10 rounded-full border border-cyan-300/50 object-cover shadow-md"
@@ -1155,7 +1186,7 @@ export default function App() {
 
         <main className="mx-auto flex w-full max-w-md flex-1 flex-col items-center justify-center px-4 py-10 text-center">
           <div className="w-full space-y-5 rounded-3xl border border-teal-400/25 bg-[#0C1D2B]/80 p-6 shadow-2xl backdrop-blur-md">
-            <img
+            <img   <BandeauOfficielPokerClub/>            
               src="/opc-badge.png"
               alt="Badge OPC 19"
               className="mx-auto h-28 w-28 rounded-full border-2 border-teal-300/60 object-cover shadow-xl"
