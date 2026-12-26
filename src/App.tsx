@@ -772,18 +772,24 @@ export default function App() {
 
   const demandesEnAttente = profilsBureau.filter((p) => p.statut === "en_attente");
 
-  const alertesClub =
-    onglet === "club"
-      ? 0
-      : messagesClub.filter((m) => {
-          if (profilAuth && m.auteurId === profilAuth.id) return false;
-          if (!vues.club) return true;
-          return m.createdAtIso > vues.club;
-        }).length;
+const maintenantMs = Date.now();
+const derniereVueClubMs = vues.club ? Date.parse(vues.club) : 0;
 
-  const alertesBureau = estBureau ? demandesEnAttente.length : 0;
-  const alertesAccueil = onglet === "accueil" ? 0 : majJeudiCount;
+const alertesClub =
+  onglet === "club"
+    ? 0
+    : messagesClub.filter((m) => {
+        if (profilAuth && m.auteurId === profilAuth.id) return false;
+        const msgMs = m.createdAtIso ? Date.parse(m.createdAtIso) : maintenantMs;
+        if (!derniereVueClubMs) return true;
+        return msgMs > derniereVueClubMs;
+      }).length;
 
+const alertesBureau = estBureau
+  ? profilsBureau.filter((p) => p.statut === "en_attente").length
+  : 0;
+
+const alertesAccueil = onglet === "accueil" ? 0 : majJeudiCount;
   const totalAlertes: number = alertesClub + alertesBureau + alertesAccueil;
 
   const badgesOnglets: Partial<Record<Onglet, number>> = {
