@@ -38,6 +38,12 @@ import {
   inscrireJoueurJeudiDb,
   majStatutJoueurJeudiDb,
 } from "./lib/jeudiLiveSync";
+import {
+  chargerInscriptionsAgendaDb,
+  supprimerInscriptionAgendaDb,
+  upsertInscriptionAgendaDb,
+  type AgendaInscriptionDb,
+} from "./lib/agendaSync";
 
 type Onglet = "accueil" | "calendrier" | "classements" | "club" | "profil" | "bureau";
 type ModeSession = "bureau" | "membre" | "inscription";
@@ -230,6 +236,7 @@ export default function App() {
   const [evenements, setEvenements] = useState<Evenement[]>(() =>
     lireStockage("opc-evenements-v2", EVENEMENTS_INIT),
   );
+  const [inscriptionsAgendaDb, setInscriptionsAgendaDb] = useState<AgendaInscriptionDb[]>([]);
   const [tournoiCibleBureau, setTournoiCibleBureau] = useState<string>(
     () => EVENEMENTS_INIT[0]?.id ?? "",
   );
@@ -374,6 +381,7 @@ export default function App() {
         setProfilAuth(null);
         setProfilDb(null);
         setProfilsBureau([]);
+        setInscriptionsAgendaDb([]);
         setEditionProfil(false);
         setVerificationSession(false);
         return;
@@ -444,6 +452,38 @@ export default function App() {
       supabase.removeChannel(canal);
     };
   }, [estConnecte, estValideParBureau, dateJeudiActif]);
+
+  const chargerAgendaDb = useCallback(async () => {
+    const rows = await chargerInscriptionsAgendaDb();
+    setInscriptionsAgendaDb(rows);
+  }, []);
+
+  useEffect(() => {
+    if (!estConnecte || !estValideParBureau) return;
+    let actif = true;
+
+    const rafraichirAgenda = async () => {
+      const rows = await chargerInscriptionsAgendaDb();
+      if (!actif) return;
+      setInscriptionsAgendaDb(rows);
+    };
+
+    rafraichirAgenda();
+
+    const canal = supabase
+      .channel("agenda-inscriptions-live")
+      .on(
+        "postgres_changes",
+        { event: "*", schema: "public", table: "agenda_inscriptions" },
+        () => rafraichirAgenda(),
+      )
+      .subscribe();
+
+    return () => {
+      actif = false;
+      supabase.removeChannel(canal);
+    };
+  }, [estConnecte, estValideParBureau]);
 
   const chargerDiscussionsClub = useCallback(async () => {
     setChargementDiscussions(true);
@@ -671,10 +711,33 @@ export default function App() {
     notifier(`Fiche de ${nomAffiche} supprimée.`);
   };
 
+  const inscritsParEvenement = useMemo(() => {
+    const map = new Map<string, string[]>();
+    evenements.forEach((ev) => {
+      map.set(ev.id, [...ev.inscrits]);
+    });
+    inscriptionsAgendaDb.forEach((row) => {
+      const current = map.get(row.evenement_id) ?? [];
+      if (row.statut === "sorti") {
+        map.set(
+          row.evenement_id,
+          current.filter((id) => id !== row.user_id),
+        );
+      } else if (!current.includes(row.user_id)) {
+        map.set(row.evenement_id, [...current, row.user_id]);
+      }
+    });
+    return map;
+  }, [evenements, inscriptionsAgendaDb]);
+
   const integrerMembreTournoi = async (p: ProfilBureauItem) => {
     if (!estBureau || !tournoiCibleBureau) return;
     const ev = evenements.find((e) => e.id === tournoiCibleBureau);
     if (!ev) return;
+    const pseudoMembre = (p.pseudo || p.prenom || p.email?.split("@")[0] || "Membre").trim();
+    const statutDb =
+      ev.type === "interclub" || ev.type === "main_event" ? "preinscrit" : "inscrit";
+
     setEvenements((prev) =>
       prev.map((item) =>
         item.id !== ev.id || item.inscrits.includes(p.id)
@@ -682,8 +745,33 @@ export default function App() {
           : { ...item, inscrits: [...item.inscrits, p.id] },
       ),
     );
+    setInscriptionsAgendaDb((prev) => {
+      const sans = prev.filter((r) => !(r.evenement_id === ev.id && r.user_id === p.id));
+      return [
+        ...sans,
+        {
+          id: `local-${ev.id}-${p.id}`,
+          evenement_id: ev.id,
+          user_id: p.id,
+          pseudo: pseudoMembre,
+          statut: statutDb,
+          stack_sortie: null,
+          updated_at: new Date().toISOString(),
+        },
+      ];
+    });
+
+    const resAgenda = await upsertInscriptionAgendaDb({
+      evenementId: ev.id,
+      userId: p.id,
+      pseudo: pseudoMembre,
+      statut: statutDb,
+    });
+    if (!resAgenda.ok && resAgenda.message) {
+      notifier(`Synchro agenda impossible : ${resAgenda.message}`);
+    }
+
     if (ev.type === "regulier") {
-      const pseudoMembre = (p.pseudo || p.prenom || p.email?.split("@")[0] || "Membre").trim();
       setJoueursJeudiLive((prev) =>
         prev.some((j) => j.id === p.id)
           ? prev
@@ -691,7 +779,8 @@ export default function App() {
       );
       await inscrireJoueurJeudiDb(dateJeudiActif, p.id, pseudoMembre);
     }
-    notifier(`${p.pseudo || "Joueur"} intégré à « ${ev.titre} ».`);
+    await chargerAgendaDb();
+    notifier(`${pseudoMembre} intégré à « ${ev.titre} ».`);
   };
 
   const toggleAssoConnectSupabase = async (id: string, actuel: boolean) => {
@@ -725,26 +814,73 @@ export default function App() {
     notifier(res.label);
   };
 
-  const toggleInscriptionTournoi = (evId: string, estPreinscription = false) => {
+  const toggleInscriptionTournoi = async (evId: string, estPreinscription = false) => {
     if (!aAccesClub || !profilAuth) return;
     const acteurId = profilAuth.id;
-    let actionLabel = estPreinscription ? "Pré-inscription enregistrée." : "Inscription mise à jour.";
+    const ev = evenements.find((e) => e.id === evId);
+    if (!ev) return;
+
+    const inscritsActuels = inscritsParEvenement.get(evId) ?? ev.inscrits;
+    const deja = inscritsActuels.includes(acteurId);
+
+    if (!deja && ev.placesMax && inscritsActuels.length >= ev.placesMax) {
+      return notifier("Complet !");
+    }
+
+    if (deja) {
+      setEvenements((prev) =>
+        prev.map((item) =>
+          item.id === evId
+            ? { ...item, inscrits: item.inscrits.filter((x) => x !== acteurId) }
+            : item,
+        ),
+      );
+      setInscriptionsAgendaDb((prev) =>
+        prev.filter((r) => !(r.evenement_id === evId && r.user_id === acteurId)),
+      );
+      const res = await supprimerInscriptionAgendaDb(evId, acteurId);
+      if (!res.ok && res.message) {
+        notifier(`Synchro agenda impossible : ${res.message}`);
+      } else {
+        notifier(estPreinscription ? "Pré-inscription annulée." : "Inscription annulée.");
+      }
+      await chargerAgendaDb();
+      return;
+    }
+
+    const statutDb = estPreinscription ? "preinscrit" : "inscrit";
     setEvenements((prev) =>
-      prev.map((ev) => {
-        if (ev.id !== evId) return ev;
-        const deja = ev.inscrits.includes(acteurId);
-        if (!deja && ev.placesMax && ev.inscrits.length >= ev.placesMax) {
-          actionLabel = "Complet !";
-          return ev;
-        }
-        if (deja && estPreinscription) actionLabel = "Pré-inscription annulée.";
-        return {
-          ...ev,
-          inscrits: deja ? ev.inscrits.filter((x) => x !== acteurId) : [...ev.inscrits, acteurId],
-        };
-      }),
+      prev.map((item) =>
+        item.id === evId ? { ...item, inscrits: [...item.inscrits, acteurId] } : item,
+      ),
     );
-    notifier(actionLabel);
+    setInscriptionsAgendaDb((prev) => {
+      const sans = prev.filter((r) => !(r.evenement_id === evId && r.user_id === acteurId));
+      return [
+        ...sans,
+        {
+          id: `local-${evId}-${acteurId}`,
+          evenement_id: evId,
+          user_id: acteurId,
+          pseudo: pseudoAffiche,
+          statut: statutDb,
+          stack_sortie: null,
+          updated_at: new Date().toISOString(),
+        },
+      ];
+    });
+    const res = await upsertInscriptionAgendaDb({
+      evenementId: evId,
+      userId: acteurId,
+      pseudo: pseudoAffiche,
+      statut: statutDb,
+    });
+    if (!res.ok && res.message) {
+      notifier(`Synchro agenda impossible : ${res.message}`);
+    } else {
+      notifier(estPreinscription ? "Pré-inscription enregistrée." : "Inscription enregistrée.");
+    }
+    await chargerAgendaDb();
   };
 
   const copierLienInscription = async () => {
@@ -795,7 +931,7 @@ export default function App() {
     notifier("Désinscription enregistrée pour le tournoi du jeudi.");
   };
 
-  const enregistrerSortieGachette = (evId: string) => {
+  const enregistrerSortieGachette = async (evId: string) => {
     if (!profilAuth) return;
     const stackVal = Math.max(0, Number(stackSortieInput) || 0);
     setEvenements((prev) =>
@@ -803,7 +939,33 @@ export default function App() {
         ev.id === evId ? { ...ev, inscrits: ev.inscrits.filter((x) => x !== profilAuth.id) } : ev,
       ),
     );
+    setInscriptionsAgendaDb((prev) => {
+      const sans = prev.filter((r) => !(r.evenement_id === evId && r.user_id === profilAuth.id));
+      return [
+        ...sans,
+        {
+          id: `local-${evId}-${profilAuth.id}`,
+          evenement_id: evId,
+          user_id: profilAuth.id,
+          pseudo: pseudoAffiche,
+          statut: "sorti",
+          stack_sortie: stackVal,
+          updated_at: new Date().toISOString(),
+        },
+      ];
+    });
     setGachetteSortieOuverte(false);
+    const res = await upsertInscriptionAgendaDb({
+      evenementId: evId,
+      userId: profilAuth.id,
+      pseudo: pseudoAffiche,
+      statut: "sorti",
+      stackSortie: stackVal,
+    });
+    if (!res.ok && res.message) {
+      return notifier(`Synchro sortie impossible : ${res.message}`);
+    }
+    await chargerAgendaDb();
     notifier(`Sortie enregistrée : ${stackVal.toLocaleString("fr-FR")} jetons.`);
   };
 
@@ -1311,7 +1473,8 @@ export default function App() {
             )}
 
             {evenementsFiltres.map((ev) => {
-              const estInscrit = ev.inscrits.includes(acteurId);
+              const inscritsEv = inscritsParEvenement.get(ev.id) ?? ev.inscrits;
+              const estInscrit = inscritsEv.includes(acteurId);
               const estJeudiLie = ev.type === "regulier" && estDejaInscritJeudi;
               const estGachette = estEvenementGachette(ev);
 
@@ -1327,7 +1490,7 @@ export default function App() {
                         {ev.dateIso.replace("T", " • ")} — {ev.lieu}
                       </p>
                       <p className="mt-1 text-[11px] text-cyan-300">
-                        {ev.inscrits.length} participant(s) / pré-inscrit(s)
+                        {inscritsEv.length} participant(s) / pré-inscrit(s)
                         {ev.placesMax ? ` • max ${ev.placesMax}` : ""}
                       </p>
                     </div>
