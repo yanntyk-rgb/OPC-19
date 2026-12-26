@@ -144,6 +144,27 @@ const TEXTES_EPREUVES: Record<Exclude<FiltreAgenda, "tous">, { titre: string; te
   },
 };
 
+const META_CATEGORIE: Record<
+  CategorieDiscussion,
+  { label: string; emoji: string; badgeClass: string }
+> = {
+  discussion: {
+    label: "Discussion",
+    emoji: "💬",
+    badgeClass: "border-cyan-400/30 bg-cyan-500/15 text-cyan-200",
+  },
+  tournoi_voisin: {
+    label: "Tournoi voisin",
+    emoji: "🃏",
+    badgeClass: "border-amber-400/35 bg-amber-500/15 text-amber-200",
+  },
+  bon_plan: {
+    label: "Bon plan / Covoit",
+    emoji: "🚗",
+    badgeClass: "border-emerald-400/35 bg-emerald-500/15 text-emerald-200",
+  },
+};
+
 const PROFIL_SELECT =
   "id, email, role, statut, sanction, asso_connect_ok, photo_url, prenom, nom, pseudo, telephone, age, sexe";
 
@@ -160,9 +181,9 @@ function lireStockage<T>(cle: string, valeurDefaut: T): T {
   }
 }
 
-function clotureJeudiParisMs(dateIso: string): number {
+function heureJeudiParisMs(dateIso: string, heure: number, minute: number): number {
   const [y, m, d] = dateIso.split("-").map(Number);
-  const utcCandidate = Date.UTC(y, (m || 1) - 1, d || 1, 19, 30, 0);
+  const utcCandidate = Date.UTC(y, (m || 1) - 1, d || 1, heure, minute, 0);
   const parisOffsetMinutes = (() => {
     const parts = new Intl.DateTimeFormat("en-US", {
       timeZone: "Europe/Paris",
@@ -403,18 +424,22 @@ export default function App() {
     estBureau || statutReel === "actif" || (statutReel as StatutAdherent) === "membre_honneur";
   const aAccesClub = estConnecte && estValideParBureau && modeSession !== "inscription";
 
-  const [maintenantTs, setMaintenantTs] = useState(() => Date.now());
-  useEffect(() => {
-    const id = window.setInterval(() => setMaintenantTs(Date.now()), 1000);
-    return () => window.clearInterval(id);
-  }, []);
+  const debutDecompteJeudiTs = useMemo(() => heureJeudiParisMs(dateJeudiActif, 12, 0), [dateJeudiActif]);
+  const clotureJeudiTs = useMemo(() => heureJeudiParisMs(dateJeudiActif, 19, 30), [dateJeudiActif]);
 
-  const clotureJeudiTs = useMemo(() => clotureJeudiParisMs(dateJeudiActif), [dateJeudiActif]);
+  const [maintenantTs, setMaintenantTs] = useState(() => Date.now());
+  const afficherDecompte = maintenantTs >= debutDecompteJeudiTs && maintenantTs < clotureJeudiTs;
+
+  useEffect(() => {
+    const delaiMs = afficherDecompte ? 1000 : 30_000;
+    const id = window.setInterval(() => setMaintenantTs(Date.now()), delaiMs);
+    return () => window.clearInterval(id);
+  }, [afficherDecompte]);
+
   const msRestants = Math.max(0, clotureJeudiTs - maintenantTs);
   const inscriptionsOuvertes = msRestants > 0;
-  const estDernieresHeures = inscriptionsOuvertes && msRestants <= 2 * 60 * 60 * 1000;
-  const joursR = Math.floor(msRestants / (1000 * 60 * 60 * 24));
-  const heuresR = Math.floor((msRestants / (1000 * 60 * 60)) % 24);
+  const estDernieresHeures = afficherDecompte && msRestants <= 2 * 60 * 60 * 1000;
+  const heuresR = Math.floor(msRestants / (1000 * 60 * 60));
   const minutesR = Math.floor((msRestants / (1000 * 60)) % 60);
   const secondesR = Math.floor((msRestants / 1000) % 60);
 
@@ -566,7 +591,7 @@ export default function App() {
     });
     if (error) return notifier(`Erreur publication : ${error.message}`);
     setNouveauMsgClub({ categorie: "discussion", titre: "", contenu: "", dateLieu: "", lien: "" });
-    notifier("Message publié dans le salon du club !");
+    notifier("Message publié dans le salon !");
     await chargerDiscussionsClub();
   };
 
@@ -608,7 +633,7 @@ export default function App() {
     if (error) return notifier(`Erreur sauvegarde : ${error.message}`);
     setProfilDb((prev) => (prev ? { ...prev, ...payload } : null));
     setEditionProfil(false);
-    notifier("Profil enregistré dans Supabase !");
+    notifier("Profil enregistré !");
   };
 
   const handlePhotoChange = (e: ChangeEvent<HTMLInputElement>) => {
@@ -1044,7 +1069,7 @@ export default function App() {
 
   const fondStyle = {
     backgroundImage:
-      "linear-gradient(rgba(7,13,20,0.8), rgba(7,13,20,0.93)), url('/fond-opc.jpg')",
+      "linear-gradient(180deg, rgba(10,22,33,0.78), rgba(8,18,27,0.92)), url('/fond-opc.jpg')",
   };
 
   if (!verificationSession && !estConnecte && !lienInscriptionInitial) {
@@ -1053,16 +1078,16 @@ export default function App() {
         className="flex min-h-screen flex-col justify-between bg-cover bg-center bg-fixed text-slate-100"
         style={fondStyle}
       >
-        <header className="flex items-center justify-between border-b border-cyan-500/20 bg-[#070D14]/90 px-4 py-3 backdrop-blur-sm">
+        <header className="flex items-center justify-between border-b border-cyan-400/15 bg-[#091520]/85 px-4 py-3 backdrop-blur-md">
           <div className="flex items-center gap-3">
             <img
               src="/opc-badge.png"
               alt="Logo OPC 19"
-              className="h-10 w-10 rounded-full border border-cyan-400/60 object-cover"
+              className="h-10 w-10 rounded-full border border-cyan-300/50 object-cover shadow-md"
             />
             <div>
               <p className="text-sm font-black tracking-wide">OPC 19 • TEAM GOLLUM</p>
-              <p className="text-[11px] text-cyan-300">Espace réservé aux membres</p>
+              <p className="text-[11px] text-teal-300">Espace réservé aux membres</p>
             </div>
           </div>
         </header>
@@ -1070,37 +1095,37 @@ export default function App() {
         {message && (
           <div
             role="status"
-            className="fixed left-1/2 top-16 z-50 -translate-x-1/2 rounded-full bg-cyan-400 px-4 py-2 text-xs font-bold text-slate-950"
+            className="fixed left-1/2 top-16 z-50 -translate-x-1/2 rounded-full bg-teal-300 px-4 py-2 text-xs font-bold text-slate-950 shadow-lg"
           >
             {message}
           </div>
         )}
 
         <main className="mx-auto flex w-full max-w-md flex-1 flex-col items-center justify-center px-4 py-10 text-center">
-          <div className="w-full space-y-5 rounded-3xl border border-cyan-500/25 bg-[#0A1622]/85 p-6 shadow-2xl backdrop-blur-md">
+          <div className="w-full space-y-5 rounded-3xl border border-teal-400/25 bg-[#0C1D2B]/80 p-6 shadow-2xl backdrop-blur-md">
             <img
               src="/opc-badge.png"
               alt="Badge OPC 19"
-              className="mx-auto h-28 w-28 rounded-full border-2 border-cyan-400/70 object-cover shadow-xl"
+              className="mx-auto h-28 w-28 rounded-full border-2 border-teal-300/60 object-cover shadow-xl"
             />
             <div className="space-y-1">
               <h1 className="text-xl font-black tracking-wide text-white">OPC 19 • TEAM GOLLUM</h1>
               <p className="text-xs text-slate-300">
-                Connecte-toi ou crée ton compte pour accéder au club.
+                Connecte-toi ou crée ton compte pour rejoindre la table.
               </p>
             </div>
             <div className="grid grid-cols-2 gap-2.5 pt-1">
               <button
                 type="button"
                 onClick={() => ouvrirAuth("connexion")}
-                className="rounded-xl bg-amber-400 px-4 py-3 text-sm font-extrabold text-slate-950 hover:bg-amber-300"
+                className="rounded-xl bg-amber-300 px-4 py-3 text-sm font-extrabold text-slate-950 shadow-md shadow-amber-400/15 transition hover:bg-amber-200"
               >
                 Connexion
               </button>
               <button
                 type="button"
                 onClick={() => ouvrirAuth("inscription")}
-                className="rounded-xl border border-cyan-400/50 bg-cyan-500/15 px-4 py-3 text-sm font-bold text-cyan-200 hover:bg-cyan-500/25"
+                className="rounded-xl border border-teal-300/40 bg-teal-400/15 px-4 py-3 text-sm font-bold text-teal-100 transition hover:bg-teal-400/25"
               >
                 Créer un compte
               </button>
@@ -1125,23 +1150,23 @@ export default function App() {
 
   return (
     <div className="min-h-screen bg-cover bg-center bg-fixed pb-24 text-slate-100" style={fondStyle}>
-      <header className="sticky top-0 z-30 flex items-center justify-between border-b border-cyan-500/20 bg-[#070D14]/90 px-4 py-3 backdrop-blur-md">
+      <header className="sticky top-0 z-30 flex items-center justify-between border-b border-teal-400/15 bg-[#091520]/88 px-4 py-3 backdrop-blur-md">
         <div className="flex items-center gap-3">
           <div className="relative">
             <img
               src="/opc-badge.png"
               alt="Logo OPC 19"
-              className="h-10 w-10 rounded-full border border-cyan-400/60 object-cover"
+              className="h-10 w-10 rounded-full border border-teal-300/50 object-cover"
             />
             {totalAlertes > 0 && (
-              <span className="absolute -right-1.5 -top-1.5 flex h-5 min-w-5 items-center justify-center rounded-full border-2 border-[#070D14] bg-violet-500 px-1 text-[10px] font-black text-white">
+              <span className="absolute -right-1.5 -top-1.5 flex h-5 min-w-5 items-center justify-center rounded-full border-2 border-[#091520] bg-violet-500 px-1 text-[10px] font-black text-white">
                 {totalAlertes > 99 ? "99+" : totalAlertes}
               </span>
             )}
           </div>
           <div>
-            <p className="text-sm font-black">OPC 19 • TEAM GOLLUM</p>
-            <p className="text-[11px] text-cyan-300">
+            <p className="text-sm font-black tracking-wide">OPC 19 • TEAM GOLLUM</p>
+            <p className="text-[11px] text-teal-300">
               {pseudoAffiche} ({statutReel})
             </p>
           </div>
@@ -1152,8 +1177,8 @@ export default function App() {
               <span
                 className={`rounded-full border px-3 py-1 text-xs font-semibold ${
                   estBureau
-                    ? "border-amber-400/40 bg-amber-400/20 text-amber-300"
-                    : "border-cyan-400/40 bg-cyan-400/20 text-cyan-300"
+                    ? "border-amber-300/40 bg-amber-300/15 text-amber-200"
+                    : "border-teal-300/35 bg-teal-300/15 text-teal-200"
                 }`}
               >
                 {estBureau ? "Bureau" : "Membre"}
@@ -1161,16 +1186,16 @@ export default function App() {
               <button
                 type="button"
                 onClick={() => supabase.auth.signOut()}
-                className="rounded-lg border border-slate-600 bg-slate-800/80 px-3 py-1.5 text-xs font-medium text-slate-200 hover:bg-slate-700"
+                className="rounded-lg border border-slate-600/70 bg-slate-800/70 px-3 py-1.5 text-xs font-medium text-slate-200 transition hover:bg-slate-700"
               >
-                Déconnexion
+                Sortir
               </button>
             </>
           ) : (
             <button
               type="button"
               onClick={() => ouvrirAuth("connexion")}
-              className="rounded-lg bg-amber-400 px-3 py-1.5 text-xs font-semibold text-slate-950 hover:bg-amber-300"
+              className="rounded-lg bg-amber-300 px-3 py-1.5 text-xs font-semibold text-slate-950 hover:bg-amber-200"
             >
               Connexion
             </button>
@@ -1181,7 +1206,7 @@ export default function App() {
       {message && (
         <div
           role="status"
-          className="fixed left-1/2 top-16 z-50 -translate-x-1/2 rounded-full bg-cyan-400 px-4 py-2 text-xs font-bold text-slate-950 shadow-lg"
+          className="fixed left-1/2 top-16 z-50 -translate-x-1/2 rounded-full bg-teal-300 px-4 py-2 text-xs font-bold text-slate-950 shadow-lg"
         >
           {message}
         </div>
@@ -1191,30 +1216,30 @@ export default function App() {
         {modeSession === "inscription" && (
           <form
             onSubmit={soumettreInscription}
-            className="space-y-3 rounded-2xl border border-cyan-400/30 bg-[#0B121A]/85 p-4 backdrop-blur-md"
+            className="space-y-3 rounded-2xl border border-teal-400/25 bg-[#0D1B27]/85 p-4 backdrop-blur-md"
           >
-            <h1 className="text-lg font-extrabold text-cyan-300">Fiche d’inscription — OPC 19</h1>
+            <h1 className="text-lg font-extrabold text-teal-200">Fiche d’inscription — OPC 19</h1>
             <div className="grid grid-cols-2 gap-2">
               <input
                 required
                 placeholder="Nom *"
                 value={form.nom}
                 onChange={(e) => setForm({ ...form, nom: e.target.value })}
-                className="rounded-xl border border-slate-700 bg-[#070D14] px-3 py-2 text-sm"
+                className="rounded-xl border border-slate-700/80 bg-[#08131D] px-3 py-2 text-sm"
               />
               <input
                 required
                 placeholder="Prénom *"
                 value={form.prenom}
                 onChange={(e) => setForm({ ...form, prenom: e.target.value })}
-                className="rounded-xl border border-slate-700 bg-[#070D14] px-3 py-2 text-sm"
+                className="rounded-xl border border-slate-700/80 bg-[#08131D] px-3 py-2 text-sm"
               />
               <input
                 required
                 placeholder="Pseudo *"
                 value={form.pseudo}
                 onChange={(e) => setForm({ ...form, pseudo: e.target.value })}
-                className="rounded-xl border border-slate-700 bg-[#070D14] px-3 py-2 text-sm"
+                className="rounded-xl border border-slate-700/80 bg-[#08131D] px-3 py-2 text-sm"
               />
               <input
                 required
@@ -1224,12 +1249,12 @@ export default function App() {
                 placeholder="Âge *"
                 value={form.age}
                 onChange={(e) => setForm({ ...form, age: e.target.value })}
-                className="rounded-xl border border-slate-700 bg-[#070D14] px-3 py-2 text-sm"
+                className="rounded-xl border border-slate-700/80 bg-[#08131D] px-3 py-2 text-sm"
               />
               <select
                 value={form.sexe}
                 onChange={(e) => setForm({ ...form, sexe: e.target.value as Sexe })}
-                className="rounded-xl border border-slate-700 bg-[#070D14] px-3 py-2 text-sm"
+                className="rounded-xl border border-slate-700/80 bg-[#08131D] px-3 py-2 text-sm"
               >
                 <option value="Homme">Homme</option>
                 <option value="Femme">Femme</option>
@@ -1240,7 +1265,7 @@ export default function App() {
                 placeholder="Téléphone"
                 value={form.telephone}
                 onChange={(e) => setForm({ ...form, telephone: e.target.value })}
-                className="rounded-xl border border-slate-700 bg-[#070D14] px-3 py-2 text-sm"
+                className="rounded-xl border border-slate-700/80 bg-[#08131D] px-3 py-2 text-sm"
               />
             </div>
             <input
@@ -1249,7 +1274,7 @@ export default function App() {
               placeholder="Adresse e-mail *"
               value={form.email}
               onChange={(e) => setForm({ ...form, email: e.target.value })}
-              className="w-full rounded-xl border border-slate-700 bg-[#070D14] px-3 py-2 text-sm"
+              className="w-full rounded-xl border border-slate-700/80 bg-[#08131D] px-3 py-2 text-sm"
             />
             <label className="block text-xs text-slate-300">
               Photo (optionnelle)
@@ -1271,7 +1296,7 @@ export default function App() {
             <button
               type="submit"
               disabled={sauvegardeEnCours}
-              className="w-full rounded-xl bg-amber-400 py-3 text-sm font-extrabold text-slate-950 disabled:opacity-60"
+              className="w-full rounded-xl bg-amber-300 py-3 text-sm font-extrabold text-slate-950 disabled:opacity-60"
             >
               {sauvegardeEnCours ? "Envoi..." : "Envoyer ma demande au Bureau"}
             </button>
@@ -1279,8 +1304,8 @@ export default function App() {
         )}
 
         {modeSession !== "inscription" && !aAccesClub && (
-          <section className="space-y-3 rounded-2xl border border-amber-400/40 bg-[#0B121A]/85 p-4 backdrop-blur-md">
-            <h1 className="text-base font-extrabold text-amber-300">Accès en attente de validation</h1>
+          <section className="space-y-3 rounded-2xl border border-amber-300/35 bg-[#0D1B27]/85 p-4 backdrop-blur-md">
+            <h1 className="text-base font-extrabold text-amber-200">Accès en attente de validation</h1>
             <p className="text-xs text-slate-300">
               Statut actuel : <strong>{statutReel}</strong>. Validation du Bureau requise.
             </p>
@@ -1288,7 +1313,7 @@ export default function App() {
               <button
                 type="button"
                 onClick={() => setModeSession("inscription")}
-                className="rounded-xl border border-cyan-400/40 bg-cyan-500/15 px-3 py-2 text-xs font-bold text-cyan-200"
+                className="rounded-xl border border-teal-300/35 bg-teal-400/15 px-3 py-2 text-xs font-bold text-teal-100"
               >
                 Compléter ma fiche
               </button>
@@ -1304,35 +1329,32 @@ export default function App() {
         )}
 
         {aAccesClub && onglet === "accueil" && prochaine && (
-          <section className="space-y-4 rounded-2xl border border-cyan-400/35 bg-[#0B121A]/80 p-4 backdrop-blur-md">
+          <section className="space-y-4 rounded-2xl border border-teal-400/25 bg-[#0D1B27]/82 p-4 shadow-xl shadow-black/25 backdrop-blur-md">
             <div>
-              <p className="text-xs font-bold uppercase text-cyan-300">
-                Prochaine épreuve — {dateProchainJeudiFormatee()}
+              <p className="text-xs font-bold uppercase tracking-wide text-teal-300">
+                ♠️ Prochaine épreuve — {dateProchainJeudiFormatee()}
               </p>
-              <h1 className="text-lg font-extrabold text-white">{prochaine.titre}</h1>
+              <h1 className="mt-0.5 text-lg font-extrabold text-white">{prochaine.titre}</h1>
               <p className="text-xs text-slate-300">{prochaine.lieu}</p>
             </div>
 
-            <div
-              className={`rounded-2xl border p-3.5 text-center ${
-                !inscriptionsOuvertes
-                  ? "border-rose-500/40 bg-rose-950/35"
-                  : estDernieresHeures
-                  ? "border-amber-400/60 bg-amber-950/25"
-                  : "border-cyan-500/30 bg-[#070D14]/85"
-              }`}
-            >
-              <p className="text-[11px] font-bold uppercase tracking-wider text-slate-300">
-                {inscriptionsOuvertes
-                  ? estDernieresHeures
-                    ? "Dernière ligne droite — Clôture à 19h30"
-                    : "Fin des inscriptions — Jeudi 19h30"
-                  : "Inscriptions clôturées (19h30 dépassé)"}
-              </p>
-              {inscriptionsOuvertes && (
-                <div className="mt-2 grid grid-cols-4 gap-2">
+            {!inscriptionsOuvertes ? (
+              <div className="rounded-2xl border border-rose-400/30 bg-rose-950/30 px-3.5 py-2.5 text-center text-xs font-bold text-rose-200">
+                Inscriptions clôturées pour ce jeudi (19h30 dépassé)
+              </div>
+            ) : afficherDecompte ? (
+              <div
+                className={`rounded-2xl border p-3.5 text-center ${
+                  estDernieresHeures
+                    ? "border-amber-300/50 bg-amber-950/25"
+                    : "border-teal-400/30 bg-[#08131D]/80"
+                }`}
+              >
+                <p className="text-[11px] font-bold uppercase tracking-wider text-slate-200">
+                  ⏳ Dernière ligne droite — Clôture à 19h30
+                </p>
+                <div className="mt-2 grid grid-cols-3 gap-2">
                   {[
-                    [joursR, "J"],
                     [heuresR, "H"],
                     [minutesR, "MIN"],
                     [secondesR, "SEC"],
@@ -1341,8 +1363,8 @@ export default function App() {
                       key={String(label)}
                       className={`rounded-xl border py-2 ${
                         estDernieresHeures
-                          ? "border-amber-400/40 bg-amber-400/10 text-amber-300"
-                          : "border-cyan-500/25 bg-[#0B121A] text-cyan-300"
+                          ? "border-amber-300/35 bg-amber-300/10 text-amber-200"
+                          : "border-teal-400/25 bg-[#0D1B27] text-teal-200"
                       }`}
                     >
                       <p className="text-lg font-black leading-none tabular-nums">
@@ -1354,40 +1376,45 @@ export default function App() {
                     </div>
                   ))}
                 </div>
-              )}
-            </div>
+              </div>
+            ) : (
+              <div className="flex items-center justify-between rounded-2xl border border-teal-400/20 bg-[#08131D]/70 px-3.5 py-2.5 text-xs text-slate-200">
+                <span>🟢 Inscriptions ouvertes</span>
+                <span className="font-semibold text-teal-200">Clôture jeudi à 19h30</span>
+              </div>
+            )}
 
             {!inscriptionsOuvertes ? (
-              <div className="rounded-xl border border-rose-500/40 bg-rose-500/15 py-3 text-center text-xs font-extrabold text-rose-200">
+              <div className="rounded-xl border border-rose-400/30 bg-rose-500/10 py-3 text-center text-xs font-extrabold text-rose-200">
                 Les inscriptions et désinscriptions sont fermées pour ce jeudi.
               </div>
             ) : !estDejaInscritJeudi ? (
               <button
                 type="button"
                 onClick={inscrireMoiJeudi}
-                className="w-full rounded-xl bg-amber-400 py-3 text-sm font-extrabold text-slate-950 hover:bg-amber-300"
+                className="w-full rounded-xl bg-amber-300 py-3 text-sm font-extrabold text-slate-950 shadow-md shadow-amber-400/15 transition hover:bg-amber-200 active:scale-[0.99]"
               >
                 S'inscrire au tournoi du jeudi
               </button>
             ) : (
               <div className="grid grid-cols-2 gap-2">
-                <div className="flex items-center justify-center rounded-xl border border-emerald-400/40 bg-emerald-500/15 py-3 text-xs font-extrabold text-emerald-300">
-                  Inscrit pour ce jeudi
+                <div className="flex items-center justify-center rounded-xl border border-emerald-400/35 bg-emerald-500/15 py-3 text-xs font-extrabold text-emerald-200">
+                  ✓ Inscrit pour ce jeudi
                 </div>
                 <button
                   type="button"
                   onClick={desinscrireMoiJeudi}
-                  className="rounded-xl border border-rose-500/50 bg-rose-500/15 py-3 text-xs font-extrabold text-rose-200 hover:bg-rose-500/25"
+                  className="rounded-xl border border-rose-400/40 bg-rose-500/15 py-3 text-xs font-extrabold text-rose-200 transition hover:bg-rose-500/25"
                 >
                   Se désinscrire
                 </button>
               </div>
             )}
 
-            <div className="space-y-2 border-t border-slate-700/60 pt-3">
+            <div className="space-y-2 border-t border-slate-700/50 pt-3">
               <div className="flex items-center justify-between">
-                <p className="text-xs font-bold uppercase text-amber-300">
-                  Classement du jour ({classementJour.length})
+                <p className="text-xs font-bold uppercase text-amber-200">
+                  🏆 Classement du jour ({classementJour.length})
                 </p>
                 <span className="text-[11px] text-slate-300">{nbActifsJour} en jeu</span>
               </div>
@@ -1401,17 +1428,17 @@ export default function App() {
                       key={j.id}
                       className={`flex items-center justify-between rounded-xl border px-3 py-2 text-xs ${
                         estVainqueur
-                          ? "border-amber-400 bg-amber-400/15"
+                          ? "border-amber-300/70 bg-amber-300/15"
                           : j.statut === "elimine"
-                          ? "border-slate-800 bg-[#070D14]/70 text-slate-400"
-                          : "border-cyan-500/25 bg-[#070D14]/85"
+                          ? "border-slate-800 bg-[#08131D]/60 text-slate-400"
+                          : "border-teal-400/20 bg-[#08131D]/80"
                       }`}
                     >
                       <div className="flex items-center gap-2">
-                        <span className="w-6 font-bold text-amber-300">#{idx + 1}</span>
+                        <span className="w-6 font-bold text-amber-200">#{idx + 1}</span>
                         <span className="font-semibold">{j.pseudo}</span>
                         {estVainqueur && (
-                          <span className="rounded bg-amber-400 px-1.5 py-0.5 text-[10px] font-bold text-slate-950">
+                          <span className="rounded bg-amber-300 px-1.5 py-0.5 text-[10px] font-bold text-slate-950">
                             Vainqueur
                           </span>
                         )}
@@ -1423,7 +1450,7 @@ export default function App() {
                             j.statut === "actif" ? eliminerJoueurJeudi(j.id) : reintegrerJoueurJeudi(j.id)
                           }
                           className={`rounded-lg px-2.5 py-1 text-[11px] font-bold ${
-                            j.statut === "actif" ? "bg-rose-600 text-white" : "bg-slate-800 text-slate-200"
+                            j.statut === "actif" ? "bg-rose-500/90 text-white" : "bg-slate-800 text-slate-200"
                           }`}
                         >
                           {j.statut === "actif" ? "Éliminer" : "Réintégrer"}
@@ -1456,8 +1483,8 @@ export default function App() {
                   }}
                   className={`rounded-full px-3 py-1.5 text-xs font-bold whitespace-nowrap transition active:scale-[0.98] ${
                     filtre === k
-                      ? "bg-cyan-400 text-slate-950"
-                      : "border border-slate-700/60 bg-[#0B121A]/80 text-slate-300 backdrop-blur-md"
+                      ? "bg-teal-300 text-slate-950"
+                      : "border border-slate-700/60 bg-[#0D1B27]/80 text-slate-200 backdrop-blur-md"
                   }`}
                 >
                   {l}
@@ -1466,8 +1493,8 @@ export default function App() {
             </div>
 
             {filtre !== "tous" && (
-              <div className="space-y-1.5 rounded-2xl border border-cyan-400/30 bg-[#0B121A]/85 p-4 text-xs text-slate-300 shadow-lg shadow-black/40 backdrop-blur-md">
-                <p className="font-extrabold text-cyan-300">{TEXTES_EPREUVES[filtre].titre}</p>
+              <div className="space-y-1.5 rounded-2xl border border-teal-400/25 bg-[#0D1B27]/85 p-4 text-xs text-slate-300 shadow-lg shadow-black/25 backdrop-blur-md">
+                <p className="font-extrabold text-teal-200">{TEXTES_EPREUVES[filtre].titre}</p>
                 <p className="leading-relaxed">{TEXTES_EPREUVES[filtre].texte}</p>
               </div>
             )}
@@ -1481,15 +1508,15 @@ export default function App() {
               return (
                 <div
                   key={ev.id}
-                  className="space-y-2.5 rounded-2xl border border-slate-700/60 bg-[#0B121A]/80 p-4 shadow-lg shadow-black/40 backdrop-blur-md"
+                  className="space-y-2.5 rounded-2xl border border-slate-700/50 bg-[#0D1B27]/82 p-4 shadow-lg shadow-black/25 backdrop-blur-md"
                 >
                   <div className="flex items-start justify-between gap-3">
                     <div>
                       <p className="text-sm font-bold text-white">{ev.titre}</p>
-                      <p className="text-xs text-slate-400">
+                      <p className="text-xs text-slate-300">
                         {ev.dateIso.replace("T", " • ")} — {ev.lieu}
                       </p>
-                      <p className="mt-1 text-[11px] text-cyan-300">
+                      <p className="mt-1 text-[11px] text-teal-300">
                         {inscritsEv.length} participant(s) / pré-inscrit(s)
                         {ev.placesMax ? ` • max ${ev.placesMax}` : ""}
                       </p>
@@ -1504,8 +1531,8 @@ export default function App() {
                             disabled={!inscriptionsOuvertes}
                             className={`rounded-lg px-3 py-1.5 text-xs font-bold transition active:scale-[0.98] disabled:opacity-50 ${
                               estJeudiLie
-                                ? "border border-emerald-400/40 bg-emerald-500/20 text-emerald-300"
-                                : "bg-cyan-400 text-slate-950"
+                                ? "border border-emerald-400/35 bg-emerald-500/20 text-emerald-200"
+                                : "bg-teal-300 text-slate-950"
                             }`}
                           >
                             {!inscriptionsOuvertes
@@ -1522,7 +1549,7 @@ export default function App() {
                               <button
                                 type="button"
                                 onClick={() => toggleInscriptionTournoi(ev.id)}
-                                className="rounded-lg bg-cyan-400 px-3 py-1.5 text-xs font-bold text-slate-950 transition active:scale-[0.98]"
+                                className="rounded-lg bg-teal-300 px-3 py-1.5 text-xs font-bold text-slate-950 transition active:scale-[0.98]"
                               >
                                 S'inscrire
                               </button>
@@ -1530,7 +1557,7 @@ export default function App() {
                               <button
                                 type="button"
                                 onClick={() => setGachetteSortieOuverte((v) => !v)}
-                                className="rounded-lg bg-amber-400 px-3 py-1.5 text-xs font-bold text-slate-950 transition active:scale-[0.98]"
+                                className="rounded-lg bg-amber-300 px-3 py-1.5 text-xs font-bold text-slate-950 transition active:scale-[0.98]"
                               >
                                 Sortir
                               </button>
@@ -1546,8 +1573,8 @@ export default function App() {
                               onClick={() => toggleInscriptionTournoi(ev.id, true)}
                               className={`rounded-lg px-3 py-1.5 text-xs font-bold transition active:scale-[0.98] ${
                                 estInscrit
-                                  ? "border border-amber-400/40 bg-amber-400/15 text-amber-200"
-                                  : "bg-cyan-400 text-slate-950"
+                                  ? "border border-amber-300/40 bg-amber-300/15 text-amber-200"
+                                  : "bg-teal-300 text-slate-950"
                               }`}
                             >
                               {estInscrit ? "Pré-inscrit" : "Pré-inscription"}
@@ -1561,7 +1588,7 @@ export default function App() {
                             <button
                               type="button"
                               onClick={() => toggleInscriptionTournoi(ev.id)}
-                              className="rounded-lg bg-cyan-400 px-3 py-1.5 text-xs font-bold text-slate-950 transition active:scale-[0.98]"
+                              className="rounded-lg bg-teal-300 px-3 py-1.5 text-xs font-bold text-slate-950 transition active:scale-[0.98]"
                             >
                               {estInscrit ? "Inscrit" : "S'inscrire"}
                             </button>
@@ -1571,8 +1598,8 @@ export default function App() {
                   </div>
 
                   {filtre === "tous" && estGachette && gachetteSortieOuverte && estInscrit && (
-                    <div className="space-y-2 rounded-xl border border-amber-400/40 bg-[#070D14]/90 p-3 text-xs">
-                      <p className="font-bold text-amber-300">
+                    <div className="space-y-2 rounded-xl border border-amber-300/35 bg-[#08131D]/90 p-3 text-xs">
+                      <p className="font-bold text-amber-200">
                         Sortie La Gachette — Enregistrer mon stack restant
                       </p>
                       <div className="flex gap-2">
@@ -1582,13 +1609,13 @@ export default function App() {
                           step={100}
                           value={stackSortieInput}
                           onChange={(e) => setStackSortieInput(e.target.value)}
-                          className="flex-1 rounded-lg border border-slate-700 bg-[#0B121A] px-3 py-2 text-sm text-white"
+                          className="flex-1 rounded-lg border border-slate-700 bg-[#0D1B27] px-3 py-2 text-sm text-white"
                           placeholder="Stack en jetons"
                         />
                         <button
                           type="button"
                           onClick={() => enregistrerSortieGachette(ev.id)}
-                          className="rounded-lg bg-emerald-500 px-3 py-2 font-bold text-slate-950 transition active:scale-[0.98]"
+                          className="rounded-lg bg-emerald-400 px-3 py-2 font-bold text-slate-950 transition active:scale-[0.98]"
                         >
                           Valider
                         </button>
@@ -1611,18 +1638,29 @@ export default function App() {
 
         {aAccesClub && onglet === "club" && (
           <section className="space-y-4">
+            <div className="rounded-2xl border border-amber-300/20 bg-gradient-to-br from-[#122636]/90 to-[#0C1B27]/90 p-4 shadow-lg backdrop-blur-md">
+              <p className="text-xs font-bold uppercase tracking-wider text-amber-200">
+                ☕ Le Salon de la Team Gollum
+              </p>
+              <p className="mt-1 text-xs leading-relaxed text-slate-200">
+                Un coin tranquille pour discuter, organiser un covoiturage, partager un tournoi voisin ou raconter un bad beat.
+              </p>
+            </div>
+
             <div className="flex gap-1.5 overflow-x-auto pb-1">
               {[
-                ["discussions", "Discussions"],
-                ["partenaires", "Partenaires"],
-                ["reglement", "Règlement"],
+                ["discussions", "💬 Salon"],
+                ["partenaires", "🤝 Partenaires"],
+                ["reglement", "📜 Esprit club"],
               ].map(([k, l]) => (
                 <button
                   key={k}
                   type="button"
                   onClick={() => setSousClub(k as SousClub)}
-                  className={`rounded-full px-3.5 py-1.5 text-xs font-bold ${
-                    sousClub === k ? "bg-cyan-400 text-slate-950" : "bg-[#0B121A]/80 text-slate-300"
+                  className={`rounded-full px-3.5 py-1.5 text-xs font-bold transition ${
+                    sousClub === k
+                      ? "bg-teal-300 text-slate-950 shadow-sm"
+                      : "border border-slate-700/60 bg-[#0D1B27]/80 text-slate-200"
                   }`}
                 >
                   {l}
@@ -1634,70 +1672,141 @@ export default function App() {
               <div className="space-y-3">
                 <form
                   onSubmit={publierMessageClub}
-                  className="space-y-2 rounded-2xl border border-cyan-500/25 bg-[#0B121A]/85 p-4"
+                  className="space-y-2.5 rounded-2xl border border-teal-400/25 bg-[#0D1B27]/85 p-4 shadow-lg backdrop-blur-md"
                 >
-                  <select
-                    value={nouveauMsgClub.categorie}
-                    onChange={(e) =>
-                      setNouveauMsgClub((p) => ({
-                        ...p,
-                        categorie: e.target.value as CategorieDiscussion,
-                      }))
-                    }
-                    className="rounded-lg border border-slate-700 bg-[#070D14] px-2.5 py-1 text-xs"
-                  >
-                    <option value="discussion">Discussion</option>
-                    <option value="tournoi_voisin">Tournoi club voisin</option>
-                    <option value="bon_plan">Bon plan / Covoit</option>
-                  </select>
+                  <div className="flex flex-wrap gap-1.5">
+                    {(["discussion", "tournoi_voisin", "bon_plan"] as CategorieDiscussion[]).map(
+                      (cat) => {
+                        const meta = META_CATEGORIE[cat];
+                        const actif = nouveauMsgClub.categorie === cat;
+                        return (
+                          <button
+                            key={cat}
+                            type="button"
+                            onClick={() => setNouveauMsgClub((p) => ({ ...p, categorie: cat }))}
+                            className={`rounded-full border px-2.5 py-1 text-[11px] font-bold transition ${
+                              actif
+                                ? meta.badgeClass
+                                : "border-slate-700/70 bg-[#08131D]/70 text-slate-400 hover:text-slate-200"
+                            }`}
+                          >
+                            {meta.emoji} {meta.label}
+                          </button>
+                        );
+                      },
+                    )}
+                  </div>
+
+                  <input
+                    placeholder="Titre (optionnel) — ex : Covoit pour jeudi"
+                    value={nouveauMsgClub.titre}
+                    onChange={(e) => setNouveauMsgClub((p) => ({ ...p, titre: e.target.value }))}
+                    className="w-full rounded-xl border border-slate-700/80 bg-[#08131D]/90 px-3 py-2 text-xs text-white placeholder:text-slate-500"
+                  />
+
                   <textarea
                     rows={3}
-                    placeholder="Partage une info..."
+                    placeholder="Partage une info, une main sympa ou une idée de sortie..."
                     value={nouveauMsgClub.contenu}
                     onChange={(e) => setNouveauMsgClub((p) => ({ ...p, contenu: e.target.value }))}
-                    className="w-full rounded-xl border border-slate-700 bg-[#070D14] px-3 py-2 text-xs text-white"
+                    className="w-full rounded-xl border border-slate-700/80 bg-[#08131D]/90 px-3 py-2 text-xs text-white placeholder:text-slate-500"
                   />
-                  <button
-                    type="submit"
-                    className="rounded-xl bg-amber-400 px-4 py-2 text-xs font-extrabold text-slate-950"
-                  >
-                    Publier
-                  </button>
+
+                  <div className="flex items-center justify-between gap-2">
+                    <input
+                      placeholder="Lieu / date (optionnel)"
+                      value={nouveauMsgClub.dateLieu}
+                      onChange={(e) =>
+                        setNouveauMsgClub((p) => ({ ...p, dateLieu: e.target.value }))
+                      }
+                      className="flex-1 rounded-xl border border-slate-700/80 bg-[#08131D]/90 px-3 py-1.5 text-[11px] text-white placeholder:text-slate-500"
+                    />
+                    <button
+                      type="submit"
+                      className="rounded-xl bg-amber-300 px-4 py-2 text-xs font-extrabold text-slate-950 shadow-sm transition hover:bg-amber-200 active:scale-[0.98]"
+                    >
+                      Publier
+                    </button>
+                  </div>
                 </form>
 
                 {chargementDiscussions && messagesClub.length === 0 ? (
-                  <p className="text-center text-xs text-slate-400">Chargement...</p>
+                  <p className="py-4 text-center text-xs text-slate-400">
+                    Chargement du salon...
+                  </p>
+                ) : messagesClub.length === 0 ? (
+                  <div className="rounded-2xl border border-dashed border-slate-700/80 bg-[#0D1B27]/50 p-6 text-center text-xs text-slate-300">
+                    Le salon est tout calme — lance la première discussion !
+                  </div>
                 ) : (
-                  messagesClub.map((m) => (
-                    <article
-                      key={m.id}
-                      className="space-y-2 rounded-2xl border border-slate-700/60 bg-[#0B121A]/85 p-4 text-xs"
-                    >
-                      <div className="flex justify-between">
-                        <span className="font-bold text-white">{m.auteur}</span>
-                        <span className="text-slate-400">{m.creeLe}</span>
-                      </div>
-                      <p className="whitespace-pre-wrap text-slate-200">{m.contenu}</p>
-                      <div className="flex justify-end gap-2">
-                        {(estBureau || m.auteurId === acteurId) && (
+                  messagesClub.map((m) => {
+                    const meta = META_CATEGORIE[m.categorie] ?? META_CATEGORIE.discussion;
+                    return (
+                      <article
+                        key={m.id}
+                        className="space-y-2 rounded-2xl border border-slate-700/50 bg-[#0D1B27]/85 p-4 text-xs shadow-md backdrop-blur-md"
+                      >
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <div className="flex items-center gap-2">
+                            <span className="font-extrabold text-white">{m.auteur}</span>
+                            <span
+                              className={`rounded-full border px-2 py-0.5 text-[10px] font-bold ${meta.badgeClass}`}
+                            >
+                              {meta.emoji} {meta.label}
+                            </span>
+                          </div>
+                          <span className="text-[11px] text-slate-400">{m.creeLe}</span>
+                        </div>
+
+                        {m.titre && (
+                          <p className="text-sm font-bold text-teal-100">{m.titre}</p>
+                        )}
+
+                        <p className="whitespace-pre-wrap leading-relaxed text-slate-200">
+                          {m.contenu}
+                        </p>
+
+                        {(m.dateLieu || m.lien) && (
+                          <div className="flex flex-wrap items-center gap-2 pt-0.5 text-[11px] text-slate-300">
+                            {m.dateLieu && (
+                              <span className="rounded-lg bg-slate-800/80 px-2 py-0.5">
+                                📍 {m.dateLieu}
+                              </span>
+                            )}
+                            {m.lien && (
+                              <a
+                                href={m.lien}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                className="rounded-lg bg-teal-500/15 px-2 py-0.5 font-semibold text-teal-200 hover:underline"
+                              >
+                                Voir le lien →
+                              </a>
+                            )}
+                          </div>
+                        )}
+
+                        <div className="flex items-center justify-end gap-2 pt-1">
+                          {(estBureau || m.auteurId === acteurId) && (
+                            <button
+                              type="button"
+                              onClick={() => supprimerMessageClub(m.id)}
+                              className="rounded-lg bg-rose-500/15 px-2.5 py-1 text-[11px] font-semibold text-rose-200 transition hover:bg-rose-500/25"
+                            >
+                              Suppr.
+                            </button>
+                          )}
                           <button
                             type="button"
-                            onClick={() => supprimerMessageClub(m.id)}
-                            className="rounded bg-rose-500/20 px-2 py-1 text-rose-300"
+                            onClick={() => likerMessageClub(m)}
+                            className="rounded-lg border border-amber-300/25 bg-amber-300/10 px-2.5 py-1 text-[11px] font-bold text-amber-200 transition hover:bg-amber-300/20 active:scale-[0.96]"
                           >
-                            Suppr.
+                            ♥ {m.likes}
                           </button>
-                        )}
-                        <button
-                          type="button"
-                          onClick={() => likerMessageClub(m)}
-                          className="rounded bg-slate-800 px-2.5 py-1 text-slate-200"
-                        >
-                          ♥ {m.likes}
-                        </button>
-                      </div>
-                    </article>
-                  ))
+                        </div>
+                      </article>
+                    );
+                  })
                 )}
               </div>
             )}
@@ -1706,18 +1815,18 @@ export default function App() {
               PARTENAIRES_CLUB.map((p) => (
                 <div
                   key={p.nom}
-                  className="space-y-2 rounded-2xl border border-slate-700/60 bg-[#0B121A]/85 p-4 text-xs"
+                  className="space-y-2 rounded-2xl border border-slate-700/50 bg-[#0D1B27]/85 p-4 text-xs shadow-md backdrop-blur-md"
                 >
-                  <div className="flex justify-between">
+                  <div className="flex justify-between gap-2">
                     <h2 className="font-extrabold text-white">{p.nom}</h2>
-                    <span className="text-amber-300">{p.role}</span>
+                    <span className="text-amber-200">{p.role}</span>
                   </div>
-                  <p className="text-slate-300">{p.description}</p>
+                  <p className="leading-relaxed text-slate-300">{p.description}</p>
                   <a
                     href={p.url}
                     target="_blank"
                     rel="noopener noreferrer"
-                    className="inline-block rounded-xl border border-cyan-400/40 bg-cyan-500/15 px-3 py-2 font-bold text-cyan-200"
+                    className="inline-block rounded-xl border border-teal-300/35 bg-teal-400/15 px-3 py-2 font-bold text-teal-100 transition hover:bg-teal-400/25"
                   >
                     {p.cta} →
                   </a>
@@ -1725,22 +1834,25 @@ export default function App() {
               ))}
 
             {sousClub === "reglement" && (
-              <div className="rounded-2xl border border-slate-700/60 bg-[#0B121A]/80 p-4 text-xs text-slate-300">
-                Règlement intérieur OPC : fair-play, ponctualité le jeudi soir, respect des décisions de table.
+              <div className="space-y-2 rounded-2xl border border-slate-700/50 bg-[#0D1B27]/85 p-4 text-xs leading-relaxed text-slate-200 backdrop-blur-md">
+                <p className="font-extrabold text-teal-200">L’esprit Officiel Poker Club</p>
+                <p>
+                  Bonne humeur, fair-play, ponctualité le jeudi soir et respect des décisions de table. Ici on joue sérieux sans jamais se prendre au sérieux.
+                </p>
               </div>
             )}
           </section>
         )}
 
         {modeSession !== "inscription" && onglet === "profil" && profilAuth && (
-          <section className="space-y-3 rounded-2xl border border-slate-700/60 bg-[#0B121A]/80 p-4 text-xs text-slate-300">
+          <section className="space-y-3 rounded-2xl border border-slate-700/50 bg-[#0D1B27]/85 p-4 text-xs text-slate-300 backdrop-blur-md">
             <div className="flex items-center justify-between">
               <h1 className="text-base font-extrabold text-white">Mon profil</h1>
               {!editionProfil && (
                 <button
                   type="button"
                   onClick={() => setEditionProfil(true)}
-                  className="rounded-lg bg-cyan-400 px-3 py-1.5 font-bold text-slate-950"
+                  className="rounded-lg bg-teal-300 px-3 py-1.5 font-bold text-slate-950"
                 >
                   Modifier
                 </button>
@@ -1753,32 +1865,32 @@ export default function App() {
                     placeholder="Prénom"
                     value={formProfil.prenom}
                     onChange={(e) => setFormProfil({ ...formProfil, prenom: e.target.value })}
-                    className="rounded-xl border border-slate-700 bg-[#070D14] px-3 py-2 text-sm text-white"
+                    className="rounded-xl border border-slate-700 bg-[#08131D] px-3 py-2 text-sm text-white"
                   />
                   <input
                     placeholder="Nom"
                     value={formProfil.nom}
                     onChange={(e) => setFormProfil({ ...formProfil, nom: e.target.value })}
-                    className="rounded-xl border border-slate-700 bg-[#070D14] px-3 py-2 text-sm text-white"
+                    className="rounded-xl border border-slate-700 bg-[#08131D] px-3 py-2 text-sm text-white"
                   />
                   <input
                     placeholder="Pseudo"
                     value={formProfil.pseudo}
                     onChange={(e) => setFormProfil({ ...formProfil, pseudo: e.target.value })}
-                    className="rounded-xl border border-slate-700 bg-[#070D14] px-3 py-2 text-sm text-white"
+                    className="rounded-xl border border-slate-700 bg-[#08131D] px-3 py-2 text-sm text-white"
                   />
                   <input
                     placeholder="Téléphone"
                     value={formProfil.telephone}
                     onChange={(e) => setFormProfil({ ...formProfil, telephone: e.target.value })}
-                    className="rounded-xl border border-slate-700 bg-[#070D14] px-3 py-2 text-sm text-white"
+                    className="rounded-xl border border-slate-700 bg-[#08131D] px-3 py-2 text-sm text-white"
                   />
                 </div>
                 <div className="flex gap-2">
                   <button
                     type="submit"
                     disabled={sauvegardeEnCours}
-                    className="flex-1 rounded-xl bg-amber-400 py-2.5 text-sm font-extrabold text-slate-950"
+                    className="flex-1 rounded-xl bg-amber-300 py-2.5 text-sm font-extrabold text-slate-950"
                   >
                     Enregistrer
                   </button>
@@ -1800,7 +1912,7 @@ export default function App() {
                 </p>
                 <p>E-mail : {profilDb?.email ?? profilAuth.email ?? "—"}</p>
                 <p>
-                  Rôle : <strong className="text-amber-300">{profilAuth.role}</strong> • Statut :{" "}
+                  Rôle : <strong className="text-amber-200">{profilAuth.role}</strong> • Statut :{" "}
                   <strong>{statutReel}</strong>
                 </p>
               </div>
@@ -1837,34 +1949,36 @@ export default function App() {
         )}
       </main>
 
-      <nav className="fixed inset-x-0 bottom-0 z-30 border-t border-slate-800 bg-[#070D14]/95 backdrop-blur-md">
+      <nav className="fixed inset-x-0 bottom-0 z-30 border-t border-teal-400/15 bg-[#091520]/95 backdrop-blur-md">
         <div
-          className={`mx-auto grid max-w-xl text-[11px] font-semibold ${
+          className={`mx-auto grid max-w-xl text-[10px] font-semibold ${
             estBureau ? "grid-cols-6" : "grid-cols-5"
           }`}
         >
           {[
-            ["accueil", "Accueil"],
-            ["calendrier", "Agenda"],
-            ["classements", "Top"],
-            ["club", "Club"],
-            ["profil", "Mon profil"],
-            ...(estBureau ? [["bureau", "Bureau"]] : []),
-          ].map(([k, label]) => {
+            ["accueil", "Accueil", "♠️"],
+            ["calendrier", "Agenda", "📅"],
+            ["classements", "Top", "🏆"],
+            ["club", "Club", "☕"],
+            ["profil", "Profil", "👤"],
+            ...(estBureau ? [["bureau", "Bureau", "🛡️"]] : []),
+          ].map(([k, label, icone]) => {
             const count = badgesOnglets[k as Onglet] ?? 0;
+            const actif = onglet === k && modeSession !== "inscription";
             return (
               <button
                 key={k}
                 type="button"
                 onClick={() => changerOnglet(k as Onglet)}
-                className={`relative flex items-center justify-center gap-1 py-3 ${
-                  onglet === k && modeSession !== "inscription" ? "text-cyan-300" : "text-slate-400"
+                className={`relative flex flex-col items-center justify-center gap-0.5 py-2.5 transition ${
+                  actif ? "text-teal-300" : "text-slate-400 hover:text-slate-200"
                 }`}
               >
+                <span className="text-sm leading-none">{icone}</span>
                 <span>{label}</span>
                 {count > 0 && (
                   <span
-                    className={`flex h-4 min-w-4 items-center justify-center rounded-full px-1 text-[9px] font-black text-white ${
+                    className={`absolute right-2 top-1.5 flex h-4 min-w-4 items-center justify-center rounded-full px-1 text-[9px] font-black text-white ${
                       k === "bureau" ? "bg-rose-500" : "bg-violet-500"
                     }`}
                   >
