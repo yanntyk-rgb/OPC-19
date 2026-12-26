@@ -42,6 +42,7 @@ interface MessageClub {
   dateLieu?: string;
   lien?: string;
   creeLe: string;
+  createdAtIso: string;
   likes: number;
 }
 
@@ -51,6 +52,14 @@ interface PartenaireClub {
   description: string;
   url: string;
   cta: string;
+}
+
+interface VuesOnglets {
+  accueil: string;
+  calendrier: string;
+  classements: string;
+  club: string;
+  bureau: string;
 }
 
 const PARTENAIRES_CLUB: PartenaireClub[] = [
@@ -132,6 +141,10 @@ function estEvenementGachette(ev: Evenement): boolean {
   return typeStr === "gachette" || ev.titre.toLowerCase().includes("gachette");
 }
 
+function normaliserPseudo(pseudo: string): string {
+  return pseudo.trim().toLowerCase();
+}
+
 function lireStockage<T>(cle: string, valeurDefaut: T): T {
   try {
     const valeur = localStorage.getItem(cle);
@@ -159,6 +172,18 @@ export default function App() {
     age: "",
     sexe: "Homme" as Sexe,
   });
+
+  const [vues, setVues] = useState<VuesOnglets>(() =>
+    lireStockage<VuesOnglets>("opc-vues-onglets-v1", {
+      accueil: "",
+      calendrier: "",
+      classements: "",
+      club: "",
+      bureau: "",
+    }),
+  );
+
+  const [majJeudiCount, setMajJeudiCount] = useState(0);
 
   const chargerListeBureau = async () => {
     const { data, error } = await supabase
@@ -292,7 +317,6 @@ export default function App() {
     lireStockage("opc-evenements-v2", EVENEMENTS_INIT),
   );
 
-  // Salon de discussion synchronisé avec Supabase
   const [messagesClub, setMessagesClub] = useState<MessageClub[]>([]);
   const [chargementDiscussions, setChargementDiscussions] = useState(false);
   const [nouveauMsgClub, setNouveauMsgClub] = useState({
@@ -312,7 +336,6 @@ export default function App() {
     lireStockage("opc-jeudi-live-v1", []),
   );
 
-  // Gestion de la sortie La Gachette (saisie du stack restant)
   const [gachetteSortieOuverte, setGachetteSortieOuverte] = useState(false);
   const [stackSortieInput, setStackSortieInput] = useState("20000");
 
@@ -334,6 +357,9 @@ export default function App() {
     () => localStorage.setItem("opc-jeudi-live-v1", JSON.stringify(joueursJeudiLive)),
     [joueursJeudiLive],
   );
+  useEffect(() => {
+    localStorage.setItem("opc-vues-onglets-v1", JSON.stringify(vues));
+  }, [vues]);
 
   const dateJeudiActif = prochainJeudiIsoParis();
   const estConnecte = Boolean(profilAuth);
@@ -343,7 +369,6 @@ export default function App() {
     estBureau || statutReel === "actif" || statutReel === "membre_honneur";
   const aAccesClub = estConnecte && estValideParBureau && modeSession !== "inscription";
 
-  // Synchronisation temps réel Tournoi du Jeudi
   useEffect(() => {
     if (!estConnecte || !estValideParBureau) return;
     let actif = true;
@@ -364,7 +389,10 @@ export default function App() {
         },
         () => {
           chargerJoueursJeudiDb(dateJeudiActif).then((liste) => {
-            if (actif) setJoueursJeudiLive(liste);
+            if (actif) {
+              setJoueursJeudiLive(liste);
+              setMajJeudiCount((prev) => (onglet === "accueil" ? 0 : prev + 1));
+            }
           });
         },
       )
@@ -374,7 +402,7 @@ export default function App() {
       actif = false;
       supabase.removeChannel(canal);
     };
-  }, [estConnecte, estValideParBureau, dateJeudiActif]);
+  }, [estConnecte, estValideParBureau, dateJeudiActif, onglet]);
 
   const chargerDiscussionsClub = async () => {
     setChargementDiscussions(true);
@@ -398,6 +426,7 @@ export default function App() {
           dateLieu: row.date_lieu ?? undefined,
           lien: row.lien ?? undefined,
           likes: typeof row.likes === "number" ? row.likes : 0,
+          createdAtIso: row.created_at || "",
           creeLe: row.created_at
             ? new Date(row.created_at).toLocaleDateString("fr-FR", {
                 day: "2-digit",
@@ -411,7 +440,6 @@ export default function App() {
     }
   };
 
-  // Synchronisation temps réel Salon de discussion Club
   useEffect(() => {
     if (!estConnecte || !estValideParBureau) return;
     chargerDiscussionsClub();
@@ -432,6 +460,14 @@ export default function App() {
     };
   }, [estConnecte, estValideParBureau]);
 
+  useEffect(() => {
+    if (onglet === "club") {
+      setVues((prev) => ({ ...prev, club: new Date().toISOString() }));
+    } else if (onglet === "accueil") {
+      setMajJeudiCount(0);
+    }
+  }, [onglet, messagesClub.length]);
+
   useEffect(() => () => {
     if (timerMessage.current !== null) window.clearTimeout(timerMessage.current);
   }, []);
@@ -442,11 +478,23 @@ export default function App() {
     timerMessage.current = window.setTimeout(() => setMessage(null), 3200);
   };
 
-  const pseudoAffiche = profilDb?.pseudo || profilAuth?.email?.split("@")[0] || "Membre";
+  const pseudoAffiche = (profilDb?.pseudo || profilAuth?.email?.split("@")[0] || "Membre").trim();
 
   const ouvrirAuth = (mode: "connexion" | "inscription") => {
     setAuthInitialMode(mode);
     setShowAuthModal(true);
+  };
+
+  const changerOnglet = (cible: Onglet) => {
+    if (modeSession === "inscription") setModeSession("membre");
+    setOnglet(cible);
+    const maintenant = new Date().toISOString();
+    if (cible === "accueil") {
+      setMajJeudiCount(0);
+      setVues((prev) => ({ ...prev, accueil: maintenant }));
+    } else if (cible === "calendrier" || cible === "classements" || cible === "club" || cible === "bureau") {
+      setVues((prev) => ({ ...prev, [cible]: maintenant }));
+    }
   };
 
   const publierMessageClub = async (e: SyntheticEvent<HTMLFormElement>) => {
@@ -723,6 +771,27 @@ export default function App() {
   };
 
   const demandesEnAttente = profilsBureau.filter((p) => p.statut === "en_attente");
+
+  const alertesClub =
+    onglet === "club"
+      ? 0
+      : messagesClub.filter((m) => {
+          if (profilAuth && m.auteurId === profilAuth.id) return false;
+          if (!vues.club) return true;
+          return m.createdAtIso > vues.club;
+        }).length;
+
+  const alertesBureau = estBureau ? demandesEnAttente.length : 0;
+  const alertesAccueil = onglet === "accueil" ? 0 : majJeudiCount;
+
+  const totalAlertes: number = alertesClub + alertesBureau + alertesAccueil;
+
+  const badgesOnglets: Partial<Record<Onglet, number>> = {
+    accueil: alertesAccueil,
+    club: alertesClub,
+    bureau: alertesBureau,
+  };
+
   const prochaine = [...evenements].sort((a, b) => a.dateIso.localeCompare(b.dateIso))[0];
   const evenementsFiltres =
     filtre === "tous"
@@ -758,15 +827,12 @@ export default function App() {
   const enregistrerSortieGachette = (evId: string) => {
     if (!profilAuth) return;
     const stackVal = Math.max(0, Number(stackSortieInput) || 0);
+    const pseudoCle = normaliserPseudo(pseudoAffiche);
     setMembres((prev) => {
-      const existe = prev.some(
-        (m) => m.pseudo.toLowerCase() === pseudoAffiche.toLowerCase(),
-      );
+      const existe = prev.some((m) => normaliserPseudo(m.pseudo) === pseudoCle);
       if (existe) {
         return prev.map((m) =>
-          m.pseudo.toLowerCase() === pseudoAffiche.toLowerCase()
-            ? { ...m, jetonsSecondaire: stackVal }
-            : m,
+          normaliserPseudo(m.pseudo) === pseudoCle ? { ...m, jetonsSecondaire: stackVal } : m,
         );
       }
       return [
@@ -931,11 +997,21 @@ export default function App() {
     >
       <header className="sticky top-0 z-30 flex items-center justify-between border-b border-cyan-500/20 bg-[#070D14]/90 px-4 py-3 backdrop-blur-md">
         <div className="flex items-center gap-3">
-          <img
-            src="/opc-badge.png"
-            alt="Logo OPC 19"
-            className="h-10 w-10 rounded-full border border-cyan-400/60 object-cover"
-          />
+          <div className="relative">
+            <img
+              src="/opc-badge.png"
+              alt="Logo OPC 19"
+              className="h-10 w-10 rounded-full border border-cyan-400/60 object-cover"
+            />
+            {totalAlertes > 0 && (
+              <span
+                title={`${totalAlertes} nouveauté(s)`}
+                className="absolute -right-1.5 -top-1.5 flex h-5 min-w-5 items-center justify-center rounded-full border-2 border-[#070D14] bg-violet-500 px-1 text-[10px] font-black text-white shadow-lg shadow-violet-500/50"
+              >
+                {totalAlertes > 99 ? "99+" : totalAlertes}
+              </span>
+            )}
+          </div>
           <div>
             <p className="text-sm font-black">OPC 19 • TEAM GOLLUM</p>
             <p className="text-[11px] text-cyan-300">
@@ -1284,7 +1360,7 @@ export default function App() {
                                 type="button"
                                 onClick={() => {
                                   const membreActuel = membres.find(
-                                    (m) => m.pseudo.toLowerCase() === pseudoAffiche.toLowerCase(),
+                                    (m) => normaliserPseudo(m.pseudo) === normaliserPseudo(pseudoAffiche),
                                   );
                                   setStackSortieInput(String(membreActuel?.jetonsSecondaire ?? 20000));
                                   setGachetteSortieOuverte((v) => !v);
@@ -1838,21 +1914,33 @@ export default function App() {
             ["club", "Club"],
             ["profil", "Mon profil"],
             ...(estBureau ? [["bureau", "Bureau"]] : []),
-          ].map(([k, label]) => (
-            <button
-              key={k}
-              type="button"
-              onClick={() => {
-                if (modeSession === "inscription") setModeSession("membre");
-                setOnglet(k as Onglet);
-              }}
-              className={`py-3 transition active:scale-[0.98] ${
-                onglet === k && modeSession !== "inscription" ? "text-cyan-300" : "text-slate-400"
-              }`}
-            >
-              {label}
-            </button>
-          ))}
+          ].map(([k, label]) => {
+            const count = badgesOnglets[k as Onglet] ?? 0;
+            const estBadgeBureau = k === "bureau";
+            return (
+              <button
+                key={k}
+                type="button"
+                onClick={() => changerOnglet(k as Onglet)}
+                className={`relative flex items-center justify-center gap-1 py-3 transition active:scale-[0.98] ${
+                  onglet === k && modeSession !== "inscription" ? "text-cyan-300" : "text-slate-400"
+                }`}
+              >
+                <span>{label}</span>
+                {count > 0 && (
+                  <span
+                    className={`flex h-4 min-w-4 items-center justify-center rounded-full px-1 text-[9px] font-black text-white shadow ${
+                      estBadgeBureau
+                        ? "bg-rose-500 shadow-rose-500/50"
+                        : "bg-violet-500 shadow-violet-500/50"
+                    }`}
+                  >
+                    {count > 99 ? "99+" : count}
+                  </span>
+                )}
+              </button>
+            );
+          })}
         </div>
       </nav>
       {showAuthModal && (
