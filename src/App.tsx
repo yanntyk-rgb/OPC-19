@@ -165,8 +165,62 @@ const META_CATEGORIE: Record<
   },
 };
 
+const FOND_PAR_ONGLET: Record<Onglet, string> = {
+  accueil:
+    "linear-gradient(180deg, rgba(8,24,38,0.80), rgba(6,16,27,0.93)), url('/fond-opc.jpg')",
+  calendrier:
+    "linear-gradient(180deg, rgba(9,32,34,0.80), rgba(6,19,22,0.93)), url('/fond-opc.jpg')",
+  classements:
+    "linear-gradient(180deg, rgba(24,25,36,0.80), rgba(11,15,24,0.93)), url('/fond-opc.jpg')",
+  club:
+    "linear-gradient(180deg, rgba(35,24,18,0.78), rgba(15,18,26,0.92)), url('/fond-opc.jpg')",
+  profil:
+    "linear-gradient(180deg, rgba(16,22,38,0.80), rgba(9,13,24,0.93)), url('/fond-opc.jpg')",
+  bureau:
+    "linear-gradient(180deg, rgba(32,25,13,0.82), rgba(12,13,18,0.94)), url('/fond-opc.jpg')",
+};
+
 const PROFIL_SELECT =
   "id, email, role, statut, sanction, asso_connect_ok, photo_url, prenom, nom, pseudo, telephone, age, sexe";
+
+function HorlogeAccueilCompacte() {
+  const [maintenant, setMaintenant] = useState(() => new Date());
+
+  useEffect(() => {
+    const id = window.setInterval(() => setMaintenant(new Date()), 1000);
+    return () => window.clearInterval(id);
+  }, []);
+
+  const heureParis = useMemo(
+    () =>
+      new Intl.DateTimeFormat("fr-FR", {
+        timeZone: "Europe/Paris",
+        hour: "2-digit",
+        minute: "2-digit",
+        second: "2-digit",
+      }).format(maintenant),
+    [maintenant],
+  );
+
+  const jourParis = useMemo(
+    () =>
+      new Intl.DateTimeFormat("fr-FR", {
+        timeZone: "Europe/Paris",
+        weekday: "short",
+        day: "2-digit",
+        month: "short",
+      }).format(maintenant),
+    [maintenant],
+  );
+
+  return (
+    <div className="inline-flex shrink-0 items-center gap-1.5 rounded-full border border-teal-300/30 bg-[#08131D]/85 px-2.5 py-1 text-[11px] text-teal-100">
+      <span className="h-1.5 w-1.5 rounded-full bg-emerald-400" />
+      <span className="font-semibold capitalize">{jourParis}</span>
+      <span className="font-mono font-bold text-white">{heureParis}</span>
+    </div>
+  );
+}
 
 function estEvenementGachette(ev: Evenement): boolean {
   return String(ev.type) === "gachette" || ev.titre.toLowerCase().includes("gachette");
@@ -1067,16 +1121,14 @@ export default function App() {
   );
   const moisSoireeJeudi = moisJeudiDepuisIso(dateJeudiActif);
 
-  const fondStyle = {
-    backgroundImage:
-      "linear-gradient(180deg, rgba(10,22,33,0.78), rgba(8,18,27,0.92)), url('/fond-opc.jpg')",
-  };
+  const fondActuel =
+    modeSession === "inscription" ? FOND_PAR_ONGLET.profil : FOND_PAR_ONGLET[onglet];
 
   if (!verificationSession && !estConnecte && !lienInscriptionInitial) {
     return (
       <div
-        className="flex min-h-screen flex-col justify-between bg-cover bg-center bg-fixed text-slate-100"
-        style={fondStyle}
+        className="flex min-h-screen flex-col justify-between bg-cover bg-center bg-fixed text-slate-100 transition-[background-image] duration-500"
+        style={{ backgroundImage: FOND_PAR_ONGLET.accueil }}
       >
         <header className="flex items-center justify-between border-b border-cyan-400/15 bg-[#091520]/85 px-4 py-3 backdrop-blur-md">
           <div className="flex items-center gap-3">
@@ -1149,7 +1201,10 @@ export default function App() {
   }
 
   return (
-    <div className="min-h-screen bg-cover bg-center bg-fixed pb-24 text-slate-100" style={fondStyle}>
+    <div
+      className="min-h-screen bg-cover bg-center bg-fixed pb-24 text-slate-100 transition-[background-image] duration-500"
+      style={{ backgroundImage: fondActuel }}
+    >
       <header className="sticky top-0 z-30 flex items-center justify-between border-b border-teal-400/15 bg-[#091520]/88 px-4 py-3 backdrop-blur-md">
         <div className="flex items-center gap-3">
           <div className="relative">
@@ -1330,12 +1385,15 @@ export default function App() {
 
         {aAccesClub && onglet === "accueil" && prochaine && (
           <section className="space-y-4 rounded-2xl border border-teal-400/25 bg-[#0D1B27]/82 p-4 shadow-xl shadow-black/25 backdrop-blur-md">
-            <div>
-              <p className="text-xs font-bold uppercase tracking-wide text-teal-300">
-                ♠️ Prochaine épreuve — {dateProchainJeudiFormatee()}
-              </p>
-              <h1 className="mt-0.5 text-lg font-extrabold text-white">{prochaine.titre}</h1>
-              <p className="text-xs text-slate-300">{prochaine.lieu}</p>
+            <div className="flex items-start justify-between gap-2">
+              <div>
+                <p className="text-xs font-bold uppercase tracking-wide text-teal-300">
+                  ♠️ Prochaine épreuve — {dateProchainJeudiFormatee()}
+                </p>
+                <h1 className="mt-0.5 text-lg font-extrabold text-white">{prochaine.titre}</h1>
+                <p className="text-xs text-slate-300">{prochaine.lieu}</p>
+              </div>
+              <HorlogeAccueilCompacte />
             </div>
 
             {!inscriptionsOuvertes ? (
@@ -1638,7 +1696,7 @@ export default function App() {
 
         {aAccesClub && onglet === "club" && (
           <section className="space-y-4">
-            <div className="rounded-2xl border border-amber-300/20 bg-gradient-to-br from-[#122636]/90 to-[#0C1B27]/90 p-4 shadow-lg backdrop-blur-md">
+            <div className="rounded-2xl border border-amber-300/20 bg-gradient-to-br from-[#231B16]/90 to-[#111E2B]/90 p-4 shadow-lg backdrop-blur-md">
               <p className="text-xs font-bold uppercase tracking-wider text-amber-200">
                 ☕ Le Salon de la Team Gollum
               </p>
@@ -1659,7 +1717,7 @@ export default function App() {
                   onClick={() => setSousClub(k as SousClub)}
                   className={`rounded-full px-3.5 py-1.5 text-xs font-bold transition ${
                     sousClub === k
-                      ? "bg-teal-300 text-slate-950 shadow-sm"
+                      ? "bg-amber-300 text-slate-950 shadow-sm"
                       : "border border-slate-700/60 bg-[#0D1B27]/80 text-slate-200"
                   }`}
                 >
@@ -1672,7 +1730,7 @@ export default function App() {
               <div className="space-y-3">
                 <form
                   onSubmit={publierMessageClub}
-                  className="space-y-2.5 rounded-2xl border border-teal-400/25 bg-[#0D1B27]/85 p-4 shadow-lg backdrop-blur-md"
+                  className="space-y-2.5 rounded-2xl border border-amber-300/20 bg-[#0D1B27]/85 p-4 shadow-lg backdrop-blur-md"
                 >
                   <div className="flex flex-wrap gap-1.5">
                     {(["discussion", "tournoi_voisin", "bon_plan"] as CategorieDiscussion[]).map(
