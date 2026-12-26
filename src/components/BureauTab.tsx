@@ -53,7 +53,7 @@ const DOCUMENTS_BUREAU: DocumentBureau[] = [
     dateMiseAJour: "30 octobre 2026",
     resume:
       "Mise à jour des statuts initiaux du 30 septembre 2019 — Siège : 30 Grande Rue Alexis Jaubert, 19600 Larche ; CA de 7 membres élus pour 2 ans ; articles 1 à 15 et signatures.",
-    fichierUrl: /Statuts_OPC_Larche_2026-v3.pdf,
+    fichierUrl: "/Statuts_OPC_Larche_2026-v3.pdf",
   },
 ];
 
