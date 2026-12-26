@@ -9,7 +9,6 @@ import {
 } from "react";
 import {
   EVENEMENTS_INIT,
-  INFOS_STATUTS,
   type Evenement,
   type NiveauSanction,
   type Sexe,
@@ -18,6 +17,13 @@ import {
 import { supabase, type ProfilAuth } from "./lib/supabase";
 import { AuthModal } from "./components/AuthModal";
 import { TopTab } from "./components/TopTab";
+import {
+  BureauTab,
+  type FormMembreBureau,
+  type ProfilBureauItem,
+  type SousBureau,
+  type StatutEtenduBureau,
+} from "./components/BureauTab";
 import {
   calculerPointsSoiree,
   dateProchainJeudiFormatee,
@@ -36,10 +42,8 @@ import {
 type Onglet = "accueil" | "calendrier" | "classements" | "club" | "profil" | "bureau";
 type ModeSession = "bureau" | "membre" | "inscription";
 type SousClub = "discussions" | "partenaires" | "reglement";
-type SousBureau = "en_attente" | "membres_2026_2027";
 type FiltreAgenda = "tous" | "regulier" | "gachette" | "interclub" | "main_event";
 type CategorieDiscussion = "discussion" | "tournoi_voisin" | "bon_plan";
-type StatutEtendu = StatutAdherent | "sommeil";
 
 interface MessageClub {
   id: string;
@@ -71,20 +75,9 @@ interface VuesOnglets {
   bureau: string;
 }
 
-interface ProfilSupabase {
-  id: string;
-  email: string | null;
+interface ProfilSupabase extends ProfilBureauItem {
   role: "bureau" | "membre";
-  statut: StatutEtendu;
-  sanction: NiveauSanction;
-  asso_connect_ok: boolean;
-  photo_url: string | null;
-  prenom: string | null;
-  nom: string | null;
-  pseudo: string | null;
-  telephone: string | null;
-  age: number | null;
-  sexe: string | null;
+  statut: StatutEtenduBureau;
 }
 
 const PARTENAIRES_CLUB: PartenaireClub[] = [
@@ -126,22 +119,22 @@ const TEXTES_EPREUVES: Record<Exclude<FiltreAgenda, "tous">, { titre: string; te
   regulier: {
     titre: "Déroulement — Championnat Régulier (Jeudi soir)",
     texte:
-      "Tournoi hebdomadaire du club comptant pour le classement général mensuel et annuel. L'inscription est synchronisée avec la page d'Accueil.",
+      "Tournoi hebdomadaire du club comptant pour le classement général mensuel et annuel. L'inscription est synchronisée avec la page d'Accueil : dès que tu t'inscris ici ou sur l'Accueil, tu apparais dans le tableau du jour. Le Bureau gère les éliminations en direct.",
   },
   gachette: {
     titre: "Déroulement — La Gachette (Cash Game / Stack cumulé)",
     texte:
-      "Format libre sur la saison : stack total initial de 20 000 jetons avec une cave de 5 000 jetons maximum par manche.",
+      "Format libre sur la saison : stack total initial de 20 000 jetons avec une cave de 5 000 jetons maximum par manche. Tu peux quitter la table quand tu veux grâce au bouton « Sortir » dans l'onglet « Tous » pour enregistrer ton stack restant.",
   },
   interclub: {
     titre: "Déroulement — Interclub (Pré-inscription)",
     texte:
-      "Rencontres entre clubs partenaires. La pré-inscription aide le Bureau à préparer la sélection finale.",
+      "Rencontres entre clubs partenaires sur plusieurs étapes. La pré-inscription permet au Bureau de connaître les joueurs disponibles et motivés, mais c'est le Bureau qui compose et valide la sélection finale de l'équipe.",
   },
   main_event: {
     titre: "Déroulement — Main Event OPC (Pré-inscription)",
     texte:
-      "Grand tournoi de la saison. Dépose ta pré-inscription depuis l'onglet « Tous ».",
+      "Grand tournoi de la saison ouvert selon les modalités du club. Dépose ta pré-inscription depuis l'onglet « Tous » : ta place sera confirmée après validation du Bureau.",
   },
 };
 
@@ -202,13 +195,13 @@ export default function App() {
   const [rechercheMembre, setRechercheMembre] = useState("");
   const [membreSelectionneId, setMembreSelectionneId] = useState<string | null>(null);
   const [editionMembreBureau, setEditionMembreBureau] = useState(false);
-  const [formMembreBureau, setFormMembreBureau] = useState({
+  const [formMembreBureau, setFormMembreBureau] = useState<FormMembreBureau>({
     prenom: "",
     nom: "",
     pseudo: "",
     telephone: "",
     age: "",
-    sexe: "Homme" as Sexe,
+    sexe: "Homme",
   });
 
   const [vues, setVues] = useState<VuesOnglets>(() =>
@@ -306,7 +299,7 @@ export default function App() {
           id: row.id,
           email: row.email ?? null,
           role: row.role === "bureau" ? "bureau" : "membre",
-          statut: (row.statut as StatutEtendu) || "en_attente",
+          statut: (row.statut as StatutEtenduBureau) || "en_attente",
           sanction: (row.sanction as NiveauSanction) || "aucun",
           asso_connect_ok: Boolean(row.asso_connect_ok),
           photo_url: row.photo_url ?? null,
@@ -334,8 +327,8 @@ export default function App() {
       if (!actif) return;
 
       const roleFinal: "bureau" | "membre" = data?.role === "bureau" ? "bureau" : "membre";
-      const statutFinal: StatutEtendu =
-        roleFinal === "bureau" ? "actif" : (data?.statut as StatutEtendu) || "en_attente";
+      const statutFinal: StatutEtenduBureau =
+        roleFinal === "bureau" ? "actif" : (data?.statut as StatutEtenduBureau) || "en_attente";
 
       setProfilAuth({ id: userId, email: data?.email ?? email, role: roleFinal });
 
@@ -397,9 +390,9 @@ export default function App() {
   const dateJeudiActif = prochainJeudiIsoParis();
   const estConnecte = Boolean(profilAuth);
   const estBureau = profilAuth?.role === "bureau";
-  const statutReel: StatutEtendu = profilDb?.statut ?? "en_attente";
+  const statutReel: StatutEtenduBureau = profilDb?.statut ?? "en_attente";
   const estValideParBureau =
-    estBureau || statutReel === "actif" || statutReel === "membre_honneur";
+    estBureau || statutReel === "actif" || (statutReel as StatutAdherent) === "membre_honneur";
   const aAccesClub = estConnecte && estValideParBureau && modeSession !== "inscription";
 
   const [maintenantTs, setMaintenantTs] = useState(() => Date.now());
@@ -611,7 +604,7 @@ export default function App() {
       email: form.email.trim(),
       photo_url: form.photoUrl || null,
       asso_connect_ok: form.assoConnectOk,
-      statut: "en_attente" as StatutEtendu,
+      statut: "en_attente" as StatutEtenduBureau,
     };
     const { error } = await supabase.from("profils").update(payload).eq("id", profilAuth.id);
     setSauvegardeEnCours(false);
@@ -621,7 +614,7 @@ export default function App() {
     notifier("Demande envoyée au Bureau. Accès activé après validation.");
   };
 
-  const changerStatutSupabase = async (id: string, statut: StatutEtendu) => {
+  const changerStatutSupabase = async (id: string, statut: StatutEtenduBureau) => {
     if (!estBureau) return;
     const { error } = await supabase.from("profils").update({ statut }).eq("id", id);
     if (error) return notifier(`Erreur statut : ${error.message}`);
@@ -630,7 +623,7 @@ export default function App() {
     notifier(statut === "actif" ? "Membre validé (2026-2027)." : `Statut : ${statut}`);
   };
 
-  const ouvrirFicheMembreBureau = (p: ProfilSupabase) => {
+  const ouvrirFicheMembreBureau = (p: ProfilBureauItem) => {
     if (membreSelectionneId === p.id) {
       setMembreSelectionneId(null);
       setEditionMembreBureau(false);
@@ -667,7 +660,7 @@ export default function App() {
     notifier("Fiche adhérent mise à jour !");
   };
 
-  const supprimerMembreBureau = async (p: ProfilSupabase) => {
+  const supprimerMembreBureau = async (p: ProfilBureauItem) => {
     if (!estBureau) return;
     const nomAffiche = p.pseudo || p.email || p.id;
     if (!window.confirm(`Supprimer définitivement la fiche de ${nomAffiche} ?`)) return;
@@ -678,7 +671,7 @@ export default function App() {
     notifier(`Fiche de ${nomAffiche} supprimée.`);
   };
 
-  const integrerMembreTournoi = async (p: ProfilSupabase) => {
+  const integrerMembreTournoi = async (p: ProfilBureauItem) => {
     if (!estBureau || !tournoiCibleBureau) return;
     const ev = evenements.find((e) => e.id === tournoiCibleBureau);
     if (!ev) return;
@@ -709,9 +702,12 @@ export default function App() {
     setProfilsBureau((prev) => prev.map((p) => (p.id === id ? { ...p, asso_connect_ok: next } : p)));
   };
 
-  const sanctionProgressiveSupabase = async (item: ProfilSupabase) => {
+  const sanctionProgressiveSupabase = async (item: ProfilBureauItem) => {
     if (!estBureau) return;
-    const ordre: Record<NiveauSanction, { next: NiveauSanction; statut: StatutEtendu; label: string }> = {
+    const ordre: Record<
+      NiveauSanction,
+      { next: NiveauSanction; statut: StatutEtenduBureau; label: string }
+    > = {
       aucun: { next: "avertissement_1", statut: item.statut, label: "1er avertissement (oral)" },
       avertissement_1: { next: "avertissement_2", statut: "exclu_temp", label: "2e avertissement" },
       avertissement_2: { next: "exclusion_definitive", statut: "radie", label: "Radiation" },
@@ -1095,7 +1091,12 @@ export default function App() {
             />
             <label className="block text-xs text-slate-300">
               Photo (optionnelle)
-              <input type="file" accept="image/*" onChange={handlePhotoChange} className="mt-1 block w-full text-xs text-slate-400" />
+              <input
+                type="file"
+                accept="image/*"
+                onChange={handlePhotoChange}
+                className="mt-1 block w-full text-xs text-slate-400"
+              />
             </label>
             <label className="flex items-center gap-2 text-xs text-slate-300">
               <input
@@ -1291,27 +1292,33 @@ export default function App() {
                     setFiltre(k as FiltreAgenda);
                     setGachetteSortieOuverte(false);
                   }}
-                  className={`rounded-full px-3 py-1.5 text-xs font-bold whitespace-nowrap ${
-                    filtre === k ? "bg-cyan-400 text-slate-950" : "bg-[#0B121A]/80 text-slate-300"
+                  className={`rounded-full px-3 py-1.5 text-xs font-bold whitespace-nowrap transition active:scale-[0.98] ${
+                    filtre === k
+                      ? "bg-cyan-400 text-slate-950"
+                      : "border border-slate-700/60 bg-[#0B121A]/80 text-slate-300 backdrop-blur-md"
                   }`}
                 >
                   {l}
                 </button>
               ))}
             </div>
+
             {filtre !== "tous" && (
-              <div className="rounded-2xl border border-cyan-400/30 bg-[#0B121A]/85 p-4 text-xs text-slate-300">
+              <div className="space-y-1.5 rounded-2xl border border-cyan-400/30 bg-[#0B121A]/85 p-4 text-xs text-slate-300 shadow-lg shadow-black/40 backdrop-blur-md">
                 <p className="font-extrabold text-cyan-300">{TEXTES_EPREUVES[filtre].titre}</p>
-                <p className="mt-1">{TEXTES_EPREUVES[filtre].texte}</p>
+                <p className="leading-relaxed">{TEXTES_EPREUVES[filtre].texte}</p>
               </div>
             )}
+
             {evenementsFiltres.map((ev) => {
               const estInscrit = ev.inscrits.includes(acteurId);
+              const estJeudiLie = ev.type === "regulier" && estDejaInscritJeudi;
               const estGachette = estEvenementGachette(ev);
+
               return (
                 <div
                   key={ev.id}
-                  className="space-y-2 rounded-2xl border border-slate-700/60 bg-[#0B121A]/80 p-4 backdrop-blur-md"
+                  className="space-y-2.5 rounded-2xl border border-slate-700/60 bg-[#0B121A]/80 p-4 shadow-lg shadow-black/40 backdrop-blur-md"
                 >
                   <div className="flex items-start justify-between gap-3">
                     <div>
@@ -1319,59 +1326,110 @@ export default function App() {
                       <p className="text-xs text-slate-400">
                         {ev.dateIso.replace("T", " • ")} — {ev.lieu}
                       </p>
-                      <p className="mt-1 text-[11px] text-cyan-300">{ev.inscrits.length} inscrit(s)</p>
+                      <p className="mt-1 text-[11px] text-cyan-300">
+                        {ev.inscrits.length} participant(s) / pré-inscrit(s)
+                        {ev.placesMax ? ` • max ${ev.placesMax}` : ""}
+                      </p>
                     </div>
+
                     {filtre === "tous" && (
-                      ev.type === "regulier" ? (
-                        <button
-                          type="button"
-                          onClick={inscrireMoiJeudi}
-                          disabled={!inscriptionsOuvertes}
-                          className="rounded-lg bg-cyan-400 px-3 py-1.5 text-xs font-bold text-slate-950 disabled:opacity-50"
-                        >
-                          {!inscriptionsOuvertes ? "Clôturé" : estDejaInscritJeudi ? "Inscrit" : "S'inscrire"}
-                        </button>
-                      ) : estGachette && estInscrit ? (
-                        <button
-                          type="button"
-                          onClick={() => setGachetteSortieOuverte((v) => !v)}
-                          className="rounded-lg bg-amber-400 px-3 py-1.5 text-xs font-bold text-slate-950"
-                        >
-                          Sortir
-                        </button>
-                      ) : (
-                        <button
-                          type="button"
-                          onClick={() =>
-                            toggleInscriptionTournoi(
-                              ev.id,
-                              ev.type === "interclub" || ev.type === "main_event",
-                            )
-                          }
-                          className="rounded-lg bg-cyan-400 px-3 py-1.5 text-xs font-bold text-slate-950"
-                        >
-                          {estInscrit ? "Inscrit" : "S'inscrire"}
-                        </button>
-                      )
+                      <div className="flex flex-col items-end gap-1.5">
+                        {ev.type === "regulier" && (
+                          <button
+                            type="button"
+                            onClick={inscrireMoiJeudi}
+                            disabled={!inscriptionsOuvertes}
+                            className={`rounded-lg px-3 py-1.5 text-xs font-bold transition active:scale-[0.98] disabled:opacity-50 ${
+                              estJeudiLie
+                                ? "border border-emerald-400/40 bg-emerald-500/20 text-emerald-300"
+                                : "bg-cyan-400 text-slate-950"
+                            }`}
+                          >
+                            {!inscriptionsOuvertes
+                              ? "Clôturé"
+                              : estJeudiLie
+                              ? "Inscrit (Jeudi)"
+                              : "S'inscrire"}
+                          </button>
+                        )}
+
+                        {ev.type !== "regulier" && estGachette && (
+                          <div className="flex gap-1.5">
+                            {!estInscrit ? (
+                              <button
+                                type="button"
+                                onClick={() => toggleInscriptionTournoi(ev.id)}
+                                className="rounded-lg bg-cyan-400 px-3 py-1.5 text-xs font-bold text-slate-950 transition active:scale-[0.98]"
+                              >
+                                S'inscrire
+                              </button>
+                            ) : (
+                              <button
+                                type="button"
+                                onClick={() => setGachetteSortieOuverte((v) => !v)}
+                                className="rounded-lg bg-amber-400 px-3 py-1.5 text-xs font-bold text-slate-950 transition active:scale-[0.98]"
+                              >
+                                Sortir
+                              </button>
+                            )}
+                          </div>
+                        )}
+
+                        {ev.type !== "regulier" &&
+                          !estGachette &&
+                          (ev.type === "interclub" || ev.type === "main_event") && (
+                            <button
+                              type="button"
+                              onClick={() => toggleInscriptionTournoi(ev.id, true)}
+                              className={`rounded-lg px-3 py-1.5 text-xs font-bold transition active:scale-[0.98] ${
+                                estInscrit
+                                  ? "border border-amber-400/40 bg-amber-400/15 text-amber-200"
+                                  : "bg-cyan-400 text-slate-950"
+                              }`}
+                            >
+                              {estInscrit ? "Pré-inscrit" : "Pré-inscription"}
+                            </button>
+                          )}
+
+                        {ev.type !== "regulier" &&
+                          !estGachette &&
+                          ev.type !== "interclub" &&
+                          ev.type !== "main_event" && (
+                            <button
+                              type="button"
+                              onClick={() => toggleInscriptionTournoi(ev.id)}
+                              className="rounded-lg bg-cyan-400 px-3 py-1.5 text-xs font-bold text-slate-950 transition active:scale-[0.98]"
+                            >
+                              {estInscrit ? "Inscrit" : "S'inscrire"}
+                            </button>
+                          )}
+                      </div>
                     )}
                   </div>
+
                   {filtre === "tous" && estGachette && gachetteSortieOuverte && estInscrit && (
-                    <div className="flex gap-2 rounded-xl border border-amber-400/40 bg-[#070D14] p-2.5">
-                      <input
-                        type="number"
-                        min={0}
-                        step={100}
-                        value={stackSortieInput}
-                        onChange={(e) => setStackSortieInput(e.target.value)}
-                        className="flex-1 rounded-lg border border-slate-700 bg-[#0B121A] px-3 py-1.5 text-xs text-white"
-                      />
-                      <button
-                        type="button"
-                        onClick={() => enregistrerSortieGachette(ev.id)}
-                        className="rounded-lg bg-emerald-500 px-3 py-1.5 text-xs font-bold text-slate-950"
-                      >
-                        Valider
-                      </button>
+                    <div className="space-y-2 rounded-xl border border-amber-400/40 bg-[#070D14]/90 p-3 text-xs">
+                      <p className="font-bold text-amber-300">
+                        Sortie La Gachette — Enregistrer mon stack restant
+                      </p>
+                      <div className="flex gap-2">
+                        <input
+                          type="number"
+                          min={0}
+                          step={100}
+                          value={stackSortieInput}
+                          onChange={(e) => setStackSortieInput(e.target.value)}
+                          className="flex-1 rounded-lg border border-slate-700 bg-[#0B121A] px-3 py-2 text-sm text-white"
+                          placeholder="Stack en jetons"
+                        />
+                        <button
+                          type="button"
+                          onClick={() => enregistrerSortieGachette(ev.id)}
+                          className="rounded-lg bg-emerald-500 px-3 py-2 font-bold text-slate-950 transition active:scale-[0.98]"
+                        >
+                          Valider
+                        </button>
+                      </div>
                     </div>
                   )}
                 </div>
@@ -1418,7 +1476,10 @@ export default function App() {
                   <select
                     value={nouveauMsgClub.categorie}
                     onChange={(e) =>
-                      setNouveauMsgClub((p) => ({ ...p, categorie: e.target.value as CategorieDiscussion }))
+                      setNouveauMsgClub((p) => ({
+                        ...p,
+                        categorie: e.target.value as CategorieDiscussion,
+                      }))
                     }
                     className="rounded-lg border border-slate-700 bg-[#070D14] px-2.5 py-1 text-xs"
                   >
@@ -1570,11 +1631,14 @@ export default function App() {
             ) : (
               <div className="space-y-1">
                 <p>
-                  Identité : <strong>{`${profilDb?.prenom ?? ""} ${profilDb?.nom ?? ""}`.trim() || "—"}</strong> ({pseudoAffiche})
+                  Identité :{" "}
+                  <strong>{`${profilDb?.prenom ?? ""} ${profilDb?.nom ?? ""}`.trim() || "—"}</strong>{" "}
+                  ({pseudoAffiche})
                 </p>
                 <p>E-mail : {profilDb?.email ?? profilAuth.email ?? "—"}</p>
                 <p>
-                  Rôle : <strong className="text-amber-300">{profilAuth.role}</strong> • Statut : <strong>{statutReel}</strong>
+                  Rôle : <strong className="text-amber-300">{profilAuth.role}</strong> • Statut :{" "}
+                  <strong>{statutReel}</strong>
                 </p>
               </div>
             )}
@@ -1582,253 +1646,40 @@ export default function App() {
         )}
 
         {onglet === "bureau" && estBureau && (
-          <section className="space-y-4">
-            <div className="flex items-center justify-between rounded-2xl border border-amber-400/40 bg-[#0B121A]/80 p-4">
-              <div>
-                <h1 className="text-sm font-extrabold text-amber-300">Bureau OPC 19</h1>
-                <p className="text-xs text-slate-400">{demandesEnAttente.length} demande(s) en attente</p>
-              </div>
-              <div className="flex gap-1.5">
-                <button
-                  type="button"
-                  onClick={chargerListeBureau}
-                  className="rounded-xl border border-slate-600 bg-slate-800 px-3 py-2 text-xs font-bold"
-                >
-                  Actualiser
-                </button>
-                <button
-                  type="button"
-                  onClick={copierLienInscription}
-                  className="rounded-xl bg-cyan-400 px-3 py-2 text-xs font-bold text-slate-950"
-                >
-                  Copier lien
-                </button>
-              </div>
-            </div>
-
-            <div className="flex gap-2">
-              <button
-                type="button"
-                onClick={() => setSousBureau("en_attente")}
-                className={`flex-1 rounded-xl py-2.5 text-xs font-extrabold ${
-                  sousBureau === "en_attente" ? "bg-rose-500 text-white" : "bg-[#0B121A]/80 text-slate-300"
-                }`}
-              >
-                En attente ({demandesEnAttente.length})
-              </button>
-              <button
-                type="button"
-                onClick={() => setSousBureau("membres_2026_2027")}
-                className={`flex-1 rounded-xl py-2.5 text-xs font-extrabold ${
-                  sousBureau === "membres_2026_2027"
-                    ? "bg-cyan-400 text-slate-950"
-                    : "bg-[#0B121A]/80 text-slate-300"
-                }`}
-              >
-                Membres 2026-2027
-              </button>
-            </div>
-
-            {sousBureau === "en_attente" && (
-              <div className="space-y-2 rounded-2xl border border-slate-700/60 bg-[#0B121A]/80 p-4">
-                {demandesEnAttente.length === 0 ? (
-                  <p className="text-xs text-slate-400">Aucune demande en attente.</p>
-                ) : (
-                  demandesEnAttente.map((p) => (
-                    <div key={p.id} className="space-y-2 rounded-xl border border-rose-500/35 bg-[#070D14] p-3">
-                      <p className="text-sm font-bold text-white">{p.pseudo || p.email || p.id}</p>
-                      <div className="flex flex-wrap gap-1.5">
-                        <button
-                          type="button"
-                          onClick={() => changerStatutSupabase(p.id, "actif")}
-                          className="rounded bg-emerald-600 px-3 py-1.5 text-xs font-bold text-white"
-                        >
-                          Valider
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => changerStatutSupabase(p.id, "refuse")}
-                          className="rounded bg-slate-700 px-2.5 py-1.5 text-xs font-bold"
-                        >
-                          Refuser
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => supprimerMembreBureau(p)}
-                          className="rounded bg-rose-600 px-2.5 py-1.5 text-xs font-bold text-white"
-                        >
-                          Supprimer
-                        </button>
-                      </div>
-                    </div>
-                  ))
-                )}
-              </div>
-            )}
-
-            {sousBureau === "membres_2026_2027" && (
-              <div className="space-y-3 rounded-2xl border border-cyan-500/30 bg-[#0B121A]/85 p-4">
-                <input
-                  type="search"
-                  value={rechercheMembre}
-                  onChange={(e) => setRechercheMembre(e.target.value)}
-                  placeholder="Rechercher un joueur..."
-                  className="w-full rounded-xl border border-slate-700 bg-[#070D14] px-3 py-2 text-xs text-white"
-                />
-                {membresSaison2026.map((p) => {
-                  const ouvert = membreSelectionneId === p.id;
-                  const estSommeil = p.statut === "sommeil";
-                  return (
-                    <div key={p.id} className="space-y-2 rounded-xl border border-slate-800 bg-[#070D14] p-3">
-                      <div className="flex items-center justify-between">
-                        <button type="button" onClick={() => ouvrirFicheMembreBureau(p)} className="text-left">
-                          <p className="text-sm font-bold text-white">{p.pseudo || p.email || p.id}</p>
-                          <p className="text-[11px] text-slate-400">
-                            {p.statut} • {p.sanction}
-                          </p>
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => ouvrirFicheMembreBureau(p)}
-                          className="rounded-lg border border-cyan-400/35 bg-cyan-500/10 px-2.5 py-1 text-[11px] font-bold text-cyan-200"
-                        >
-                          {ouvert ? "Fermer" : "Ouvrir"}
-                        </button>
-                      </div>
-
-                      {ouvert && (
-                        <div className="space-y-2 border-t border-slate-800 pt-2 text-xs">
-                          {editionMembreBureau ? (
-                            <form onSubmit={(e) => enregistrerMembreBureau(e, p.id)} className="space-y-2">
-                              <div className="grid grid-cols-2 gap-2">
-                                <input
-                                  placeholder="Prénom"
-                                  value={formMembreBureau.prenom}
-                                  onChange={(e) =>
-                                    setFormMembreBureau({ ...formMembreBureau, prenom: e.target.value })
-                                  }
-                                  className="rounded-lg border border-slate-700 bg-[#0B121A] px-2.5 py-1.5"
-                                />
-                                <input
-                                  placeholder="Nom"
-                                  value={formMembreBureau.nom}
-                                  onChange={(e) =>
-                                    setFormMembreBureau({ ...formMembreBureau, nom: e.target.value })
-                                  }
-                                  className="rounded-lg border border-slate-700 bg-[#0B121A] px-2.5 py-1.5"
-                                />
-                                <input
-                                  placeholder="Pseudo"
-                                  value={formMembreBureau.pseudo}
-                                  onChange={(e) =>
-                                    setFormMembreBureau({ ...formMembreBureau, pseudo: e.target.value })
-                                  }
-                                  className="rounded-lg border border-slate-700 bg-[#0B121A] px-2.5 py-1.5"
-                                />
-                                <input
-                                  placeholder="Téléphone"
-                                  value={formMembreBureau.telephone}
-                                  onChange={(e) =>
-                                    setFormMembreBureau({ ...formMembreBureau, telephone: e.target.value })
-                                  }
-                                  className="rounded-lg border border-slate-700 bg-[#0B121A] px-2.5 py-1.5"
-                                />
-                              </div>
-                              <div className="flex gap-2">
-                                <button type="submit" className="rounded bg-emerald-600 px-3 py-1.5 font-bold text-white">
-                                  Enregistrer
-                                </button>
-                                <button
-                                  type="button"
-                                  onClick={() => setEditionMembreBureau(false)}
-                                  className="rounded bg-slate-700 px-3 py-1.5 font-bold"
-                                >
-                                  Annuler
-                                </button>
-                              </div>
-                            </form>
-                          ) : (
-                            <p className="text-slate-300">
-                              {p.email || "—"} • {p.telephone || "—"}
-                            </p>
-                          )}
-                          <div className="flex gap-2">
-                            <select
-                              value={tournoiCibleBureau}
-                              onChange={(e) => setTournoiCibleBureau(e.target.value)}
-                              className="flex-1 rounded-lg border border-slate-700 bg-[#0B121A] px-2 py-1.5 text-[11px]"
-                            >
-                              {evenements.map((ev) => (
-                                <option key={ev.id} value={ev.id}>
-                                  {ev.titre}
-                                </option>
-                              ))}
-                            </select>
-                            <button
-                              type="button"
-                              onClick={() => integrerMembreTournoi(p)}
-                              className="rounded-lg bg-cyan-400 px-2.5 py-1.5 text-[11px] font-bold text-slate-950"
-                            >
-                              Intégrer
-                            </button>
-                          </div>
-                          <div className="flex flex-wrap gap-1.5">
-                            <button
-                              type="button"
-                              onClick={() => setEditionMembreBureau(true)}
-                              className="rounded bg-slate-700 px-2.5 py-1.5 font-bold"
-                            >
-                              Modifier
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => toggleAssoConnectSupabase(p.id, p.asso_connect_ok)}
-                              className="rounded bg-emerald-500/20 px-2.5 py-1.5 font-bold text-emerald-300"
-                            >
-                              AssoConnect {p.asso_connect_ok ? "OK" : "Non"}
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => sanctionProgressiveSupabase(p)}
-                              className="rounded bg-amber-400 px-2.5 py-1.5 font-bold text-slate-950"
-                            >
-                              Sanction
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => changerStatutSupabase(p.id, estSommeil ? "actif" : "sommeil")}
-                              className="rounded bg-indigo-500/80 px-2.5 py-1.5 font-bold text-white"
-                            >
-                              {estSommeil ? "Réactiver" : "Sommeil"}
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => supprimerMembreBureau(p)}
-                              className="rounded bg-rose-600 px-2.5 py-1.5 font-bold text-white"
-                            >
-                              Supprimer
-                            </button>
-                          </div>
-                        </div>
-                      )}
-                    </div>
-                  );
-                })}
-              </div>
-            )}
-
-            <div className="rounded-2xl border border-slate-700/60 bg-[#0B121A]/80 p-4 text-xs text-slate-300">
-              <p className="font-bold text-white">{INFOS_STATUTS.titre}</p>
-              <p>
-                {INFOS_STATUTS.siege} • MAJ {INFOS_STATUTS.maj} • {INFOS_STATUTS.inscription}
-              </p>
-            </div>
-          </section>
+          <BureauTab
+            demandesEnAttente={demandesEnAttente}
+            membresSaison2026={membresSaison2026}
+            sousBureau={sousBureau}
+            onChangeSousBureau={setSousBureau}
+            rechercheMembre={rechercheMembre}
+            onChangeRechercheMembre={setRechercheMembre}
+            evenements={evenements}
+            tournoiCibleBureau={tournoiCibleBureau}
+            onChangeTournoiCible={setTournoiCibleBureau}
+            membreSelectionneId={membreSelectionneId}
+            onToggleFicheMembre={ouvrirFicheMembreBureau}
+            editionMembreBureau={editionMembreBureau}
+            onSetEditionMembreBureau={setEditionMembreBureau}
+            formMembreBureau={formMembreBureau}
+            onChangeFormMembreBureau={setFormMembreBureau}
+            onEnregistrerMembre={enregistrerMembreBureau}
+            onSupprimerMembre={supprimerMembreBureau}
+            onChangerStatut={changerStatutSupabase}
+            onToggleAssoConnect={toggleAssoConnectSupabase}
+            onSanctionProgressive={sanctionProgressiveSupabase}
+            onIntegrerTournoi={integrerMembreTournoi}
+            onActualiser={chargerListeBureau}
+            onCopierLien={copierLienInscription}
+          />
         )}
       </main>
 
       <nav className="fixed inset-x-0 bottom-0 z-30 border-t border-slate-800 bg-[#070D14]/95 backdrop-blur-md">
-        <div className={`mx-auto grid max-w-xl text-[11px] font-semibold ${estBureau ? "grid-cols-6" : "grid-cols-5"}`}>
+        <div
+          className={`mx-auto grid max-w-xl text-[11px] font-semibold ${
+            estBureau ? "grid-cols-6" : "grid-cols-5"
+          }`}
+        >
           {[
             ["accueil", "Accueil"],
             ["calendrier", "Agenda"],
