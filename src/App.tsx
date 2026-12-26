@@ -1,11 +1,9 @@
 import { useEffect, useMemo, useRef, useState, type ChangeEvent, type SyntheticEvent } from "react";
 import {
   EVENEMENTS_INIT,
-  IDEES_INIT,
   INFOS_STATUTS,
   MEMBRES_INIT,
   type Evenement,
-  type Idee,
   type Membre,
   type NiveauSanction,
   type Sexe,
@@ -30,12 +28,13 @@ import {
 
 type Onglet = "accueil" | "calendrier" | "classements" | "club" | "profil" | "bureau";
 type ModeSession = "bureau" | "membre" | "inscription";
-type SousClub = "discussions" | "reglement" | "idees" | "partenaires";
+type SousClub = "discussions" | "partenaires" | "reglement";
 type FiltreAgenda = "tous" | "regulier" | "gachette" | "interclub" | "main_event";
 type CategorieDiscussion = "discussion" | "tournoi_voisin" | "bon_plan";
 
 interface MessageClub {
   id: string;
+  auteurId: string | null;
   auteur: string;
   categorie: CategorieDiscussion;
   titre?: string;
@@ -86,19 +85,6 @@ const PARTENAIRES_CLUB: PartenaireClub[] = [
       "Le casino voisin pour nos sorties Team Gollum et soirées live : tables de jeux, animations, restauration et ambiance conviviale à deux pas de la Corrèze.",
     url: "https://www.casino-pompadour.fr/",
     cta: "Accéder au Casino de Pompadour",
-  },
-];
-
-const MESSAGES_CLUB_INIT: MessageClub[] = [
-  {
-    id: "welcome-1",
-    auteur: "Le Bureau • OPC 19",
-    categorie: "discussion",
-    titre: "Bienvenue dans le salon du club !",
-    contenu:
-      "Cet espace appartient à tous les membres : partagez ici vos retours de soirées, vos questions, vos covoiturages ou les tournois à venir chez les clubs voisins.",
-    creeLe: "Aujourd'hui",
-    likes: 3,
   },
 ];
 
@@ -305,12 +291,10 @@ export default function App() {
   const [evenements, setEvenements] = useState<Evenement[]>(() =>
     lireStockage("opc-evenements-v2", EVENEMENTS_INIT),
   );
-  const [idees, setIdees] = useState<Idee[]>(() =>
-    lireStockage("opc-idees-v2", IDEES_INIT),
-  );
-  const [messagesClub, setMessagesClub] = useState<MessageClub[]>(() =>
-    lireStockage("opc-club-discussions-v1", MESSAGES_CLUB_INIT),
-  );
+
+  // Salon de discussion synchronisé avec Supabase
+  const [messagesClub, setMessagesClub] = useState<MessageClub[]>([]);
+  const [chargementDiscussions, setChargementDiscussions] = useState(false);
   const [nouveauMsgClub, setNouveauMsgClub] = useState({
     categorie: "discussion" as CategorieDiscussion,
     titre: "",
@@ -319,7 +303,6 @@ export default function App() {
     lien: "",
   });
 
-  const [texteIdee, setTexteIdee] = useState("");
   const [filtre, setFiltre] = useState<FiltreAgenda>("tous");
   const [sousClub, setSousClub] = useState<SousClub>("discussions");
   const [message, setMessage] = useState<string | null>(null);
@@ -347,11 +330,6 @@ export default function App() {
 
   useEffect(() => localStorage.setItem("opc-membres-v2", JSON.stringify(membres)), [membres]);
   useEffect(() => localStorage.setItem("opc-evenements-v2", JSON.stringify(evenements)), [evenements]);
-  useEffect(() => localStorage.setItem("opc-idees-v2", JSON.stringify(idees)), [idees]);
-  useEffect(
-    () => localStorage.setItem("opc-club-discussions-v1", JSON.stringify(messagesClub)),
-    [messagesClub],
-  );
   useEffect(
     () => localStorage.setItem("opc-jeudi-live-v1", JSON.stringify(joueursJeudiLive)),
     [joueursJeudiLive],
@@ -365,6 +343,7 @@ export default function App() {
     estBureau || statutReel === "actif" || statutReel === "membre_honneur";
   const aAccesClub = estConnecte && estValideParBureau && modeSession !== "inscription";
 
+  // Synchronisation temps réel Tournoi du Jeudi
   useEffect(() => {
     if (!estConnecte || !estValideParBureau) return;
     let actif = true;
@@ -397,6 +376,62 @@ export default function App() {
     };
   }, [estConnecte, estValideParBureau, dateJeudiActif]);
 
+  const chargerDiscussionsClub = async () => {
+    setChargementDiscussions(true);
+    const { data, error } = await supabase
+      .from("club_discussions")
+      .select("id, auteur_id, auteur_pseudo, categorie, titre, contenu, date_lieu, lien, likes, created_at")
+      .order("created_at", { ascending: false })
+      .limit(100);
+
+    setChargementDiscussions(false);
+
+    if (!error && Array.isArray(data)) {
+      setMessagesClub(
+        data.map((row) => ({
+          id: row.id,
+          auteurId: row.auteur_id ?? null,
+          auteur: row.auteur_pseudo || "Membre",
+          categorie: (row.categorie as CategorieDiscussion) || "discussion",
+          titre: row.titre ?? undefined,
+          contenu: row.contenu,
+          dateLieu: row.date_lieu ?? undefined,
+          lien: row.lien ?? undefined,
+          likes: typeof row.likes === "number" ? row.likes : 0,
+          creeLe: row.created_at
+            ? new Date(row.created_at).toLocaleDateString("fr-FR", {
+                day: "2-digit",
+                month: "2-digit",
+                hour: "2-digit",
+                minute: "2-digit",
+              })
+            : "",
+        })),
+      );
+    }
+  };
+
+  // Synchronisation temps réel Salon de discussion Club
+  useEffect(() => {
+    if (!estConnecte || !estValideParBureau) return;
+    chargerDiscussionsClub();
+
+    const canal = supabase
+      .channel("club-discussions-live")
+      .on(
+        "postgres_changes",
+        { event: "*", schema: "public", table: "club_discussions" },
+        () => {
+          chargerDiscussionsClub();
+        },
+      )
+      .subscribe();
+
+    return () => {
+      supabase.removeChannel(canal);
+    };
+  }, [estConnecte, estValideParBureau]);
+
   useEffect(() => () => {
     if (timerMessage.current !== null) window.clearTimeout(timerMessage.current);
   }, []);
@@ -414,34 +449,37 @@ export default function App() {
     setShowAuthModal(true);
   };
 
-  const publierMessageClub = (e: SyntheticEvent<HTMLFormElement>) => {
+  const publierMessageClub = async (e: SyntheticEvent<HTMLFormElement>) => {
     e.preventDefault();
+    if (!profilAuth) {
+      notifier("Connecte-toi pour publier dans le salon.");
+      return;
+    }
     if (!nouveauMsgClub.contenu.trim()) {
       notifier("Écris un petit message avant de publier.");
       return;
     }
     const lienPropre = nouveauMsgClub.lien.trim();
-    const msg: MessageClub = {
-      id: String(Date.now()),
-      auteur: pseudoAffiche,
+    const { error } = await supabase.from("club_discussions").insert({
+      auteur_id: profilAuth.id,
+      auteur_pseudo: pseudoAffiche,
       categorie: nouveauMsgClub.categorie,
-      titre: nouveauMsgClub.titre.trim() || undefined,
+      titre: nouveauMsgClub.titre.trim() || null,
       contenu: nouveauMsgClub.contenu.trim(),
-      dateLieu: nouveauMsgClub.dateLieu.trim() || undefined,
+      date_lieu: nouveauMsgClub.dateLieu.trim() || null,
       lien: lienPropre
         ? lienPropre.startsWith("http")
           ? lienPropre
           : `https://${lienPropre}`
-        : undefined,
-      creeLe: new Date().toLocaleDateString("fr-FR", {
-        day: "2-digit",
-        month: "2-digit",
-        hour: "2-digit",
-        minute: "2-digit",
-      }),
+        : null,
       likes: 0,
-    };
-    setMessagesClub((prev) => [msg, ...prev]);
+    });
+
+    if (error) {
+      notifier(`Erreur publication : ${error.message}`);
+      return;
+    }
+
     setNouveauMsgClub({
       categorie: "discussion",
       titre: "",
@@ -450,6 +488,32 @@ export default function App() {
       lien: "",
     });
     notifier("Message publié dans le salon du club !");
+    await chargerDiscussionsClub();
+  };
+
+  const likerMessageClub = async (msg: MessageClub) => {
+    const nouveauxLikes = msg.likes + 1;
+    setMessagesClub((prev) =>
+      prev.map((x) => (x.id === msg.id ? { ...x, likes: nouveauxLikes } : x)),
+    );
+    const { error } = await supabase
+      .from("club_discussions")
+      .update({ likes: nouveauxLikes })
+      .eq("id", msg.id);
+    if (error) {
+      notifier(`Erreur like : ${error.message}`);
+      chargerDiscussionsClub();
+    }
+  };
+
+  const supprimerMessageClub = async (id: string) => {
+    const { error } = await supabase.from("club_discussions").delete().eq("id", id);
+    if (error) {
+      notifier(`Erreur suppression : ${error.message}`);
+      return;
+    }
+    setMessagesClub((prev) => prev.filter((x) => x.id !== id));
+    notifier("Message supprimé.");
   };
 
   const enregistrerProfilSupabase = async (e: SyntheticEvent<HTMLFormElement>) => {
@@ -1308,7 +1372,6 @@ export default function App() {
 
         {aAccesClub && onglet === "club" && (
           <section className="space-y-4">
-            {/* Bandeau chaleureux / esprit salon du club */}
             <div className="rounded-2xl border border-cyan-500/25 bg-gradient-to-br from-[#0D1E2E]/90 to-[#0B121A]/90 p-4 shadow-lg shadow-black/40 backdrop-blur-md">
               <p className="text-xs font-bold uppercase tracking-wider text-amber-300">
                 Le salon OPC 19
@@ -1317,7 +1380,7 @@ export default function App() {
                 Un espace cosy pour tous les membres
               </h1>
               <p className="mt-1 text-xs leading-relaxed text-slate-300">
-                Discutez, partagez les tournois à venir chez les clubs voisins, proposez vos idées et retrouvez tous nos partenaires officiels.
+                Discutez, partagez les tournois à venir chez les clubs voisins, vos idées ou bons plans, et retrouvez tous nos partenaires officiels.
               </p>
             </div>
 
@@ -1325,7 +1388,6 @@ export default function App() {
               {[
                 ["discussions", "Discussions"],
                 ["partenaires", "Partenaires"],
-                ["idees", "Idées"],
                 ["reglement", "Règlement"],
               ].map(([k, l]) => (
                 <button
@@ -1392,7 +1454,7 @@ export default function App() {
 
                   <textarea
                     rows={3}
-                    placeholder="Partage une info, un tournoi voisin, une envie de sortie ou juste un mot à l'équipe..."
+                    placeholder="Partage une info, un tournoi voisin, une idée ou juste un mot à l'équipe..."
                     value={nouveauMsgClub.contenu}
                     onChange={(e) =>
                       setNouveauMsgClub((prev) => ({ ...prev, contenu: e.target.value }))
@@ -1418,78 +1480,95 @@ export default function App() {
                   </div>
                 </form>
 
-                <div className="space-y-2.5">
-                  {messagesClub.map((m) => {
-                    const badgeStyle =
-                      m.categorie === "tournoi_voisin"
-                        ? "border-amber-400/40 bg-amber-400/15 text-amber-300"
-                        : m.categorie === "bon_plan"
-                        ? "border-emerald-400/40 bg-emerald-500/15 text-emerald-300"
-                        : "border-cyan-400/35 bg-cyan-500/15 text-cyan-200";
-                    const badgeLabel =
-                      m.categorie === "tournoi_voisin"
-                        ? "Tournoi voisin"
-                        : m.categorie === "bon_plan"
-                        ? "Bon plan"
-                        : "Discussion";
+                {chargementDiscussions && messagesClub.length === 0 ? (
+                  <p className="text-center text-xs text-slate-400">
+                    Chargement des discussions...
+                  </p>
+                ) : messagesClub.length === 0 ? (
+                  <div className="rounded-2xl border border-slate-700/60 bg-[#0B121A]/80 p-4 text-center text-xs text-slate-400">
+                    Aucun message pour le moment. Lance la première discussion !
+                  </div>
+                ) : (
+                  <div className="space-y-2.5">
+                    {messagesClub.map((m) => {
+                      const badgeStyle =
+                        m.categorie === "tournoi_voisin"
+                          ? "border-amber-400/40 bg-amber-400/15 text-amber-300"
+                          : m.categorie === "bon_plan"
+                          ? "border-emerald-400/40 bg-emerald-500/15 text-emerald-300"
+                          : "border-cyan-400/35 bg-cyan-500/15 text-cyan-200";
+                      const badgeLabel =
+                        m.categorie === "tournoi_voisin"
+                          ? "Tournoi voisin"
+                          : m.categorie === "bon_plan"
+                          ? "Bon plan"
+                          : "Discussion";
+                      const peutSupprimer =
+                        estBureau || (profilAuth && m.auteurId === profilAuth.id);
 
-                    return (
-                      <article
-                        key={m.id}
-                        className="space-y-2 rounded-2xl border border-slate-700/60 bg-[#0B121A]/85 p-4 shadow-md shadow-black/35 backdrop-blur-md"
-                      >
-                        <div className="flex items-center justify-between gap-2">
-                          <div className="flex items-center gap-2">
-                            <span
-                              className={`rounded-full border px-2.5 py-0.5 text-[10px] font-bold ${badgeStyle}`}
-                            >
-                              {badgeLabel}
-                            </span>
-                            <span className="text-xs font-bold text-white">{m.auteur}</span>
+                      return (
+                        <article
+                          key={m.id}
+                          className="space-y-2 rounded-2xl border border-slate-700/60 bg-[#0B121A]/85 p-4 shadow-md shadow-black/35 backdrop-blur-md"
+                        >
+                          <div className="flex items-center justify-between gap-2">
+                            <div className="flex items-center gap-2">
+                              <span
+                                className={`rounded-full border px-2.5 py-0.5 text-[10px] font-bold ${badgeStyle}`}
+                              >
+                                {badgeLabel}
+                              </span>
+                              <span className="text-xs font-bold text-white">{m.auteur}</span>
+                            </div>
+                            <span className="text-[10px] text-slate-400">{m.creeLe}</span>
                           </div>
-                          <span className="text-[10px] text-slate-400">{m.creeLe}</span>
-                        </div>
 
-                        {m.titre && <p className="text-sm font-extrabold text-white">{m.titre}</p>}
-                        {m.dateLieu && (
-                          <p className="text-[11px] font-semibold text-amber-300">{m.dateLieu}</p>
-                        )}
-                        <p className="whitespace-pre-wrap text-xs leading-relaxed text-slate-200">
-                          {m.contenu}
-                        </p>
-
-                        <div className="flex items-center justify-between pt-1">
-                          {m.lien ? (
-                            <a
-                              href={m.lien}
-                              target="_blank"
-                              rel="noopener noreferrer"
-                              className="text-xs font-bold text-cyan-300 underline decoration-cyan-400/50 underline-offset-2 hover:text-cyan-200"
-                            >
-                              Ouvrir le lien →
-                            </a>
-                          ) : (
-                            <span />
+                          {m.titre && <p className="text-sm font-extrabold text-white">{m.titre}</p>}
+                          {m.dateLieu && (
+                            <p className="text-[11px] font-semibold text-amber-300">{m.dateLieu}</p>
                           )}
+                          <p className="whitespace-pre-wrap text-xs leading-relaxed text-slate-200">
+                            {m.contenu}
+                          </p>
 
-                          <button
-                            type="button"
-                            onClick={() =>
-                              setMessagesClub((prev) =>
-                                prev.map((x) =>
-                                  x.id === m.id ? { ...x, likes: x.likes + 1 } : x,
-                                ),
-                              )
-                            }
-                            className="rounded-lg border border-slate-700 bg-[#070D14]/90 px-2.5 py-1 text-[11px] font-bold text-slate-200 transition active:scale-[0.98] hover:border-cyan-400/40"
-                          >
-                            ♥ {m.likes}
-                          </button>
-                        </div>
-                      </article>
-                    );
-                  })}
-                </div>
+                          <div className="flex items-center justify-between pt-1">
+                            {m.lien ? (
+                              <a
+                                href={m.lien}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                className="text-xs font-bold text-cyan-300 underline decoration-cyan-400/50 underline-offset-2 hover:text-cyan-200"
+                              >
+                                Ouvrir le lien →
+                              </a>
+                            ) : (
+                              <span />
+                            )}
+
+                            <div className="flex items-center gap-1.5">
+                              {peutSupprimer && (
+                                <button
+                                  type="button"
+                                  onClick={() => supprimerMessageClub(m.id)}
+                                  className="rounded-lg border border-rose-500/30 bg-rose-500/10 px-2 py-1 text-[11px] font-bold text-rose-300 transition active:scale-[0.98] hover:bg-rose-500/20"
+                                >
+                                  Suppr.
+                                </button>
+                              )}
+                              <button
+                                type="button"
+                                onClick={() => likerMessageClub(m)}
+                                className="rounded-lg border border-slate-700 bg-[#070D14]/90 px-2.5 py-1 text-[11px] font-bold text-slate-200 transition active:scale-[0.98] hover:border-cyan-400/40"
+                              >
+                                ♥ {m.likes}
+                              </button>
+                            </div>
+                          </div>
+                        </article>
+                      );
+                    })}
+                  </div>
+                )}
               </div>
             )}
 
@@ -1523,61 +1602,6 @@ export default function App() {
             {sousClub === "reglement" && (
               <div className="rounded-2xl border border-slate-700/60 bg-[#0B121A]/80 p-4 text-xs leading-relaxed text-slate-300 shadow-lg shadow-black/40 backdrop-blur-md">
                 Règlement intérieur OPC (Poker, Tarot, Belote) : fair-play, ponctualité le jeudi soir, respect des décisions de table.
-              </div>
-            )}
-
-            {sousClub === "idees" && (
-              <div className="space-y-2">
-                <div className="flex gap-2">
-                  <input
-                    value={texteIdee}
-                    onChange={(e) => setTexteIdee(e.target.value)}
-                    placeholder="Déposer une idée..."
-                    className="flex-1 rounded-xl border border-slate-700 bg-[#0B121A]/85 px-3 py-2 text-sm backdrop-blur-md"
-                  />
-                  <button
-                    type="button"
-                    onClick={() => {
-                      if (!texteIdee.trim()) return;
-                      setIdees((prev) => [
-                        {
-                          id: String(Date.now()),
-                          auteur: pseudoAffiche,
-                          texte: texteIdee.trim(),
-                          votes: 1,
-                          statut: "En attente",
-                        },
-                        ...prev,
-                      ]);
-                      setTexteIdee("");
-                    }}
-                    className="rounded-xl bg-amber-400 px-3 text-sm font-bold text-slate-950 transition active:scale-[0.98]"
-                  >
-                    Envoyer
-                  </button>
-                </div>
-                {idees.map((idItem) => (
-                  <div
-                    key={idItem.id}
-                    className="flex items-center justify-between rounded-2xl border border-slate-700/60 bg-[#0B121A]/80 p-3 backdrop-blur-md"
-                  >
-                    <div>
-                      <p className="text-sm font-bold">{idItem.texte}</p>
-                      <p className="text-[11px] text-slate-400">{idItem.auteur}</p>
-                    </div>
-                    <button
-                      type="button"
-                      onClick={() =>
-                        setIdees((prev) =>
-                          prev.map((x) => (x.id === idItem.id ? { ...x, votes: x.votes + 1 } : x)),
-                        )
-                      }
-                      className="rounded-lg border border-cyan-400/40 px-3 py-1.5 text-xs font-bold text-cyan-200 transition active:scale-[0.98]"
-                    >
-                      {idItem.votes} vote(s)
-                    </button>
-                  </div>
-                ))}
               </div>
             )}
           </section>
