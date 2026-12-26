@@ -22,6 +22,7 @@ import {
 } from "./lib/jeudiLive";
 import {
   chargerJoueursJeudiDb,
+  desinscrireJoueurJeudiDb,
   inscrireJoueurJeudiDb,
   majStatutJoueurJeudiDb,
 } from "./lib/jeudiLiveSync";
@@ -175,7 +176,6 @@ export default function App() {
     sexe: "Homme" as Sexe,
   });
 
-  // Sous-navigation et édition des fiches dans Bureau
   const [sousBureau, setSousBureau] = useState<SousBureau>("en_attente");
   const [rechercheMembre, setRechercheMembre] = useState("");
   const [membreSelectionneId, setMembreSelectionneId] = useState<string | null>(null);
@@ -391,6 +391,26 @@ export default function App() {
   const estValideParBureau =
     estBureau || statutReel === "actif" || statutReel === "membre_honneur";
   const aAccesClub = estConnecte && estValideParBureau && modeSession !== "inscription";
+
+  // Horloge en direct pour la minuterie de clôture du jeudi à 19h30
+  const [maintenantTs, setMaintenantTs] = useState(() => Date.now());
+  useEffect(() => {
+    const id = window.setInterval(() => setMaintenantTs(Date.now()), 1000);
+    return () => window.clearInterval(id);
+  }, []);
+
+  const clotureJeudiTs = useMemo(() => {
+    const d = new Date(`${dateJeudiActif}T19:30:00+01:00`);
+    return d.getTime();
+  }, [dateJeudiActif]);
+
+  const msRestants = Math.max(0, clotureJeudiTs - maintenantTs);
+  const inscriptionsOuvertes = msRestants > 0;
+  const estDernieresHeures = inscriptionsOuvertes && msRestants <= 2 * 60 * 60 * 1000;
+  const joursR = Math.floor(msRestants / (1000 * 60 * 60 * 24));
+  const heuresR = Math.floor((msRestants / (1000 * 60 * 60)) % 24);
+  const minutesR = Math.floor((msRestants / (1000 * 60)) % 60);
+  const secondesR = Math.floor((msRestants / 1000) % 60);
 
   useEffect(() => {
     if (!estConnecte || !estValideParBureau) return;
@@ -928,7 +948,7 @@ export default function App() {
   const acteurId = profilAuth?.id ?? "";
 
   const inscrireMoiJeudi = async () => {
-    if (!aAccesClub || !profilAuth) return;
+    if (!aAccesClub || !profilAuth || !inscriptionsOuvertes) return;
     setJoueursJeudiLive((prev) => {
       if (prev.some((j) => j.id === profilAuth.id)) return prev;
       return [...prev, { id: profilAuth.id, pseudo: pseudoAffiche, statut: "actif" }];
@@ -947,6 +967,27 @@ export default function App() {
       return;
     }
     notifier("Inscrit au tournoi du jeudi (Accueil + Agenda synchronisés) !");
+  };
+
+  const desinscrireMoiJeudi = async () => {
+    if (!aAccesClub || !profilAuth || !inscriptionsOuvertes) return;
+    setJoueursJeudiLive((prev) => prev.filter((j) => j.id !== profilAuth.id));
+    const evRegulier = evenements.find((e) => e.type === "regulier");
+    if (evRegulier) {
+      setEvenements((prev) =>
+        prev.map((ev) =>
+          ev.id === evRegulier.id
+            ? { ...ev, inscrits: ev.inscrits.filter((x) => x !== profilAuth.id) }
+            : ev,
+        ),
+      );
+    }
+    const res = await desinscrireJoueurJeudiDb(dateJeudiActif, profilAuth.id);
+    if (!res.ok && res.message) {
+      notifier(`Désinscription impossible : ${res.message}`);
+      return;
+    }
+    notifier("Désinscription enregistrée pour le tournoi du jeudi.");
   };
 
   const enregistrerSortieGachette = (evId: string) => {
@@ -1323,13 +1364,77 @@ export default function App() {
               <p className="text-xs text-slate-300">{prochaine.lieu}</p>
             </div>
 
-            <button
-              type="button"
-              onClick={inscrireMoiJeudi}
-              className="w-full rounded-xl bg-amber-400 py-3 text-sm font-extrabold text-slate-950 shadow-md shadow-amber-500/20 transition active:scale-[0.98] hover:bg-amber-300"
+            <div
+              className={`rounded-2xl border p-3.5 text-center backdrop-blur-md ${
+                !inscriptionsOuvertes
+                  ? "border-rose-500/40 bg-rose-950/35"
+                  : estDernieresHeures
+                  ? "border-amber-400/60 bg-amber-950/25 shadow-md shadow-amber-500/10"
+                  : "border-cyan-500/30 bg-[#070D14]/85"
+              }`}
             >
-              {estDejaInscritJeudi ? "Inscrit pour ce jeudi" : "S'inscrire au tournoi du jeudi"}
-            </button>
+              <p className="text-[11px] font-bold uppercase tracking-wider text-slate-300">
+                {inscriptionsOuvertes
+                  ? estDernieresHeures
+                    ? "Dernière ligne droite — Clôture à 19h30"
+                    : "Fin des inscriptions — Jeudi 19h30"
+                  : "Inscriptions clôturées (19h30 dépassé)"}
+              </p>
+
+              {inscriptionsOuvertes && (
+                <div className="mt-2 grid grid-cols-4 gap-2">
+                  {[
+                    [joursR, "J"],
+                    [heuresR, "H"],
+                    [minutesR, "MIN"],
+                    [secondesR, "SEC"],
+                  ].map(([val, label]) => (
+                    <div
+                      key={String(label)}
+                      className={`rounded-xl border py-2 ${
+                        estDernieresHeures
+                          ? "border-amber-400/40 bg-amber-400/10 text-amber-300"
+                          : "border-cyan-500/25 bg-[#0B121A] text-cyan-300"
+                      }`}
+                    >
+                      <p className="text-lg font-black leading-none tabular-nums">
+                        {String(val).padStart(2, "0")}
+                      </p>
+                      <p className="mt-1 text-[9px] font-bold tracking-widest text-slate-400">
+                        {label}
+                      </p>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+
+            {!inscriptionsOuvertes ? (
+              <div className="w-full rounded-xl border border-rose-500/40 bg-rose-500/15 py-3 text-center text-xs font-extrabold text-rose-200">
+                Les inscriptions et désinscriptions sont fermées pour ce jeudi.
+              </div>
+            ) : !estDejaInscritJeudi ? (
+              <button
+                type="button"
+                onClick={inscrireMoiJeudi}
+                className="w-full rounded-xl bg-amber-400 py-3 text-sm font-extrabold text-slate-950 shadow-md shadow-amber-500/20 transition active:scale-[0.98] hover:bg-amber-300"
+              >
+                S'inscrire au tournoi du jeudi
+              </button>
+            ) : (
+              <div className="grid grid-cols-2 gap-2">
+                <div className="flex items-center justify-center rounded-xl border border-emerald-400/40 bg-emerald-500/15 py-3 text-xs font-extrabold text-emerald-300">
+                  Inscrit pour ce jeudi
+                </div>
+                <button
+                  type="button"
+                  onClick={desinscrireMoiJeudi}
+                  className="rounded-xl border border-rose-500/50 bg-rose-500/15 py-3 text-xs font-extrabold text-rose-200 transition active:scale-[0.98] hover:bg-rose-500/25"
+                >
+                  Se désinscrire
+                </button>
+              </div>
+            )}
 
             <div className="space-y-2 border-t border-slate-700/60 pt-3">
               <div className="flex items-center justify-between">
@@ -1460,13 +1565,18 @@ export default function App() {
                           <button
                             type="button"
                             onClick={inscrireMoiJeudi}
-                            className={`rounded-lg px-3 py-1.5 text-xs font-bold transition active:scale-[0.98] ${
+                            disabled={!inscriptionsOuvertes}
+                            className={`rounded-lg px-3 py-1.5 text-xs font-bold transition active:scale-[0.98] disabled:opacity-50 ${
                               estJeudiLie
                                 ? "border border-emerald-400/40 bg-emerald-500/20 text-emerald-300"
                                 : "bg-cyan-400 text-slate-950"
                             }`}
                           >
-                            {estJeudiLie ? "Inscrit (Jeudi)" : "S'inscrire"}
+                            {!inscriptionsOuvertes
+                              ? "Clôturé"
+                              : estJeudiLie
+                              ? "Inscrit (Jeudi)"
+                              : "S'inscrire"}
                           </button>
                         )}
 
@@ -1613,9 +1723,7 @@ export default function App() {
                   className="space-y-2.5 rounded-2xl border border-cyan-500/25 bg-[#0B121A]/85 p-4 shadow-lg shadow-black/40 backdrop-blur-md"
                 >
                   <div className="flex items-center justify-between gap-2">
-                    <p className="text-xs font-bold text-cyan-300">
-                      Publier dans le salon
-                    </p>
+                    <p className="text-xs font-bold text-cyan-300">Publier dans le salon</p>
                     <select
                       value={nouveauMsgClub.categorie}
                       onChange={(e) =>
@@ -1682,9 +1790,7 @@ export default function App() {
                 </form>
 
                 {chargementDiscussions && messagesClub.length === 0 ? (
-                  <p className="text-center text-xs text-slate-400">
-                    Chargement des discussions...
-                  </p>
+                  <p className="text-center text-xs text-slate-400">Chargement des discussions...</p>
                 ) : messagesClub.length === 0 ? (
                   <div className="rounded-2xl border border-slate-700/60 bg-[#0B121A]/80 p-4 text-center text-xs text-slate-400">
                     Aucun message pour le moment. Lance la première discussion !
@@ -1983,9 +2089,7 @@ export default function App() {
 
             {sousBureau === "en_attente" && (
               <div className="space-y-3 rounded-2xl border border-slate-700/60 bg-[#0B121A]/80 p-4 backdrop-blur-md">
-                <h2 className="text-sm font-extrabold text-white">
-                  Demandes en attente de validation
-                </h2>
+                <h2 className="text-sm font-extrabold text-white">Demandes en attente de validation</h2>
                 {demandesEnAttente.length === 0 ? (
                   <p className="text-xs text-slate-400">
                     Aucune demande en attente. Tous les membres validés sont classés dans le dossier « Membres OPC saison 2026-2027 ».
@@ -2212,7 +2316,6 @@ export default function App() {
                                 </div>
                               )}
 
-                              {/* Intégrer à un tournoi interne ou externe */}
                               <div className="flex flex-wrap items-center gap-2 rounded-lg border border-slate-800 bg-[#0B121A] p-2">
                                 <select
                                   value={tournoiCibleBureau}
@@ -2234,7 +2337,6 @@ export default function App() {
                                 </button>
                               </div>
 
-                              {/* Actions de gestion */}
                               <div className="flex flex-wrap gap-1.5">
                                 <button
                                   type="button"
