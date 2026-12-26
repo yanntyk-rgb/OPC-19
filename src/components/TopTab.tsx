@@ -121,7 +121,6 @@ export function TopTab({
 }: TopTabProps) {
   const [sousOnglet, setSousOnglet] = useState<SousOnglet>("jeudi");
   const [periodeJeudi, setPeriodeJeudi] = useState<PeriodeJeudi>("general");
-  const [afficherRefs, setAfficherRefs] = useState(true);
 
   const [dateEpreuve, setDateEpreuve] = useState<string>(() => prochainJeudiIsoParis());
   const [epreuveLabel, setEpreuveLabel] = useState<string>("Championnat Régulier (Jeudi soir)");
@@ -278,11 +277,9 @@ export function TopTab({
           : m.pointsRegulier + bonus;
 
       return {
-        id: m.id,
         pseudo: m.pseudo,
         bonus,
         points: ptsMois,
-        statut: m.statut,
       };
     });
 
@@ -290,11 +287,9 @@ export function TopTab({
       if (!bonus) return;
       if (!base.some((j) => j.pseudo === pseudo)) {
         base.push({
-          id: `live-${pseudo}`,
           pseudo,
           bonus,
           points: bonus,
-          statut: "actif",
         });
       }
     });
@@ -330,32 +325,22 @@ export function TopTab({
           <HorlogeOpc />
         </div>
 
-        <div className="flex flex-wrap gap-1.5">
+        {isBureau && (
           <button
             type="button"
-            onClick={() => setAfficherRefs((v) => !v)}
-            className="rounded-xl border border-cyan-400/35 bg-[#0B121A]/85 px-3 py-1.5 text-xs font-bold text-cyan-200 transition active:scale-[0.98]"
+            onClick={() => {
+              setModeEditionBureau((prev) => !prev);
+              setApercuAvantPublier(false);
+            }}
+            className={`rounded-xl px-3 py-1.5 text-xs font-extrabold transition active:scale-[0.98] ${
+              modeEditionBureau
+                ? "border border-slate-600 bg-slate-800/90 text-slate-200 hover:bg-slate-700"
+                : "bg-amber-400 text-slate-950 shadow-md shadow-amber-500/20 hover:bg-amber-300"
+            }`}
           >
-            {afficherRefs ? "Masquer réf. adhérents" : "Réf. adhérents"}
+            {modeEditionBureau ? "Fermer la saisie" : "Saisir / Modifier résultats"}
           </button>
-
-          {isBureau && (
-            <button
-              type="button"
-              onClick={() => {
-                setModeEditionBureau((prev) => !prev);
-                setApercuAvantPublier(false);
-              }}
-              className={`rounded-xl px-3 py-1.5 text-xs font-extrabold transition active:scale-[0.98] ${
-                modeEditionBureau
-                  ? "border border-slate-600 bg-slate-800/90 text-slate-200 hover:bg-slate-700"
-                  : "bg-amber-400 text-slate-950 shadow-md shadow-amber-500/20 hover:bg-amber-300"
-              }`}
-            >
-              {modeEditionBureau ? "Fermer la saisie" : "Saisir / Modifier résultats"}
-            </button>
-          )}
-        </div>
+        )}
       </div>
 
       <div className="flex gap-1.5 overflow-x-auto pb-1">
@@ -414,7 +399,7 @@ export function TopTab({
           <div className="space-y-1.5 rounded-2xl border border-slate-700/60 bg-[#0B121A]/80 p-3 shadow-lg shadow-black/40 backdrop-blur-md">
             {classementJeudi.map((joueur, idx) => (
               <div
-                key={joueur.id}
+                key={`${joueur.pseudo}-${idx}`}
                 className={`flex items-center justify-between rounded-xl border px-3 py-2 text-xs ${stylePodium(idx)}`}
               >
                 <div className="flex items-center gap-2.5">
@@ -439,7 +424,7 @@ export function TopTab({
         <div className="space-y-1.5 rounded-2xl border border-slate-700/60 bg-[#0B121A]/80 p-3 shadow-lg shadow-black/40 backdrop-blur-md">
           {classementGachette.map((m, idx) => (
             <div
-              key={m.id}
+              key={`${m.pseudo}-${idx}`}
               className={`flex items-center justify-between rounded-xl border px-3 py-2 text-xs ${stylePodium(idx)}`}
             >
               <div className="flex items-center gap-2.5">
@@ -458,7 +443,7 @@ export function TopTab({
         <div className="space-y-1.5 rounded-2xl border border-slate-700/60 bg-[#0B121A]/80 p-3 shadow-lg shadow-black/40 backdrop-blur-md">
           {classementInterclub.map((m, idx) => (
             <div
-              key={m.id}
+              key={`${m.pseudo}-${idx}`}
               className={`flex items-center justify-between rounded-xl border px-3 py-2 text-xs ${stylePodium(idx)}`}
             >
               <div className="flex items-center gap-2.5">
@@ -470,42 +455,6 @@ export function TopTab({
               </span>
             </div>
           ))}
-        </div>
-      )}
-
-      {afficherRefs && (
-        <div className="space-y-2 rounded-2xl border border-cyan-500/25 bg-[#0B121A]/80 p-4 shadow-lg shadow-black/40 backdrop-blur-md">
-          <h3 className="text-xs font-extrabold uppercase tracking-wide text-cyan-300">
-            Références adhérents (clubData)
-          </h3>
-          <div className="space-y-1.5">
-            {MEMBRES_INIT.map((m) => (
-              <div
-                key={m.id}
-                className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-800/80 bg-[#070D14]/85 px-3 py-2 text-xs"
-              >
-                <div>
-                  <span className="font-bold text-white">{m.pseudo}</span>{" "}
-                  <span className="text-slate-400">
-                    ({m.id} • {m.prenom} {m.nom})
-                  </span>
-                </div>
-                <div className="flex items-center gap-1.5 text-[10px]">
-                  <span className="rounded bg-slate-800 px-2 py-0.5 text-slate-200">{m.role}</span>
-                  <span className="rounded bg-cyan-500/15 px-2 py-0.5 text-cyan-300">{m.statut}</span>
-                  <span
-                    className={`rounded px-2 py-0.5 ${
-                      m.assoConnectOk
-                        ? "bg-emerald-500/20 text-emerald-300"
-                        : "bg-amber-500/20 text-amber-300"
-                    }`}
-                  >
-                    AssoConnect {m.assoConnectOk ? "OK" : "Non"}
-                  </span>
-                </div>
-              </div>
-            ))}
-          </div>
         </div>
       )}
 
