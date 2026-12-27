@@ -222,6 +222,39 @@ function HorlogeAccueilCompacte() {
   );
 }
 
+function BandeauOfficielPokerClub() {
+  return (
+    <div className="pointer-events-none relative mx-auto mb-3 w-full max-w-md select-none overflow-visible pt-2">
+      <svg
+        viewBox="0 0 420 36"
+        className="mx-auto h-7 w-72 overflow-visible text-cyan-300/80"
+        aria-hidden="true"
+      >
+        <path
+          d="M12 22 L95 10 L145 27 L215 7 L285 25 L345 11 L408 20"
+          fill="none"
+          stroke="currentColor"
+          strokeWidth="1.6"
+          strokeLinecap="round"
+          className="animate-pulse"
+        />
+        <path
+          d="M162 4 L154 18 L171 18 L160 34"
+          fill="none"
+          stroke="#fde68a"
+          strokeWidth="2"
+          strokeLinejoin="round"
+        />
+      </svg>
+      <div className="-rotate-3 rounded-2xl border border-amber-300/35 bg-gradient-to-r from-cyan-500/15 via-slate-900/75 to-amber-400/15 px-4 py-2 text-center shadow-lg shadow-cyan-950/50 backdrop-blur-sm">
+        <p className="bg-gradient-to-r from-amber-200 via-white to-cyan-200 bg-clip-text text-xl font-black italic tracking-[0.12em] text-transparent drop-shadow sm:text-2xl">
+          OFFICIEL POKER CLUB
+        </p>
+      </div>
+    </div>
+  );
+}
+
 function estEvenementGachette(ev: Evenement): boolean {
   return String(ev.type) === "gachette" || ev.titre.toLowerCase().includes("gachette");
 }
@@ -252,38 +285,7 @@ function heureJeudiParisMs(dateIso: string, heure: number, minute: number): numb
   })();
   return utcCandidate - parisOffsetMinutes * 60 * 1000;
 }
-function BandeauOfficielPokerClub() {
-  return (
-    <div className="pointer-events-none relative mx-auto mb-2 w-full max-w-md select-none overflow-visible pt-2">
-      <svg
-        viewBox="0 0 420 36"
-        className="mx-auto h-7 w-72 overflow-visible text-cyan-300/80"
-        aria-hidden="true"
-      >
-        <path
-          d="M12 22 L95 10 L145 27 L215 7 L285 25 L345 11 L408 20"
-          fill="none"
-          stroke="currentColor"
-          strokeWidth="1.6"
-          strokeLinecap="round"
-          className="animate-pulse"
-        />
-        <path
-          d="M162 4 L154 18 L171 18 L160 34"
-          fill="none"
-          stroke="#fde68a"
-          strokeWidth="2"
-          strokeLinejoin="round"
-        />
-      </svg>
-      <div className="-rotate-3 rounded-2xl border border-amber-300/35 bg-gradient-to-r from-cyan-500/15 via-slate-900/75 to-amber-400/15 px-4 py-2 text-center shadow-lg shadow-cyan-950/50 backdrop-blur-sm">
-        <p className="text-xl font-black italic tracking-[0.12em] text-transparent bg-clip-text bg-gradient-to-r from-amber-200 via-white to-cyan-200 drop-shadow sm:text-2xl">
-          OFFICIEL POKER CLUB
-        </p>
-      </div>
-    </div>
-  );
-}
+
 export default function App() {
   const [profilAuth, setProfilAuth] = useState<ProfilAuth | null>(null);
   const [profilDb, setProfilDb] = useState<ProfilSupabase | null>(null);
@@ -1163,7 +1165,7 @@ export default function App() {
       >
         <header className="flex items-center justify-between border-b border-cyan-400/15 bg-[#091520]/85 px-4 py-3 backdrop-blur-md">
           <div className="flex items-center gap-3">
-            <img <BandeauOfficielPokerClub/>
+            <img
               src="/opc-badge.png"
               alt="Logo OPC 19"
               className="h-10 w-10 rounded-full border border-cyan-300/50 object-cover shadow-md"
@@ -1185,8 +1187,9 @@ export default function App() {
         )}
 
         <main className="mx-auto flex w-full max-w-md flex-1 flex-col items-center justify-center px-4 py-10 text-center">
+          <BandeauOfficielPokerClub />
           <div className="w-full space-y-5 rounded-3xl border border-teal-400/25 bg-[#0C1D2B]/80 p-6 shadow-2xl backdrop-blur-md">
-            <img   <BandeauOfficielPokerClub/>            
+            <img
               src="/opc-badge.png"
               alt="Badge OPC 19"
               className="mx-auto h-28 w-28 rounded-full border-2 border-teal-300/60 object-cover shadow-xl"
@@ -1300,93 +1303,96 @@ export default function App() {
 
       <main className="mx-auto max-w-xl space-y-4 px-4 pt-4">
         {modeSession === "inscription" && (
-          <form
-            onSubmit={soumettreInscription}
-            className="space-y-3 rounded-2xl border border-teal-400/25 bg-[#0D1B27]/85 p-4 backdrop-blur-md"
-          >
-            <h1 className="text-lg font-extrabold text-teal-200">Fiche d’inscription — OPC 19</h1>
-            <div className="grid grid-cols-2 gap-2">
-              <input
-                required
-                placeholder="Nom *"
-                value={form.nom}
-                onChange={(e) => setForm({ ...form, nom: e.target.value })}
-                className="rounded-xl border border-slate-700/80 bg-[#08131D] px-3 py-2 text-sm"
-              />
-              <input
-                required
-                placeholder="Prénom *"
-                value={form.prenom}
-                onChange={(e) => setForm({ ...form, prenom: e.target.value })}
-                className="rounded-xl border border-slate-700/80 bg-[#08131D] px-3 py-2 text-sm"
-              />
-              <input
-                required
-                placeholder="Pseudo *"
-                value={form.pseudo}
-                onChange={(e) => setForm({ ...form, pseudo: e.target.value })}
-                className="rounded-xl border border-slate-700/80 bg-[#08131D] px-3 py-2 text-sm"
-              />
-              <input
-                required
-                type="number"
-                min={16}
-                max={110}
-                placeholder="Âge *"
-                value={form.age}
-                onChange={(e) => setForm({ ...form, age: e.target.value })}
-                className="rounded-xl border border-slate-700/80 bg-[#08131D] px-3 py-2 text-sm"
-              />
-              <select
-                value={form.sexe}
-                onChange={(e) => setForm({ ...form, sexe: e.target.value as Sexe })}
-                className="rounded-xl border border-slate-700/80 bg-[#08131D] px-3 py-2 text-sm"
-              >
-                <option value="Homme">Homme</option>
-                <option value="Femme">Femme</option>
-                <option value="Autre / Non précisé">Autre / Non précisé</option>
-              </select>
-              <input
-                type="tel"
-                placeholder="Téléphone"
-                value={form.telephone}
-                onChange={(e) => setForm({ ...form, telephone: e.target.value })}
-                className="rounded-xl border border-slate-700/80 bg-[#08131D] px-3 py-2 text-sm"
-              />
-            </div>
-            <input
-              required
-              type="email"
-              placeholder="Adresse e-mail *"
-              value={form.email}
-              onChange={(e) => setForm({ ...form, email: e.target.value })}
-              className="w-full rounded-xl border border-slate-700/80 bg-[#08131D] px-3 py-2 text-sm"
-            />
-            <label className="block text-xs text-slate-300">
-              Photo (optionnelle)
-              <input
-                type="file"
-                accept="image/*"
-                onChange={handlePhotoChange}
-                className="mt-1 block w-full text-xs text-slate-400"
-              />
-            </label>
-            <label className="flex items-center gap-2 text-xs text-slate-300">
-              <input
-                type="checkbox"
-                checked={form.assoConnectOk}
-                onChange={(e) => setForm({ ...form, assoConnectOk: e.target.checked })}
-              />
-              J’ai effectué ma démarche sur AssoConnect
-            </label>
-            <button
-              type="submit"
-              disabled={sauvegardeEnCours}
-              className="w-full rounded-xl bg-amber-300 py-3 text-sm font-extrabold text-slate-950 disabled:opacity-60"
+          <div className="space-y-3">
+            <BandeauOfficielPokerClub />
+            <form
+              onSubmit={soumettreInscription}
+              className="space-y-3 rounded-2xl border border-teal-400/25 bg-[#0D1B27]/85 p-4 backdrop-blur-md"
             >
-              {sauvegardeEnCours ? "Envoi..." : "Envoyer ma demande au Bureau"}
-            </button>
-          </form>
+              <h1 className="text-lg font-extrabold text-teal-200">Fiche d’inscription — OPC 19</h1>
+              <div className="grid grid-cols-2 gap-2">
+                <input
+                  required
+                  placeholder="Nom *"
+                  value={form.nom}
+                  onChange={(e) => setForm({ ...form, nom: e.target.value })}
+                  className="rounded-xl border border-slate-700/80 bg-[#08131D] px-3 py-2 text-sm"
+                />
+                <input
+                  required
+                  placeholder="Prénom *"
+                  value={form.prenom}
+                  onChange={(e) => setForm({ ...form, prenom: e.target.value })}
+                  className="rounded-xl border border-slate-700/80 bg-[#08131D] px-3 py-2 text-sm"
+                />
+                <input
+                  required
+                  placeholder="Pseudo *"
+                  value={form.pseudo}
+                  onChange={(e) => setForm({ ...form, pseudo: e.target.value })}
+                  className="rounded-xl border border-slate-700/80 bg-[#08131D] px-3 py-2 text-sm"
+                />
+                <input
+                  required
+                  type="number"
+                  min={16}
+                  max={110}
+                  placeholder="Âge *"
+                  value={form.age}
+                  onChange={(e) => setForm({ ...form, age: e.target.value })}
+                  className="rounded-xl border border-slate-700/80 bg-[#08131D] px-3 py-2 text-sm"
+                />
+                <select
+                  value={form.sexe}
+                  onChange={(e) => setForm({ ...form, sexe: e.target.value as Sexe })}
+                  className="rounded-xl border border-slate-700/80 bg-[#08131D] px-3 py-2 text-sm"
+                >
+                  <option value="Homme">Homme</option>
+                  <option value="Femme">Femme</option>
+                  <option value="Autre / Non précisé">Autre / Non précisé</option>
+                </select>
+                <input
+                  type="tel"
+                  placeholder="Téléphone"
+                  value={form.telephone}
+                  onChange={(e) => setForm({ ...form, telephone: e.target.value })}
+                  className="rounded-xl border border-slate-700/80 bg-[#08131D] px-3 py-2 text-sm"
+                />
+              </div>
+              <input
+                required
+                type="email"
+                placeholder="Adresse e-mail *"
+                value={form.email}
+                onChange={(e) => setForm({ ...form, email: e.target.value })}
+                className="w-full rounded-xl border border-slate-700/80 bg-[#08131D] px-3 py-2 text-sm"
+              />
+              <label className="block text-xs text-slate-300">
+                Photo (optionnelle)
+                <input
+                  type="file"
+                  accept="image/*"
+                  onChange={handlePhotoChange}
+                  className="mt-1 block w-full text-xs text-slate-400"
+                />
+              </label>
+              <label className="flex items-center gap-2 text-xs text-slate-300">
+                <input
+                  type="checkbox"
+                  checked={form.assoConnectOk}
+                  onChange={(e) => setForm({ ...form, assoConnectOk: e.target.checked })}
+                />
+                J’ai effectué ma démarche sur AssoConnect
+              </label>
+              <button
+                type="submit"
+                disabled={sauvegardeEnCours}
+                className="w-full rounded-xl bg-amber-300 py-3 text-sm font-extrabold text-slate-950 disabled:opacity-60"
+              >
+                {sauvegardeEnCours ? "Envoi..." : "Envoyer ma demande au Bureau"}
+              </button>
+            </form>
+          </div>
         )}
 
         {modeSession !== "inscription" && !aAccesClub && (
@@ -1570,7 +1576,7 @@ export default function App() {
                     setFiltre(k as FiltreAgenda);
                     setGachetteSortieOuverte(false);
                   }}
-                  className={`rounded-full px-3 py-1.5 text-xs font-bold whitespace-nowrap transition active:scale-[0.98] ${
+                  className={`rounded-full whitespace-nowrap px-3 py-1.5 text-xs font-bold transition active:scale-[0.98] ${
                     filtre === k
                       ? "bg-teal-300 text-slate-950"
                       : "border border-slate-700/60 bg-[#0D1B27]/80 text-slate-200 backdrop-blur-md"
