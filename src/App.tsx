@@ -48,9 +48,26 @@ import {
 
 type Onglet = "accueil" | "calendrier" | "classements" | "club" | "profil" | "bureau";
 type ModeSession = "bureau" | "membre" | "inscription";
-type SousClub = "discussions" | "partenaires" | "reglement";
+type SousClub =
+  | "discussions"
+  | "programme"
+  | "esprit"
+  | "reglement"
+  | "boutique"
+  | "medias"
+  | "partenaires";
 type FiltreAgenda = "tous" | "regulier" | "gachette" | "interclub" | "main_event";
 type CategorieDiscussion = "discussion" | "tournoi_voisin" | "bon_plan";
+type SexeCommande = "Homme" | "Femme" | "Unisexe";
+type TailleCommande = "XS" | "S" | "M" | "L" | "XL" | "XXL" | "Taille unique";
+
+interface LigneCommandeBoutique {
+  id: string;
+  produit: string;
+  sexe: SexeCommande;
+  taille: TailleCommande;
+  quantite: number;
+}
 
 interface MessageClub {
   id: string;
@@ -86,6 +103,43 @@ interface ProfilSupabase extends ProfilBureauItem {
   role: "bureau" | "membre";
   statut: StatutEtenduBureau;
 }
+
+const LIENS_CLUB = {
+  facebook: "https://www.facebook.com/opc.since2009",
+  instagram: "https://www.instagram.com/opcteamgollum/",
+  assoconnect:
+    "https://officiel-poker-club-19.assoconnect.com/collect/description/741212-e-adhesion-saison-2026-2027-club-opc-poker",
+  statutsPdf: "/statuts-opc.pdf",
+  reglementPdf: "/OPC_reglement_interieur.pdf",
+  espritImg: "/esprit-club.png",
+  boutiqueImg: "/boutique-opc.png",
+  programmeImg: "/programme-opc.png",
+};
+
+const PRODUITS_BOUTIQUE = [
+  "Veste sans manche",
+  "Coupe-vent (léger et respirant)",
+  "Chemisette (Polo)",
+  "Casquette (ajustable)",
+];
+
+const PROGRAMME_SPORTIF_26_27 = [
+  { titre: "Championnat CIM — Phase 1", date: "Jeu. 10 sept. au jeu. 17 déc. 2026 (15 journées)" },
+  { titre: "Tournoi Bounty", date: "Sam. 19 déc. 2026 à 20h00" },
+  { titre: "Championnat CIM — Phase 2", date: "Jeu. 7 janv. au jeu. 3 juin 2027 (22 journées)" },
+  { titre: "Main Event", date: "Sam. 10 avril 2027" },
+  { titre: "Rattrapage", date: "Sam. 5 juin 2027" },
+  { titre: "Table Finale", date: "Dim. 13 juin 2027" },
+  { titre: "Assemblée Générale 2027", date: "Dim. 27 juin 2027" },
+];
+
+const INTERCLUB_MANCHES = [
+  "25 oct. 2026 : Brive",
+  "29 nov. 2026 : OPC",
+  "10 janv. 2027 : Meyssac",
+  "21 févr. 2027 : Les Lotois",
+  "Finale : Date à définir",
+];
 
 const PARTENAIRES_CLUB: PartenaireClub[] = [
   {
@@ -473,6 +527,7 @@ export default function App() {
   });
 
   const [sousBureau, setSousBureau] = useState<SousBureau>("en_attente");
+  const [afficherStatutsBureau, setAfficherStatutsBureau] = useState(false);
   const [rechercheMembre, setRechercheMembre] = useState("");
   const [membreSelectionneId, setMembreSelectionneId] = useState<string | null>(null);
   const [editionMembreBureau, setEditionMembreBureau] = useState(false);
@@ -526,6 +581,23 @@ export default function App() {
     lien: "",
   });
 
+  const [lignesCommande, setLignesCommande] = useState<LigneCommandeBoutique[]>(() =>
+    lireStockage<LigneCommandeBoutique[]>("opc-commande-boutique-v1", [
+      { id: "cmd-1", produit: "Chemisette (Polo)", sexe: "Homme", taille: "L", quantite: 1 },
+    ]),
+  );
+  const [brouillonCmd, setBrouillonCmd] = useState<{
+    produit: string;
+    sexe: SexeCommande;
+    taille: TailleCommande;
+    quantite: number;
+  }>({
+    produit: PRODUITS_BOUTIQUE[0],
+    sexe: "Homme",
+    taille: "L",
+    quantite: 1,
+  });
+
   const [filtre, setFiltre] = useState<FiltreAgenda>("tous");
   const [sousClub, setSousClub] = useState<SousClub>("discussions");
   const [message, setMessage] = useState<string | null>(null);
@@ -555,6 +627,10 @@ export default function App() {
     [joueursJeudiLive],
   );
   useEffect(() => localStorage.setItem("opc-vues-onglets-v1", JSON.stringify(vues)), [vues]);
+  useEffect(
+    () => localStorage.setItem("opc-commande-boutique-v1", JSON.stringify(lignesCommande)),
+    [lignesCommande],
+  );
 
   const notifier = useCallback((texte: string) => {
     setMessage(texte);
@@ -826,6 +902,41 @@ export default function App() {
     const maintenant = new Date().toISOString();
     if (cible === "accueil") setMajJeudiCount(0);
     if (cible !== "profil") setVues((prev) => ({ ...prev, [cible]: maintenant }));
+  };
+
+  const ajouterLigneBoutique = () => {
+    const qte = Math.max(1, Number(brouillonCmd.quantite) || 1);
+    setLignesCommande((prev) => [
+      ...prev,
+      {
+        id: `cmd-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+        produit: brouillonCmd.produit,
+        sexe: brouillonCmd.sexe,
+        taille: brouillonCmd.taille,
+        quantite: qte,
+      },
+    ]);
+    notifier("Article ajouté au bon de commande.");
+  };
+
+  const supprimerLigneBoutique = (id: string) => {
+    setLignesCommande((prev) => prev.filter((l) => l.id !== id));
+  };
+
+  const copierCommandeBoutique = async () => {
+    if (lignesCommande.length === 0) return notifier("Ta commande est vide.");
+    const texte = [
+      `Commande Boutique OPC 19 — ${pseudoAffiche}`,
+      ...lignesCommande.map(
+        (l) => `• ${l.quantite}x ${l.produit} (${l.sexe}, Taille ${l.taille})`,
+      ),
+    ].join("\n");
+    try {
+      await navigator.clipboard.writeText(texte);
+      notifier("Bon de commande copié !");
+    } catch {
+      notifier("Copie impossible sur ce navigateur.");
+    }
   };
 
   const publierMessageClub = async (e: SyntheticEvent<HTMLFormElement>) => {
@@ -1321,6 +1432,54 @@ export default function App() {
   );
   const moisSoireeJeudi = moisJeudiDepuisIso(dateJeudiActif);
 
+  const recapJoueur = useMemo(() => {
+    const indexJour = classementJour.findIndex((j) => j.id === acteurId);
+    const rangJeudi = indexJour >= 0 ? indexJour + 1 : null;
+    const pointsJeudi = gainsParId[acteurId] ?? 0;
+
+    const epreuves = evenements.map((ev) => {
+      const ligneDb = inscriptionsAgendaDb.find(
+        (r) => r.evenement_id === ev.id && r.user_id === acteurId,
+      );
+      const estInscrit = (inscritsParEvenement.get(ev.id) ?? ev.inscrits).includes(acteurId);
+      let etat = "Non inscrit";
+      if (ev.type === "regulier" && estDejaInscritJeudi) {
+        etat = rangJeudi ? `En lice / #${rangJeudi}` : "Inscrit (Jeudi)";
+      } else if (ligneDb?.statut === "sorti") {
+        etat = `Sorti (${(ligneDb.stack_sortie ?? 0).toLocaleString("fr-FR")} jetons)`;
+      } else if (estInscrit) {
+        etat = ev.type === "interclub" || ev.type === "main_event" ? "Pré-inscrit" : "Inscrit";
+      }
+      return { id: ev.id, titre: ev.titre, type: ev.type, etat };
+    });
+
+    const nbEpreuvesEngagees = epreuves.filter((e) => e.etat !== "Non inscrit").length;
+    const sortiesGachette = inscriptionsAgendaDb.filter(
+      (r) => r.user_id === acteurId && r.statut === "sorti",
+    );
+    const meilleurStackSorti = sortiesGachette.reduce(
+      (max, r) => Math.max(max, r.stack_sortie ?? 0),
+      0,
+    );
+
+    return {
+      rangJeudi,
+      pointsJeudi,
+      nbEpreuvesEngagees,
+      nbSortiesGachette: sortiesGachette.length,
+      meilleurStackSorti,
+      epreuves,
+    };
+  }, [
+    acteurId,
+    classementJour,
+    gainsParId,
+    evenements,
+    inscriptionsAgendaDb,
+    inscritsParEvenement,
+    estDejaInscritJeudi,
+  ]);
+
   const fondActuel =
     modeSession === "inscription" ? FOND_PAR_ONGLET.profil : FOND_PAR_ONGLET[onglet];
 
@@ -1692,7 +1851,7 @@ export default function App() {
                     setFiltre(k as FiltreAgenda);
                     setGachetteSortieOuverte(false);
                   }}
-                  className={`rounded-full whitespace-nowrap px-3 py-1.5 text-xs font-bold transition active:scale-[0.98] ${
+                  className={`whitespace-nowrap rounded-full px-3 py-1.5 text-xs font-bold transition active:scale-[0.98] ${
                     filtre === k
                       ? "bg-teal-300 text-slate-950"
                       : "border border-slate-700/60 bg-[#0D1B27]/80 text-slate-200 backdrop-blur-md"
@@ -1861,14 +2020,18 @@ export default function App() {
             <div className="flex gap-1.5 overflow-x-auto pb-1">
               {[
                 ["discussions", "💬 Salon"],
+                ["programme", "🏆 Programme"],
+                ["esprit", "📜 Esprit club"],
+                ["reglement", "📄 Règlement"],
+                ["boutique", "🛍️ Boutique O.P.C"],
+                ["medias", "📣 Médias"],
                 ["partenaires", "🤝 Partenaires"],
-                ["reglement", "📜 Esprit club"],
               ].map(([k, l]) => (
                 <button
                   key={k}
                   type="button"
                   onClick={() => setSousClub(k as SousClub)}
-                  className={`rounded-full px-3.5 py-1.5 text-xs font-bold transition ${
+                  className={`whitespace-nowrap rounded-full px-3 py-1.5 text-xs font-bold transition ${
                     sousClub === k
                       ? "bg-amber-300 text-slate-950 shadow-sm"
                       : "border border-slate-700/60 bg-[#0D1B27]/85 text-slate-200"
@@ -2022,6 +2185,281 @@ export default function App() {
               </div>
             )}
 
+            {sousClub === "programme" && (
+              <div className="space-y-3 rounded-2xl border border-cyan-300/25 bg-[#0D1B27]/92 p-4 text-xs text-slate-200 shadow-xl backdrop-blur-md">
+                <div className="overflow-hidden rounded-2xl border border-slate-700/70 bg-[#08131D]">
+                  <img
+                    src={LIENS_CLUB.programmeImg}
+                    alt="Programme sportif de l'association OPC — Saison 2026/2027"
+                    className="w-full object-cover"
+                  />
+                </div>
+
+                <div className="space-y-1.5">
+                  <p className="text-sm font-extrabold text-amber-200">
+                    Dates clés — Saison 2026/2027
+                  </p>
+                  <div className="divide-y divide-slate-800 rounded-xl border border-slate-700/70 bg-[#08131D]/85">
+                    {PROGRAMME_SPORTIF_26_27.map((item) => (
+                      <div
+                        key={item.titre}
+                        className="flex flex-wrap items-center justify-between gap-2 px-3 py-2"
+                      >
+                        <span className="font-semibold text-white">{item.titre}</span>
+                        <span className="text-teal-200">{item.date}</span>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+
+                <div className="space-y-1.5 rounded-xl border border-amber-300/30 bg-amber-950/20 p-3">
+                  <p className="font-extrabold text-amber-200">Primes & surprises</p>
+                  <p>• 50 € de gains au gagnant de chaque fin de mois (minimum 3 jeudis / mois).</p>
+                  <p>• Un jeudi surprise par mois selon les événements.</p>
+                </div>
+
+                <div className="space-y-1.5 rounded-xl border border-rose-400/30 bg-rose-950/20 p-3">
+                  <p className="font-extrabold text-rose-200">Championnat Inter-Club (4 manches)</p>
+                  <p className="text-slate-300">Meyssac, Les Lotois, Brive et OPC :</p>
+                  <ul className="space-y-0.5 text-slate-200">
+                    {INTERCLUB_MANCHES.map((m) => (
+                      <li key={m}>• {m}</li>
+                    ))}
+                  </ul>
+                </div>
+              </div>
+            )}
+
+            {sousClub === "esprit" && (
+              <div className="overflow-hidden rounded-3xl border-2 border-cyan-300/40 bg-[#0A1F34]/95 shadow-2xl">
+                <img
+                  src={LIENS_CLUB.espritImg}
+                  alt="L'esprit Team Gollum — Officiel Poker Club"
+                  className="w-full object-cover"
+                />
+              </div>
+            )}
+
+            {sousClub === "reglement" && (
+              <div className="space-y-3 rounded-2xl border border-slate-700/50 bg-[#0D1B27]/90 p-4 text-xs text-slate-200 backdrop-blur-md">
+                <div className="flex items-center justify-between gap-2">
+                  <div>
+                    <p className="text-sm font-extrabold text-teal-200">
+                      Règlement intérieur — OPC Larche La Feuillade
+                    </p>
+                    <p className="text-[11px] text-slate-400">
+                      Consultation directe du PDF officiel
+                    </p>
+                  </div>
+                  <a
+                    href={LIENS_CLUB.reglementPdf}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="rounded-xl bg-amber-300 px-3 py-2 font-extrabold text-slate-950 hover:bg-amber-200"
+                  >
+                    Ouvrir le PDF →
+                  </a>
+                </div>
+                <iframe
+                  src={LIENS_CLUB.reglementPdf}
+                  title="Règlement intérieur OPC 19"
+                  className="h-[420px] w-full rounded-xl border border-slate-700/80 bg-white"
+                />
+                <div className="space-y-1.5 rounded-xl border border-slate-700/70 bg-[#08131D]/85 p-3 leading-relaxed text-slate-300">
+                  <p className="font-bold text-amber-200">Points clés à retenir</p>
+                  <p>• Adhésion : majeurs non interdits de maison de jeu, validée par le Bureau (journée découverte possible jusqu’à la trêve de Noël).</p>
+                  <p>• Dons AssoConnect : montant libre, définitivement acquis.</p>
+                  <p>• Règles de police : interdiction de fumer, aucune mise en argent, pas de verres sur les tables, fair-play et respect du jeu.</p>
+                  <p>• Championnat CIM : jeudis à partir de 20h (annulé sans membre du Bureau), points selon formule FFPP.</p>
+                </div>
+              </div>
+            )}
+
+            {sousClub === "boutique" && (
+              <div className="space-y-4 rounded-2xl border border-cyan-300/25 bg-[#0D1B27]/92 p-4 text-xs text-slate-200 shadow-xl backdrop-blur-md">
+                <div className="overflow-hidden rounded-2xl border border-slate-700/70 bg-[#08131D]">
+                  <img
+                    src={LIENS_CLUB.boutiqueImg}
+                    alt="Boutique O.P.C — Collection Officielle Team Gollum"
+                    className="w-full object-cover"
+                  />
+                </div>
+
+                <div className="space-y-2.5">
+                  <div className="flex items-center justify-between">
+                    <p className="text-sm font-extrabold text-amber-200">
+                      Bon de commande Boutique O.P.C
+                    </p>
+                    <button
+                      type="button"
+                      onClick={copierCommandeBoutique}
+                      className="rounded-lg border border-teal-300/40 bg-teal-400/15 px-3 py-1.5 text-[11px] font-bold text-teal-100 hover:bg-teal-400/25"
+                    >
+                      Copier le récap
+                    </button>
+                  </div>
+
+                  <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+                    <select
+                      value={brouillonCmd.produit}
+                      onChange={(e) =>
+                        setBrouillonCmd((p) => ({ ...p, produit: e.target.value }))
+                      }
+                      className="col-span-2 rounded-xl border border-slate-700 bg-[#08131D] px-2.5 py-2 text-xs text-white"
+                    >
+                      {PRODUITS_BOUTIQUE.map((prod) => (
+                        <option key={prod} value={prod}>
+                          {prod}
+                        </option>
+                      ))}
+                    </select>
+                    <select
+                      value={brouillonCmd.sexe}
+                      onChange={(e) =>
+                        setBrouillonCmd((p) => ({ ...p, sexe: e.target.value as SexeCommande }))
+                      }
+                      className="rounded-xl border border-slate-700 bg-[#08131D] px-2.5 py-2 text-xs text-white"
+                    >
+                      <option value="Homme">Homme</option>
+                      <option value="Femme">Femme</option>
+                      <option value="Unisexe">Unisexe</option>
+                    </select>
+                    <select
+                      value={brouillonCmd.taille}
+                      onChange={(e) =>
+                        setBrouillonCmd((p) => ({
+                          ...p,
+                          taille: e.target.value as TailleCommande,
+                        }))
+                      }
+                      className="rounded-xl border border-slate-700 bg-[#08131D] px-2.5 py-2 text-xs text-white"
+                    >
+                      {["XS", "S", "M", "L", "XL", "XXL", "Taille unique"].map((t) => (
+                        <option key={t} value={t}>
+                          {t}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+
+                  <div className="flex items-center gap-2">
+                    <input
+                      type="number"
+                      min={1}
+                      max={50}
+                      value={brouillonCmd.quantite}
+                      onChange={(e) =>
+                        setBrouillonCmd((p) => ({
+                          ...p,
+                          quantite: Math.max(1, Number(e.target.value) || 1),
+                        }))
+                      }
+                      className="w-24 rounded-xl border border-slate-700 bg-[#08131D] px-3 py-2 text-xs text-white"
+                      placeholder="Qté"
+                    />
+                    <button
+                      type="button"
+                      onClick={ajouterLigneBoutique}
+                      className="flex-1 rounded-xl bg-amber-300 py-2 font-extrabold text-slate-950 hover:bg-amber-200"
+                    >
+                      + Ajouter à la commande
+                    </button>
+                  </div>
+
+                  <div className="overflow-x-auto rounded-xl border border-slate-700/80">
+                    <table className="w-full text-left text-xs">
+                      <thead className="bg-[#08131D] text-slate-300">
+                        <tr>
+                          <th className="px-3 py-2">Produit</th>
+                          <th className="px-2 py-2">Sexe</th>
+                          <th className="px-2 py-2">Taille</th>
+                          <th className="px-2 py-2 text-center">Qté</th>
+                          <th className="px-2 py-2 text-right">Action</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-slate-800 bg-[#0B1926]/80">
+                        {lignesCommande.length === 0 ? (
+                          <tr>
+                            <td colSpan={5} className="px-3 py-4 text-center text-slate-400">
+                              Aucun article sélectionné.
+                            </td>
+                          </tr>
+                        ) : (
+                          lignesCommande.map((l) => (
+                            <tr key={l.id}>
+                              <td className="px-3 py-2 font-semibold text-white">{l.produit}</td>
+                              <td className="px-2 py-2 text-slate-300">{l.sexe}</td>
+                              <td className="px-2 py-2 text-teal-200">{l.taille}</td>
+                              <td className="px-2 py-2 text-center font-bold text-amber-200">
+                                {l.quantite}
+                              </td>
+                              <td className="px-2 py-2 text-right">
+                                <button
+                                  type="button"
+                                  onClick={() => supprimerLigneBoutique(l.id)}
+                                  className="rounded bg-rose-500/20 px-2 py-1 text-[11px] font-bold text-rose-200 hover:bg-rose-500/30"
+                                >
+                                  Retirer
+                                </button>
+                              </td>
+                            </tr>
+                          ))
+                        )}
+                      </tbody>
+                    </table>
+                  </div>
+                </div>
+              </div>
+            )}
+
+            {sousClub === "medias" && (
+              <div className="space-y-3 text-xs">
+                {[
+                  {
+                    titre: "Facebook — Officiel Poker Club (since 2009)",
+                    desc: "Actualités, photos des tournois du jeudi, annonces de manches et souvenirs de la Team Gollum.",
+                    url: LIENS_CLUB.facebook,
+                    cta: "Ouvrir Facebook",
+                  },
+                  {
+                    titre: "Instagram — @opcteamgollum",
+                    desc: "Formats courts, ambiances de table, sorties casino et coulisses du club.",
+                    url: LIENS_CLUB.instagram,
+                    cta: "Ouvrir Instagram",
+                  },
+                  {
+                    titre: "AssoConnect — Adhésion saison 2026-2027",
+                    desc: "Formulaire officiel d'adhésion et suivi administratif du club OPC 19.",
+                    url: LIENS_CLUB.assoconnect,
+                    cta: "Accéder à AssoConnect",
+                  },
+                ].map((item) => (
+                  <div
+                    key={item.titre}
+                    className="space-y-2 rounded-2xl border border-slate-700/50 bg-[#0D1B27]/90 p-4 backdrop-blur-md"
+                  >
+                    <p className="text-sm font-extrabold text-white">{item.titre}</p>
+                    <p className="leading-relaxed text-slate-300">{item.desc}</p>
+                    <a
+                      href={item.url}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="inline-block rounded-xl border border-teal-300/40 bg-teal-400/15 px-3 py-2 font-bold text-teal-100 hover:bg-teal-400/25"
+                    >
+                      {item.cta} →
+                    </a>
+                  </div>
+                ))}
+
+                <div className="space-y-1.5 rounded-2xl border border-slate-700/50 bg-[#0D1B27]/90 p-4 backdrop-blur-md">
+                  <p className="text-sm font-extrabold text-amber-200">Articles & revues de presse</p>
+                  <p className="text-slate-400">
+                    Les liens d’articles locaux (presse régionale, interclubs, reportages) pourront être ajoutés ici au fil de la saison.
+                  </p>
+                </div>
+              </div>
+            )}
+
             {sousClub === "partenaires" &&
               PARTENAIRES_CLUB.map((p) => (
                 <div
@@ -2043,120 +2481,197 @@ export default function App() {
                   </a>
                 </div>
               ))}
-
-            {sousClub === "reglement" && (
-              <div className="space-y-2 rounded-2xl border border-slate-700/50 bg-[#0D1B27]/88 p-4 text-xs leading-relaxed text-slate-200 backdrop-blur-md">
-                <p className="font-extrabold text-teal-200">L’esprit Officiel Poker Club</p>
-                <p>
-                  Bonne humeur, fair-play, ponctualité le jeudi soir et respect des décisions de table. Ici on joue sérieux sans jamais se prendre au sérieux.
-                </p>
-              </div>
-            )}
           </section>
         )}
 
         {modeSession !== "inscription" && onglet === "profil" && profilAuth && (
-          <section className="space-y-3 rounded-2xl border border-slate-700/50 bg-[#0D1B27]/85 p-4 text-xs text-slate-300 backdrop-blur-md">
-            <div className="flex items-center justify-between">
-              <h1 className="text-base font-extrabold text-white">Mon profil</h1>
-              {!editionProfil && (
-                <button
-                  type="button"
-                  onClick={() => setEditionProfil(true)}
-                  className="rounded-lg bg-teal-300 px-3 py-1.5 font-bold text-slate-950"
-                >
-                  Modifier
-                </button>
-              )}
-            </div>
-            {editionProfil ? (
-              <form onSubmit={enregistrerProfilSupabase} className="space-y-2">
-                <div className="grid grid-cols-2 gap-2">
-                  <input
-                    placeholder="Prénom"
-                    value={formProfil.prenom}
-                    onChange={(e) => setFormProfil({ ...formProfil, prenom: e.target.value })}
-                    className="rounded-xl border border-slate-700 bg-[#08131D] px-3 py-2 text-sm text-white"
-                  />
-                  <input
-                    placeholder="Nom"
-                    value={formProfil.nom}
-                    onChange={(e) => setFormProfil({ ...formProfil, nom: e.target.value })}
-                    className="rounded-xl border border-slate-700 bg-[#08131D] px-3 py-2 text-sm text-white"
-                  />
-                  <input
-                    placeholder="Pseudo"
-                    value={formProfil.pseudo}
-                    onChange={(e) => setFormProfil({ ...formProfil, pseudo: e.target.value })}
-                    className="rounded-xl border border-slate-700 bg-[#08131D] px-3 py-2 text-sm text-white"
-                  />
-                  <input
-                    placeholder="Téléphone"
-                    value={formProfil.telephone}
-                    onChange={(e) => setFormProfil({ ...formProfil, telephone: e.target.value })}
-                    className="rounded-xl border border-slate-700 bg-[#08131D] px-3 py-2 text-sm text-white"
-                  />
-                </div>
-                <div className="flex gap-2">
-                  <button
-                    type="submit"
-                    disabled={sauvegardeEnCours}
-                    className="flex-1 rounded-xl bg-amber-300 py-2.5 text-sm font-extrabold text-slate-950"
-                  >
-                    Enregistrer
-                  </button>
+          <div className="space-y-3">
+            <section className="space-y-3 rounded-2xl border border-slate-700/50 bg-[#0D1B27]/85 p-4 text-xs text-slate-300 backdrop-blur-md">
+              <div className="flex items-center justify-between">
+                <h1 className="text-base font-extrabold text-white">Mon profil</h1>
+                {!editionProfil && (
                   <button
                     type="button"
-                    onClick={() => setEditionProfil(false)}
-                    className="rounded-xl bg-slate-800 px-4 py-2.5 text-sm font-bold text-slate-200"
+                    onClick={() => setEditionProfil(true)}
+                    className="rounded-lg bg-teal-300 px-3 py-1.5 font-bold text-slate-950"
                   >
-                    Annuler
+                    Modifier
                   </button>
-                </div>
-              </form>
-            ) : (
-              <div className="space-y-1">
-                <p>
-                  Identité :{" "}
-                  <strong>{`${profilDb?.prenom ?? ""} ${profilDb?.nom ?? ""}`.trim() || "—"}</strong>{" "}
-                  ({pseudoAffiche})
-                </p>
-                <p>E-mail : {profilDb?.email ?? profilAuth.email ?? "—"}</p>
-                <p>
-                  Rôle : <strong className="text-amber-200">{profilAuth.role}</strong> • Statut :{" "}
-                  <strong>{statutReel}</strong>
-                </p>
+                )}
               </div>
-            )}
-          </section>
+              {editionProfil ? (
+                <form onSubmit={enregistrerProfilSupabase} className="space-y-2">
+                  <div className="grid grid-cols-2 gap-2">
+                    <input
+                      placeholder="Prénom"
+                      value={formProfil.prenom}
+                      onChange={(e) => setFormProfil({ ...formProfil, prenom: e.target.value })}
+                      className="rounded-xl border border-slate-700 bg-[#08131D] px-3 py-2 text-sm text-white"
+                    />
+                    <input
+                      placeholder="Nom"
+                      value={formProfil.nom}
+                      onChange={(e) => setFormProfil({ ...formProfil, nom: e.target.value })}
+                      className="rounded-xl border border-slate-700 bg-[#08131D] px-3 py-2 text-sm text-white"
+                    />
+                    <input
+                      placeholder="Pseudo"
+                      value={formProfil.pseudo}
+                      onChange={(e) => setFormProfil({ ...formProfil, pseudo: e.target.value })}
+                      className="rounded-xl border border-slate-700 bg-[#08131D] px-3 py-2 text-sm text-white"
+                    />
+                    <input
+                      placeholder="Téléphone"
+                      value={formProfil.telephone}
+                      onChange={(e) => setFormProfil({ ...formProfil, telephone: e.target.value })}
+                      className="rounded-xl border border-slate-700 bg-[#08131D] px-3 py-2 text-sm text-white"
+                    />
+                  </div>
+                  <div className="flex gap-2">
+                    <button
+                      type="submit"
+                      disabled={sauvegardeEnCours}
+                      className="flex-1 rounded-xl bg-amber-300 py-2.5 text-sm font-extrabold text-slate-950"
+                    >
+                      Enregistrer
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setEditionProfil(false)}
+                      className="rounded-xl bg-slate-800 px-4 py-2.5 text-sm font-bold text-slate-200"
+                    >
+                      Annuler
+                    </button>
+                  </div>
+                </form>
+              ) : (
+                <div className="space-y-1">
+                  <p>
+                    Identité :{" "}
+                    <strong>{`${profilDb?.prenom ?? ""} ${profilDb?.nom ?? ""}`.trim() || "—"}</strong>{" "}
+                    ({pseudoAffiche})
+                  </p>
+                  <p>E-mail : {profilDb?.email ?? profilAuth.email ?? "—"}</p>
+                  <p>
+                    Rôle : <strong className="text-amber-200">{profilAuth.role}</strong> • Statut :{" "}
+                    <strong>{statutReel}</strong>
+                  </p>
+                </div>
+              )}
+            </section>
+
+            <section className="space-y-3 rounded-2xl border border-teal-400/25 bg-[#0D1B27]/88 p-4 text-xs text-slate-200 backdrop-blur-md">
+              <div className="flex items-center justify-between">
+                <h2 className="text-sm font-extrabold text-amber-200">
+                  📊 Récapitulatif des performances
+                </h2>
+                <span className="text-[11px] text-teal-300">
+                  {recapJoueur.nbEpreuvesEngagees} épreuve(s) active(s)
+                </span>
+              </div>
+
+              <div className="grid grid-cols-3 gap-2 text-center">
+                <div className="rounded-xl border border-slate-700/70 bg-[#08131D] p-2.5">
+                  <p className="text-[10px] text-slate-400">Rang Jeudi</p>
+                  <p className="mt-0.5 text-sm font-black text-white">
+                    {recapJoueur.rangJeudi ? `#${recapJoueur.rangJeudi}` : "—"}
+                  </p>
+                </div>
+                <div className="rounded-xl border border-slate-700/70 bg-[#08131D] p-2.5">
+                  <p className="text-[10px] text-slate-400">Pts soirée</p>
+                  <p className="mt-0.5 text-sm font-black text-amber-200">
+                    {recapJoueur.pointsJeudi}
+                  </p>
+                </div>
+                <div className="rounded-xl border border-slate-700/70 bg-[#08131D] p-2.5">
+                  <p className="text-[10px] text-slate-400">Max Gachette</p>
+                  <p className="mt-0.5 text-sm font-black text-teal-200">
+                    {recapJoueur.meilleurStackSorti > 0
+                      ? recapJoueur.meilleurStackSorti.toLocaleString("fr-FR")
+                      : "—"}
+                  </p>
+                </div>
+              </div>
+
+              <div className="divide-y divide-slate-800 rounded-xl border border-slate-700/70 bg-[#08131D]/80">
+                {recapJoueur.epreuves.map((ep) => (
+                  <div key={ep.id} className="flex items-center justify-between gap-2 px-3 py-2">
+                    <span className="font-semibold text-white">{ep.titre}</span>
+                    <span className="shrink-0 rounded-full bg-slate-800 px-2.5 py-0.5 text-[11px] text-teal-200">
+                      {ep.etat}
+                    </span>
+                  </div>
+                ))}
+              </div>
+            </section>
+          </div>
         )}
 
         {onglet === "bureau" && estBureau && (
-          <BureauTab
-            demandesEnAttente={demandesEnAttente}
-            membresSaison2026={membresSaison2026}
-            sousBureau={sousBureau}
-            onChangeSousBureau={setSousBureau}
-            rechercheMembre={rechercheMembre}
-            onChangeRechercheMembre={setRechercheMembre}
-            evenements={evenements}
-            tournoiCibleBureau={tournoiCibleBureau}
-            onChangeTournoiCible={setTournoiCibleBureau}
-            membreSelectionneId={membreSelectionneId}
-            onToggleFicheMembre={ouvrirFicheMembreBureau}
-            editionMembreBureau={editionMembreBureau}
-            onSetEditionMembreBureau={setEditionMembreBureau}
-            formMembreBureau={formMembreBureau}
-            onChangeFormMembreBureau={setFormMembreBureau}
-            onEnregistrerMembre={enregistrerMembreBureau}
-            onSupprimerMembre={supprimerMembreBureau}
-            onChangerStatut={changerStatutSupabase}
-            onToggleAssoConnect={toggleAssoConnectSupabase}
-            onSanctionProgressive={sanctionProgressiveSupabase}
-            onIntegrerTournoi={integrerMembreTournoi}
-            onActualiser={chargerListeBureau}
-            onCopierLien={copierLienInscription}
-          />
+          <div className="space-y-4">
+            <BureauTab
+              demandesEnAttente={demandesEnAttente}
+              membresSaison2026={membresSaison2026}
+              sousBureau={sousBureau}
+              onChangeSousBureau={setSousBureau}
+              rechercheMembre={rechercheMembre}
+              onChangeRechercheMembre={setRechercheMembre}
+              evenements={evenements}
+              tournoiCibleBureau={tournoiCibleBureau}
+              onChangeTournoiCible={setTournoiCibleBureau}
+              membreSelectionneId={membreSelectionneId}
+              onToggleFicheMembre={ouvrirFicheMembreBureau}
+              editionMembreBureau={editionMembreBureau}
+              onSetEditionMembreBureau={setEditionMembreBureau}
+              formMembreBureau={formMembreBureau}
+              onChangeFormMembreBureau={setFormMembreBureau}
+              onEnregistrerMembre={enregistrerMembreBureau}
+              onSupprimerMembre={supprimerMembreBureau}
+              onChangerStatut={changerStatutSupabase}
+              onToggleAssoConnect={toggleAssoConnectSupabase}
+              onSanctionProgressive={sanctionProgressiveSupabase}
+              onIntegrerTournoi={integrerMembreTournoi}
+              onActualiser={chargerListeBureau}
+              onCopierLien={copierLienInscription}
+            />
+
+            <section className="space-y-2.5 rounded-2xl border border-amber-300/30 bg-[#0D1B27]/92 p-4 text-xs text-slate-200 backdrop-blur-md">
+              <div className="flex items-center justify-between gap-2">
+                <div>
+                  <h2 className="text-sm font-extrabold text-amber-200">
+                    🔒 Statuts officiels (PDF lecture seule)
+                  </h2>
+                  <p className="text-[11px] text-slate-400">
+                    Gestion simplifiée : fichier figé en lecture seule côté Bureau.
+                  </p>
+                </div>
+                <div className="flex gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setAfficherStatutsBureau((v) => !v)}
+                    className="rounded-lg border border-slate-600 bg-slate-800 px-3 py-1.5 font-bold text-white"
+                  >
+                    {afficherStatutsBureau ? "Masquer" : "Aperçu"}
+                  </button>
+                  <a
+                    href={LIENS_CLUB.statutsPdf}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="rounded-lg bg-amber-300 px-3 py-1.5 font-extrabold text-slate-950"
+                  >
+                    Ouvrir PDF
+                  </a>
+                </div>
+              </div>
+              {afficherStatutsBureau && (
+                <iframe
+                  src={LIENS_CLUB.statutsPdf}
+                  title="Statuts OPC 19 (lecture seule)"
+                  className="h-[380px] w-full rounded-xl border border-slate-700/80 bg-white"
+                />
+              )}
+            </section>
+          </div>
         )}
       </main>
 
