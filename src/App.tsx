@@ -310,22 +310,13 @@ function EcranConnexionDirect({
 
   return (
     <div
-      className="relative flex min-h-screen flex-col justify-between overflow-hidden text-slate-900"
+      className="relative flex min-h-screen flex-col justify-between overflow-hidden bg-[#071729] bg-cover bg-center text-slate-100"
       style={{
-        background:
-          "linear-gradient(180deg, #F4F2ED 0%, #E7ECF2 20%, #0A2038 46%, #071729 68%, #E7ECF2 90%, #F4F2ED 100%)",
+        backgroundImage:
+          "linear-gradient(180deg, rgba(244,242,237,0.08) 0%, rgba(7,23,41,0.12) 48%, rgba(7,23,41,0.68) 78%, rgba(244,242,237,0.92) 100%), url('/fond-connexion-opc.jpg')",
       }}
     >
-      {/* Visuel des yeux / as de pique en fond */}
-      <div
-        className="pointer-events-none absolute inset-x-0 top-14 h-[520px] bg-cover bg-center"
-        style={{
-          backgroundImage:
-            "linear-gradient(180deg, #F3F1EC 0%, rgba(10,32,56,0.08) 18%, rgba(7,23,41,0.42) 68%, rgba(7,23,41,0.96) 100%), url('/fond-connexion-opc.jpg'), url('/les%20yeux%20de%20l%27opc.webp')",
-        }}
-      />
-
-      <header className="relative z-10 flex items-center justify-between border-b border-white/15 bg-[#091520]/80 px-4 py-3 text-slate-100 backdrop-blur-md">
+      <header className="relative z-10 flex items-center justify-between border-b border-white/15 bg-[#091520]/75 px-4 py-3 text-slate-100 backdrop-blur-md">
         <div className="flex items-center gap-3">
           <img
             src="/opc-badge.png"
@@ -339,27 +330,10 @@ function EcranConnexionDirect({
         </div>
       </header>
 
-      <main className="relative z-10 mx-auto flex w-full max-w-sm flex-1 flex-col items-center justify-between px-4 py-6 text-center">
-        <div className="pt-2">
-          <h1
-            className="text-3xl font-black italic uppercase leading-none tracking-wide text-white sm:text-4xl"
-            style={{
-              textShadow:
-                "0 2px 0 #1e3a5f, 0 6px 24px rgba(0,0,0,0.65), 0 0 18px rgba(125,211,252,0.45)",
-            }}
-          >
-            OFFICIEL
-            <br />
-            POKER CLUB
-          </h1>
-          <p className="mt-2 text-xs font-extrabold tracking-[0.26em] text-white drop-shadow">
-            TEAM GOLLUM • 19
-          </p>
-        </div>
-
+      <main className="relative z-10 mx-auto flex w-full max-w-sm flex-1 flex-col justify-end px-4 pb-6 pt-64">
         <form
           onSubmit={soumettreConnexion}
-          className="mt-44 w-full space-y-3.5 rounded-3xl border border-white/25 bg-[#12263A]/82 p-5 text-left text-slate-100 shadow-2xl backdrop-blur-md"
+          className="w-full space-y-3.5 rounded-3xl border border-white/25 bg-[#12263A]/85 p-5 text-left text-slate-100 shadow-2xl backdrop-blur-md"
         >
           <p className="text-center text-sm font-black tracking-[0.14em] text-white">
             ♠️ CONNEXION
@@ -375,7 +349,7 @@ function EcranConnexionDirect({
               value={email}
               onChange={(e) => setEmail(e.target.value)}
               placeholder="prenom.nom@exemple.com"
-              className="w-full rounded-xl border border-white/25 bg-[#0B1B2B]/80 px-3.5 py-2.5 text-sm text-white placeholder:text-slate-400 outline-none focus:border-amber-300"
+              className="w-full rounded-xl border border-white/25 bg-[#0B1B2B]/85 px-3.5 py-2.5 text-sm text-white placeholder:text-slate-400 outline-none focus:border-amber-300"
             />
           </div>
 
@@ -391,7 +365,7 @@ function EcranConnexionDirect({
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
                 placeholder="••••••••"
-                className="w-full rounded-xl border border-white/25 bg-[#0B1B2B]/80 py-2.5 pl-3.5 pr-16 text-sm text-white placeholder:text-slate-400 outline-none focus:border-amber-300"
+                className="w-full rounded-xl border border-white/25 bg-[#0B1B2B]/85 py-2.5 pl-3.5 pr-16 text-sm text-white placeholder:text-slate-400 outline-none focus:border-amber-300"
               />
               <button
                 type="button"
@@ -441,7 +415,7 @@ function EcranConnexionDirect({
         </form>
       </main>
 
-      <footer className="relative z-10 py-3 text-center text-[11px] font-medium text-slate-700">
+      <footer className="relative z-10 py-3 text-center text-[11px] font-semibold text-slate-800">
         Association Officiel Poker Club • Corrèze (19) • Team Gollum
       </footer>
     </div>
