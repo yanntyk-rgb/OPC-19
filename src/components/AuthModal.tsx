@@ -127,7 +127,6 @@ export function AuthModal({
           )}
         </div>
 
-        {/* Onglets Connexion / Créer un compte */}
         {mode !== "oubli" && (
           <div className="mb-4 grid grid-cols-2 gap-1 rounded-xl bg-slate-900/90 p-1">
             <button
@@ -156,23 +155,15 @@ export function AuthModal({
         )}
 
         <p className="mb-4 text-xs text-slate-300">
-          {mode === "connexion" && (
-            <>
-              Connecte-toi avec ton e-mail et ton mot de passe.
-            </>
-          )}
+          {mode === "connexion" && "Connecte-toi avec ton e-mail et ton mot de passe."}
           {mode === "inscription" && (
             <>
               Crée ton accès membre <strong>Team Gollum • OPC 19</strong> avec
               ton adresse e-mail et un mot de passe (6 caractères minimum).
             </>
           )}
-          {mode === "oubli" && (
-            <>
-              Saisis ton adresse e-mail pour recevoir un lien sécurisé et
-              choisir un nouveau mot de passe.
-            </>
-          )}
+          {mode === "oubli" &&
+            "Saisis ton adresse e-mail pour recevoir un lien sécurisé et choisir un nouveau mot de passe."}
         </p>
 
         <form onSubmit={onSubmit} className="space-y-3">
