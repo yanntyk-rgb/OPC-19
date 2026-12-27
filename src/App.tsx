@@ -61,6 +61,15 @@ type CategorieDiscussion = "discussion" | "tournoi_voisin" | "bon_plan";
 type SexeCommande = "Homme" | "Femme" | "Unisexe";
 type TailleCommande = "XS" | "S" | "M" | "L" | "XL" | "XXL" | "Taille unique";
 
+type CleMarque =
+  | "facebook"
+  | "instagram"
+  | "assoconnect"
+  | "killtilt"
+  | "texapoker"
+  | "arenapokercamp"
+  | "casinopompadour";
+
 interface LigneCommandeBoutique {
   id: string;
   produit: string;
@@ -84,6 +93,7 @@ interface MessageClub {
 }
 
 interface PartenaireClub {
+  cle: CleMarque;
   nom: string;
   role: string;
   description: string;
@@ -104,6 +114,8 @@ interface ProfilSupabase extends ProfilBureauItem {
   statut: StatutEtenduBureau;
 }
 
+const VERSION_ASSETS = "2026-12-27-2";
+
 const LIENS_CLUB = {
   facebook: "https://www.facebook.com/opc.since2009",
   instagram: "https://www.instagram.com/opcteamgollum/",
@@ -114,6 +126,44 @@ const LIENS_CLUB = {
   espritImg: "/esprit-club.png",
   boutiqueImg: "/boutique-opc.png",
   programmeImg: "/programme-opc.png",
+};
+
+const SOURCES_LOGOS: Record<CleMarque, { primary: string; fallback: string; badge: string }> = {
+  facebook: {
+    primary: "https://cdn.simpleicons.org/facebook/1877F2",
+    fallback: "https://www.google.com/s2/favicons?domain=facebook.com&sz=128",
+    badge: "from-blue-600/30 to-sky-500/20 border-sky-300/40",
+  },
+  instagram: {
+    primary: "https://cdn.simpleicons.org/instagram/E4405F",
+    fallback: "https://www.google.com/s2/favicons?domain=instagram.com&sz=128",
+    badge: "from-pink-500/30 via-amber-400/20 to-indigo-500/30 border-pink-300/40",
+  },
+  assoconnect: {
+    primary: "https://www.google.com/s2/favicons?domain=assoconnect.com&sz=128",
+    fallback: "/opc-badge.png",
+    badge: "from-sky-500/30 to-cyan-400/20 border-cyan-300/40",
+  },
+  killtilt: {
+    primary: "https://www.google.com/s2/favicons?domain=kill-tilt.fr&sz=128",
+    fallback: "/opc-badge.png",
+    badge: "from-blue-500/30 to-cyan-500/20 border-sky-300/40",
+  },
+  texapoker: {
+    primary: "https://www.google.com/s2/favicons?domain=texapoker.net&sz=128",
+    fallback: "/opc-badge.png",
+    badge: "from-amber-400/25 to-blue-600/25 border-amber-300/40",
+  },
+  arenapokercamp: {
+    primary: "https://www.google.com/s2/favicons?domain=arenapokercamp.com&sz=128",
+    fallback: "/opc-badge.png",
+    badge: "from-cyan-500/30 to-blue-600/25 border-cyan-300/40",
+  },
+  casinopompadour: {
+    primary: "https://www.google.com/s2/favicons?domain=casino-pompadour.fr&sz=128",
+    fallback: "/opc-badge.png",
+    badge: "from-indigo-500/30 to-sky-400/20 border-indigo-300/40",
+  },
 };
 
 const PRODUITS_BOUTIQUE = [
@@ -143,6 +193,7 @@ const INTERCLUB_MANCHES = [
 
 const PARTENAIRES_CLUB: PartenaireClub[] = [
   {
+    cle: "killtilt",
     nom: "Kill Tilt",
     role: "Formation & communauté poker",
     description:
@@ -151,6 +202,7 @@ const PARTENAIRES_CLUB: PartenaireClub[] = [
     cta: "Découvrir Kill Tilt",
   },
   {
+    cle: "texapoker",
     nom: "Texapoker",
     role: "Circuits & tournois live",
     description:
@@ -159,6 +211,7 @@ const PARTENAIRES_CLUB: PartenaireClub[] = [
     cta: "Voir le calendrier Texapoker",
   },
   {
+    cle: "arenapokercamp",
     nom: "Arena Poker Camp",
     role: "Stages & coaching immersif",
     description:
@@ -167,6 +220,7 @@ const PARTENAIRES_CLUB: PartenaireClub[] = [
     cta: "Visiter Arena Poker Camp",
   },
   {
+    cle: "casinopompadour",
     nom: "Casino de Pompadour",
     role: "Lieu de jeu & sorties club",
     description:
@@ -206,37 +260,102 @@ const META_CATEGORIE: Record<
   discussion: {
     label: "Discussion",
     emoji: "💬",
-    badgeClass: "border-cyan-400/30 bg-cyan-500/15 text-cyan-200",
+    badgeClass: "border-sky-300/40 bg-sky-500/20 text-sky-100",
   },
   tournoi_voisin: {
     label: "Tournoi voisin",
     emoji: "🃏",
-    badgeClass: "border-amber-400/35 bg-amber-500/15 text-amber-200",
+    badgeClass: "border-amber-300/45 bg-amber-400/20 text-amber-100",
   },
   bon_plan: {
     label: "Bon plan / Covoit",
     emoji: "🚗",
-    badgeClass: "border-emerald-400/35 bg-emerald-500/15 text-emerald-200",
+    badgeClass: "border-cyan-300/45 bg-cyan-400/20 text-cyan-100",
   },
 };
 
 const FOND_PAR_ONGLET: Record<Onglet, string> = {
   accueil:
-    "linear-gradient(180deg, rgba(8,24,38,0.80), rgba(6,16,27,0.93)), url('/fond-opc.jpg')",
+    "radial-gradient(ellipse 90% 70% at 50% 10%, rgba(37,130,255,0.46) 0%, rgba(11,53,115,0.78) 55%, rgba(8,29,66,0.92) 100%), url('/fond-connexion-opc.jpg')",
   calendrier:
-    "linear-gradient(180deg, rgba(9,32,34,0.80), rgba(6,19,22,0.93)), url('/fond-opc.jpg')",
+    "radial-gradient(ellipse 90% 70% at 50% 12%, rgba(14,165,233,0.48) 0%, rgba(12,66,130,0.78) 58%, rgba(8,31,69,0.92) 100%), url('/fond-connexion-opc.jpg')",
   classements:
-    "linear-gradient(180deg, rgba(24,25,36,0.80), rgba(11,15,24,0.93)), url('/fond-opc.jpg')",
+    "radial-gradient(ellipse 90% 70% at 50% 12%, rgba(56,189,248,0.44) 0%, rgba(20,66,145,0.8) 58%, rgba(10,27,64,0.92) 100%), url('/fond-connexion-opc.jpg')",
   club:
-    "radial-gradient(ellipse 78% 68% at 50% 46%, #0B2138 0%, #153454 48%, #DCE2E8 82%, #F3F1EC 100%)",
+    "radial-gradient(ellipse 85% 70% at 50% 16%, #2589FF 0%, #0E56B8 46%, #1B3B6F 80%, #DCE8F7 100%)",
   profil:
-    "linear-gradient(180deg, rgba(16,22,38,0.80), rgba(9,13,24,0.93)), url('/fond-opc.jpg')",
+    "radial-gradient(ellipse 90% 70% at 50% 12%, rgba(59,130,246,0.48) 0%, rgba(15,56,125,0.8) 58%, rgba(8,25,58,0.92) 100%), url('/fond-connexion-opc.jpg')",
   bureau:
-    "radial-gradient(ellipse 78% 68% at 50% 46%, #091E34 0%, #122E4B 50%, #DCE2E8 84%, #F3F1EC 100%)",
+    "radial-gradient(ellipse 85% 70% at 50% 18%, #1D75F2 0%, #0C489E 50%, #19386B 84%, #DCE8F7 100%)",
 };
 
 const PROFIL_SELECT =
   "id, email, role, statut, sanction, asso_connect_ok, photo_url, prenom, nom, pseudo, telephone, age, sexe";
+
+function LogoMarque({ cle, nom }: { cle: CleMarque; nom: string }) {
+  const cfg = SOURCES_LOGOS[cle];
+  const [src, setSrc] = useState(cfg.primary);
+  const [echecFinal, setEchecFinal] = useState(false);
+
+  return (
+    <div
+      className={`flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl border bg-gradient-to-br ${cfg.badge} p-2 shadow-inner backdrop-blur-sm`}
+      aria-label={nom}
+      title={nom}
+    >
+      {echecFinal ? (
+        <span className="text-xs font-black tracking-tight text-white">
+          {nom.slice(0, 3).toUpperCase()}
+        </span>
+      ) : (
+        <img
+          src={src}
+          alt={`Logo ${nom}`}
+          className="h-full w-full object-contain"
+          onError={() => {
+            if (src !== cfg.fallback) {
+              setSrc(cfg.fallback);
+            } else {
+              setEchecFinal(true);
+            }
+          }}
+        />
+      )}
+    </div>
+  );
+}
+
+function ImageClub({ src, alt, label }: { src: string; alt: string; label: string }) {
+  const [erreur, setErreur] = useState(false);
+  const urlVersionnee = `${src}?v=${VERSION_ASSETS}`;
+
+  if (erreur) {
+    return (
+      <div className="space-y-2 rounded-2xl border border-amber-300/45 bg-[#0A2548] p-4 text-center text-xs text-amber-100">
+        <p className="font-bold">Visuel « {label} » indisponible</p>
+        <p className="text-sky-200">Chemin testé : {src}</p>
+        <a
+          href={urlVersionnee}
+          target="_blank"
+          rel="noopener noreferrer"
+          className="inline-block rounded-lg bg-amber-300 px-3 py-1.5 font-extrabold text-slate-950"
+        >
+          Tester le fichier en direct →
+        </a>
+      </div>
+    );
+  }
+
+  return (
+    <img
+      src={urlVersionnee}
+      alt={alt}
+      loading="eager"
+      onError={() => setErreur(true)}
+      className="w-full object-cover"
+    />
+  );
+}
 
 function HorlogeAccueilCompacte() {
   const [maintenant, setMaintenant] = useState(() => new Date());
@@ -269,8 +388,8 @@ function HorlogeAccueilCompacte() {
   );
 
   return (
-    <div className="inline-flex shrink-0 items-center gap-1.5 rounded-full border border-teal-300/30 bg-[#08131D]/85 px-2.5 py-1 text-[11px] text-teal-100">
-      <span className="h-1.5 w-1.5 rounded-full bg-emerald-400" />
+    <div className="inline-flex shrink-0 items-center gap-1.5 rounded-full border border-sky-300/40 bg-[#0A2444]/85 px-2.5 py-1 text-[11px] text-sky-100">
+      <span className="h-1.5 w-1.5 rounded-full bg-cyan-300" />
       <span className="font-semibold capitalize">{jourParis}</span>
       <span className="font-mono font-bold text-white">{heureParis}</span>
     </div>
@@ -282,7 +401,7 @@ function BandeauOfficielPokerClub() {
     <div className="pointer-events-none relative mx-auto mb-3 w-full max-w-md select-none overflow-visible pt-2">
       <svg
         viewBox="0 0 420 36"
-        className="mx-auto h-7 w-72 overflow-visible text-cyan-300/80"
+        className="mx-auto h-7 w-72 overflow-visible text-sky-200/90"
         aria-hidden="true"
       >
         <path
@@ -301,8 +420,8 @@ function BandeauOfficielPokerClub() {
           strokeLinejoin="round"
         />
       </svg>
-      <div className="-rotate-3 rounded-2xl border border-amber-300/35 bg-gradient-to-r from-cyan-500/15 via-slate-900/75 to-amber-400/15 px-4 py-2 text-center shadow-lg shadow-cyan-950/50 backdrop-blur-sm">
-        <p className="bg-gradient-to-r from-amber-200 via-white to-cyan-200 bg-clip-text text-xl font-black italic tracking-[0.12em] text-transparent drop-shadow sm:text-2xl">
+      <div className="-rotate-3 rounded-2xl border border-amber-300/45 bg-gradient-to-r from-blue-500/35 via-[#0F3C78]/85 to-sky-400/35 px-4 py-2 text-center shadow-lg shadow-blue-950/50 backdrop-blur-sm">
+        <p className="bg-gradient-to-r from-amber-200 via-white to-sky-200 bg-clip-text text-xl font-black italic tracking-[0.12em] text-transparent drop-shadow sm:text-2xl">
           OFFICIEL POKER CLUB
         </p>
       </div>
@@ -364,22 +483,22 @@ function EcranConnexionDirect({
 
   return (
     <div
-      className="relative flex min-h-screen flex-col justify-between overflow-hidden bg-[#071729] bg-cover bg-center text-slate-100"
+      className="relative flex min-h-screen flex-col justify-between overflow-hidden bg-[#0E4FA8] bg-cover bg-center text-slate-100"
       style={{
         backgroundImage:
-          "linear-gradient(180deg, rgba(244,242,237,0.08) 0%, rgba(7,23,41,0.12) 48%, rgba(7,23,41,0.68) 78%, rgba(244,242,237,0.92) 100%), url('/fond-connexion-opc.jpg')",
+          "linear-gradient(180deg, rgba(37,137,255,0.16) 0%, rgba(14,79,168,0.25) 48%, rgba(10,48,110,0.72) 78%, rgba(235,244,255,0.92) 100%), url('/fond-connexion-opc.jpg')",
       }}
     >
-      <header className="relative z-10 flex items-center justify-between border-b border-white/15 bg-[#091520]/75 px-4 py-3 text-slate-100 backdrop-blur-md">
+      <header className="relative z-10 flex items-center justify-between border-b border-sky-200/25 bg-[#0D3870]/80 px-4 py-3 text-slate-100 backdrop-blur-md">
         <div className="flex items-center gap-3">
           <img
             src="/opc-badge.png"
             alt="Logo OPC 19"
-            className="h-9 w-9 rounded-full border border-cyan-300/50 object-cover"
+            className="h-9 w-9 rounded-full border border-sky-200/60 object-cover"
           />
           <div>
             <p className="text-xs font-black tracking-wide">OPC 19 • TEAM GOLLUM</p>
-            <p className="text-[10px] text-cyan-300">Espace réservé aux membres</p>
+            <p className="text-[10px] text-sky-200">Espace réservé aux membres</p>
           </div>
         </div>
       </header>
@@ -387,14 +506,14 @@ function EcranConnexionDirect({
       <main className="relative z-10 mx-auto flex w-full max-w-sm flex-1 flex-col justify-end px-4 pb-6 pt-64">
         <form
           onSubmit={soumettreConnexion}
-          className="w-full space-y-3.5 rounded-3xl border border-white/25 bg-[#12263A]/85 p-5 text-left text-slate-100 shadow-2xl backdrop-blur-md"
+          className="w-full space-y-3.5 rounded-3xl border border-sky-200/35 bg-[#113C73]/88 p-5 text-left text-slate-100 shadow-2xl backdrop-blur-md"
         >
           <p className="text-center text-sm font-black tracking-[0.14em] text-white">
             ♠️ CONNEXION
           </p>
 
           <div>
-            <label className="mb-1 block text-xs font-semibold text-slate-200">
+            <label className="mb-1 block text-xs font-semibold text-sky-100">
               Adresse e-mail
             </label>
             <input
@@ -403,12 +522,12 @@ function EcranConnexionDirect({
               value={email}
               onChange={(e) => setEmail(e.target.value)}
               placeholder="prenom.nom@exemple.com"
-              className="w-full rounded-xl border border-white/25 bg-[#0B1B2B]/85 px-3.5 py-2.5 text-sm text-white placeholder:text-slate-400 outline-none focus:border-amber-300"
+              className="w-full rounded-xl border border-sky-200/30 bg-[#0A264E]/85 px-3.5 py-2.5 text-sm text-white placeholder:text-sky-300/60 outline-none focus:border-amber-300"
             />
           </div>
 
           <div>
-            <label className="mb-1 block text-xs font-semibold text-slate-200">
+            <label className="mb-1 block text-xs font-semibold text-sky-100">
               Mot de passe
             </label>
             <div className="relative">
@@ -419,12 +538,12 @@ function EcranConnexionDirect({
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
                 placeholder="••••••••"
-                className="w-full rounded-xl border border-white/25 bg-[#0B1B2B]/85 py-2.5 pl-3.5 pr-16 text-sm text-white placeholder:text-slate-400 outline-none focus:border-amber-300"
+                className="w-full rounded-xl border border-sky-200/30 bg-[#0A264E]/85 py-2.5 pl-3.5 pr-16 text-sm text-white placeholder:text-sky-300/60 outline-none focus:border-amber-300"
               />
               <button
                 type="button"
                 onClick={() => setAfficherMdp((v) => !v)}
-                className="absolute right-2.5 top-1/2 -translate-y-1/2 rounded-lg px-2 py-1 text-xs font-semibold text-slate-200 hover:bg-white/10"
+                className="absolute right-2.5 top-1/2 -translate-y-1/2 rounded-lg px-2 py-1 text-xs font-semibold text-sky-100 hover:bg-white/10"
               >
                 {afficherMdp ? "Masquer" : "Voir"}
               </button>
@@ -433,7 +552,7 @@ function EcranConnexionDirect({
               <button
                 type="button"
                 onClick={resetMotDePasse}
-                className="text-[11px] font-medium text-slate-200 underline-offset-2 hover:text-amber-200 hover:underline"
+                className="text-[11px] font-medium text-sky-100 underline-offset-2 hover:text-amber-200 hover:underline"
               >
                 Mot de passe oublié ?
               </button>
@@ -454,7 +573,7 @@ function EcranConnexionDirect({
           <button
             type="submit"
             disabled={chargement}
-            className="w-full rounded-xl bg-gradient-to-b from-[#F5D076] via-[#E5B44C] to-[#C88E26] py-3 text-sm font-black text-slate-950 shadow-lg shadow-amber-950/40 transition hover:brightness-105 disabled:opacity-60"
+            className="w-full rounded-xl bg-gradient-to-b from-[#F5D076] via-[#E5B44C] to-[#C88E26] py-3 text-sm font-black text-slate-950 shadow-lg shadow-blue-950/40 transition hover:brightness-105 disabled:opacity-60"
           >
             {chargement ? "Connexion..." : "Se connecter"}
           </button>
@@ -462,14 +581,14 @@ function EcranConnexionDirect({
           <button
             type="button"
             onClick={onOuvrirInscriptionModal}
-            className="w-full rounded-xl border border-white/25 bg-white/10 py-2.5 text-xs font-bold text-slate-100 transition hover:bg-white/15"
+            className="w-full rounded-xl border border-sky-200/35 bg-sky-400/15 py-2.5 text-xs font-bold text-white transition hover:bg-sky-400/25"
           >
             Créer un compte / Devenir membre
           </button>
         </form>
       </main>
 
-      <footer className="relative z-10 py-3 text-center text-[11px] font-semibold text-slate-800">
+      <footer className="relative z-10 py-3 text-center text-[11px] font-semibold text-sky-950">
         Association Officiel Poker Club • Corrèze (19) • Team Gollum
       </footer>
     </div>
@@ -1489,7 +1608,7 @@ export default function App() {
         {message && (
           <div
             role="status"
-            className="fixed left-1/2 top-16 z-50 -translate-x-1/2 rounded-full bg-teal-300 px-4 py-2 text-xs font-bold text-slate-950 shadow-lg"
+            className="fixed left-1/2 top-16 z-50 -translate-x-1/2 rounded-full bg-sky-300 px-4 py-2 text-xs font-bold text-slate-950 shadow-lg"
           >
             {message}
           </div>
@@ -1514,23 +1633,23 @@ export default function App() {
       className="min-h-screen bg-cover bg-center bg-fixed pb-24 text-slate-100 transition-[background-image] duration-500"
       style={{ backgroundImage: fondActuel }}
     >
-      <header className="sticky top-0 z-30 flex items-center justify-between border-b border-teal-400/15 bg-[#091520]/88 px-4 py-3 backdrop-blur-md">
+      <header className="sticky top-0 z-30 flex items-center justify-between border-b border-sky-300/25 bg-[#0C3469]/90 px-4 py-3 backdrop-blur-md">
         <div className="flex items-center gap-3">
           <div className="relative">
             <img
               src="/opc-badge.png"
               alt="Logo OPC 19"
-              className="h-10 w-10 rounded-full border border-teal-300/50 object-cover"
+              className="h-10 w-10 rounded-full border border-sky-200/60 object-cover"
             />
             {totalAlertes > 0 && (
-              <span className="absolute -right-1.5 -top-1.5 flex h-5 min-w-5 items-center justify-center rounded-full border-2 border-[#091520] bg-violet-500 px-1 text-[10px] font-black text-white">
+              <span className="absolute -right-1.5 -top-1.5 flex h-5 min-w-5 items-center justify-center rounded-full border-2 border-[#0C3469] bg-amber-400 px-1 text-[10px] font-black text-slate-950">
                 {totalAlertes > 99 ? "99+" : totalAlertes}
               </span>
             )}
           </div>
           <div>
             <p className="text-sm font-black tracking-wide">OPC 19 • TEAM GOLLUM</p>
-            <p className="text-[11px] text-teal-300">
+            <p className="text-[11px] text-sky-200">
               {pseudoAffiche} ({statutReel})
             </p>
           </div>
@@ -1541,8 +1660,8 @@ export default function App() {
               <span
                 className={`rounded-full border px-3 py-1 text-xs font-semibold ${
                   estBureau
-                    ? "border-amber-300/40 bg-amber-300/15 text-amber-200"
-                    : "border-teal-300/35 bg-teal-300/15 text-teal-200"
+                    ? "border-amber-300/50 bg-amber-300/20 text-amber-100"
+                    : "border-sky-200/40 bg-sky-400/20 text-sky-100"
                 }`}
               >
                 {estBureau ? "Bureau" : "Membre"}
@@ -1550,7 +1669,7 @@ export default function App() {
               <button
                 type="button"
                 onClick={() => supabase.auth.signOut()}
-                className="rounded-lg border border-slate-600/70 bg-slate-800/70 px-3 py-1.5 text-xs font-medium text-slate-200 transition hover:bg-slate-700"
+                className="rounded-lg border border-sky-200/30 bg-[#184C91]/80 px-3 py-1.5 text-xs font-medium text-white transition hover:bg-[#1E5EB3]"
               >
                 Sortir
               </button>
@@ -1570,7 +1689,7 @@ export default function App() {
       {message && (
         <div
           role="status"
-          className="fixed left-1/2 top-16 z-50 -translate-x-1/2 rounded-full bg-teal-300 px-4 py-2 text-xs font-bold text-slate-950 shadow-lg"
+          className="fixed left-1/2 top-16 z-50 -translate-x-1/2 rounded-full bg-sky-200 px-4 py-2 text-xs font-bold text-slate-950 shadow-lg"
         >
           {message}
         </div>
@@ -1582,30 +1701,30 @@ export default function App() {
             <BandeauOfficielPokerClub />
             <form
               onSubmit={soumettreInscription}
-              className="space-y-3 rounded-2xl border border-teal-400/25 bg-[#0D1B27]/85 p-4 backdrop-blur-md"
+              className="space-y-3 rounded-2xl border border-sky-300/30 bg-[#0F3970]/88 p-4 backdrop-blur-md"
             >
-              <h1 className="text-lg font-extrabold text-teal-200">Fiche d’inscription — OPC 19</h1>
+              <h1 className="text-lg font-extrabold text-sky-100">Fiche d’inscription — OPC 19</h1>
               <div className="grid grid-cols-2 gap-2">
                 <input
                   required
                   placeholder="Nom *"
                   value={form.nom}
                   onChange={(e) => setForm({ ...form, nom: e.target.value })}
-                  className="rounded-xl border border-slate-700/80 bg-[#08131D] px-3 py-2 text-sm"
+                  className="rounded-xl border border-sky-300/25 bg-[#09244A] px-3 py-2 text-sm"
                 />
                 <input
                   required
                   placeholder="Prénom *"
                   value={form.prenom}
                   onChange={(e) => setForm({ ...form, prenom: e.target.value })}
-                  className="rounded-xl border border-slate-700/80 bg-[#08131D] px-3 py-2 text-sm"
+                  className="rounded-xl border border-sky-300/25 bg-[#09244A] px-3 py-2 text-sm"
                 />
                 <input
                   required
                   placeholder="Pseudo *"
                   value={form.pseudo}
                   onChange={(e) => setForm({ ...form, pseudo: e.target.value })}
-                  className="rounded-xl border border-slate-700/80 bg-[#08131D] px-3 py-2 text-sm"
+                  className="rounded-xl border border-sky-300/25 bg-[#09244A] px-3 py-2 text-sm"
                 />
                 <input
                   required
@@ -1615,12 +1734,12 @@ export default function App() {
                   placeholder="Âge *"
                   value={form.age}
                   onChange={(e) => setForm({ ...form, age: e.target.value })}
-                  className="rounded-xl border border-slate-700/80 bg-[#08131D] px-3 py-2 text-sm"
+                  className="rounded-xl border border-sky-300/25 bg-[#09244A] px-3 py-2 text-sm"
                 />
                 <select
                   value={form.sexe}
                   onChange={(e) => setForm({ ...form, sexe: e.target.value as Sexe })}
-                  className="rounded-xl border border-slate-700/80 bg-[#08131D] px-3 py-2 text-sm"
+                  className="rounded-xl border border-sky-300/25 bg-[#09244A] px-3 py-2 text-sm"
                 >
                   <option value="Homme">Homme</option>
                   <option value="Femme">Femme</option>
@@ -1631,7 +1750,7 @@ export default function App() {
                   placeholder="Téléphone"
                   value={form.telephone}
                   onChange={(e) => setForm({ ...form, telephone: e.target.value })}
-                  className="rounded-xl border border-slate-700/80 bg-[#08131D] px-3 py-2 text-sm"
+                  className="rounded-xl border border-sky-300/25 bg-[#09244A] px-3 py-2 text-sm"
                 />
               </div>
               <input
@@ -1640,18 +1759,18 @@ export default function App() {
                 placeholder="Adresse e-mail *"
                 value={form.email}
                 onChange={(e) => setForm({ ...form, email: e.target.value })}
-                className="w-full rounded-xl border border-slate-700/80 bg-[#08131D] px-3 py-2 text-sm"
+                className="w-full rounded-xl border border-sky-300/25 bg-[#09244A] px-3 py-2 text-sm"
               />
-              <label className="block text-xs text-slate-300">
+              <label className="block text-xs text-sky-100">
                 Photo (optionnelle)
                 <input
                   type="file"
                   accept="image/*"
                   onChange={handlePhotoChange}
-                  className="mt-1 block w-full text-xs text-slate-400"
+                  className="mt-1 block w-full text-xs text-sky-200"
                 />
               </label>
-              <label className="flex items-center gap-2 text-xs text-slate-300">
+              <label className="flex items-center gap-2 text-xs text-sky-100">
                 <input
                   type="checkbox"
                   checked={form.assoConnectOk}
@@ -1671,23 +1790,23 @@ export default function App() {
         )}
 
         {modeSession !== "inscription" && !aAccesClub && (
-          <section className="space-y-3 rounded-2xl border border-amber-300/35 bg-[#0D1B27]/85 p-4 backdrop-blur-md">
+          <section className="space-y-3 rounded-2xl border border-amber-300/40 bg-[#0F3970]/88 p-4 backdrop-blur-md">
             <h1 className="text-base font-extrabold text-amber-200">Accès en attente de validation</h1>
-            <p className="text-xs text-slate-300">
+            <p className="text-xs text-sky-100">
               Statut actuel : <strong>{statutReel}</strong>. Validation du Bureau requise.
             </p>
             <div className="flex gap-2">
               <button
                 type="button"
                 onClick={() => setModeSession("inscription")}
-                className="rounded-xl border border-teal-300/35 bg-teal-400/15 px-3 py-2 text-xs font-bold text-teal-100"
+                className="rounded-xl border border-sky-200/40 bg-sky-400/20 px-3 py-2 text-xs font-bold text-white"
               >
                 Compléter ma fiche
               </button>
               <button
                 type="button"
                 onClick={() => setOnglet("profil")}
-                className="rounded-xl bg-slate-800 px-3 py-2 text-xs font-bold text-slate-200"
+                className="rounded-xl bg-[#184D92] px-3 py-2 text-xs font-bold text-white"
               >
                 Voir mon profil
               </button>
@@ -1696,31 +1815,31 @@ export default function App() {
         )}
 
         {aAccesClub && onglet === "accueil" && prochaine && (
-          <section className="space-y-4 rounded-2xl border border-teal-400/25 bg-[#0D1B27]/82 p-4 shadow-xl shadow-black/25 backdrop-blur-md">
+          <section className="space-y-4 rounded-2xl border border-sky-300/30 bg-[#0F3A73]/86 p-4 shadow-xl shadow-blue-950/35 backdrop-blur-md">
             <div className="flex items-start justify-between gap-2">
               <div>
-                <p className="text-xs font-bold uppercase tracking-wide text-teal-300">
+                <p className="text-xs font-bold uppercase tracking-wide text-sky-200">
                   ♠️ Prochaine épreuve — {dateProchainJeudiFormatee()}
                 </p>
                 <h1 className="mt-0.5 text-lg font-extrabold text-white">{prochaine.titre}</h1>
-                <p className="text-xs text-slate-300">{prochaine.lieu}</p>
+                <p className="text-xs text-sky-100">{prochaine.lieu}</p>
               </div>
               <HorlogeAccueilCompacte />
             </div>
 
             {!inscriptionsOuvertes ? (
-              <div className="rounded-2xl border border-rose-400/30 bg-rose-950/30 px-3.5 py-2.5 text-center text-xs font-bold text-rose-200">
+              <div className="rounded-2xl border border-rose-400/35 bg-rose-950/40 px-3.5 py-2.5 text-center text-xs font-bold text-rose-200">
                 Inscriptions clôturées pour ce jeudi (19h30 dépassé)
               </div>
             ) : afficherDecompte ? (
               <div
                 className={`rounded-2xl border p-3.5 text-center ${
                   estDernieresHeures
-                    ? "border-amber-300/50 bg-amber-950/25"
-                    : "border-teal-400/30 bg-[#08131D]/80"
+                    ? "border-amber-300/55 bg-amber-950/30"
+                    : "border-sky-300/35 bg-[#09264E]/80"
                 }`}
               >
-                <p className="text-[11px] font-bold uppercase tracking-wider text-slate-200">
+                <p className="text-[11px] font-bold uppercase tracking-wider text-sky-100">
                   ⏳ Dernière ligne droite — Clôture à 19h30
                 </p>
                 <div className="mt-2 grid grid-cols-3 gap-2">
@@ -1733,14 +1852,14 @@ export default function App() {
                       key={String(label)}
                       className={`rounded-xl border py-2 ${
                         estDernieresHeures
-                          ? "border-amber-300/35 bg-amber-300/10 text-amber-200"
-                          : "border-teal-400/25 bg-[#0D1B27] text-teal-200"
+                          ? "border-amber-300/40 bg-amber-300/15 text-amber-200"
+                          : "border-sky-300/30 bg-[#0F3A73] text-sky-100"
                       }`}
                     >
                       <p className="text-lg font-black leading-none tabular-nums">
                         {String(val).padStart(2, "0")}
                       </p>
-                      <p className="mt-1 text-[9px] font-bold tracking-widest text-slate-400">
+                      <p className="mt-1 text-[9px] font-bold tracking-widest text-sky-300">
                         {label}
                       </p>
                     </div>
@@ -1748,48 +1867,48 @@ export default function App() {
                 </div>
               </div>
             ) : (
-              <div className="flex items-center justify-between rounded-2xl border border-teal-400/20 bg-[#08131D]/70 px-3.5 py-2.5 text-xs text-slate-200">
+              <div className="flex items-center justify-between rounded-2xl border border-sky-300/25 bg-[#09264E]/75 px-3.5 py-2.5 text-xs text-sky-100">
                 <span>🟢 Inscriptions ouvertes</span>
-                <span className="font-semibold text-teal-200">Clôture jeudi à 19h30</span>
+                <span className="font-semibold text-sky-200">Clôture jeudi à 19h30</span>
               </div>
             )}
 
             {!inscriptionsOuvertes ? (
-              <div className="rounded-xl border border-rose-400/30 bg-rose-500/10 py-3 text-center text-xs font-extrabold text-rose-200">
+              <div className="rounded-xl border border-rose-400/35 bg-rose-500/15 py-3 text-center text-xs font-extrabold text-rose-200">
                 Les inscriptions et désinscriptions sont fermées pour ce jeudi.
               </div>
             ) : !estDejaInscritJeudi ? (
               <button
                 type="button"
                 onClick={inscrireMoiJeudi}
-                className="w-full rounded-xl bg-amber-300 py-3 text-sm font-extrabold text-slate-950 shadow-md shadow-amber-400/15 transition hover:bg-amber-200 active:scale-[0.99]"
+                className="w-full rounded-xl bg-amber-300 py-3 text-sm font-extrabold text-slate-950 shadow-md shadow-amber-400/20 transition hover:bg-amber-200 active:scale-[0.99]"
               >
                 S'inscrire au tournoi du jeudi
               </button>
             ) : (
               <div className="grid grid-cols-2 gap-2">
-                <div className="flex items-center justify-center rounded-xl border border-emerald-400/35 bg-emerald-500/15 py-3 text-xs font-extrabold text-emerald-200">
+                <div className="flex items-center justify-center rounded-xl border border-emerald-300/40 bg-emerald-500/20 py-3 text-xs font-extrabold text-emerald-100">
                   ✓ Inscrit pour ce jeudi
                 </div>
                 <button
                   type="button"
                   onClick={desinscrireMoiJeudi}
-                  className="rounded-xl border border-rose-400/40 bg-rose-500/15 py-3 text-xs font-extrabold text-rose-200 transition hover:bg-rose-500/25"
+                  className="rounded-xl border border-rose-400/45 bg-rose-500/20 py-3 text-xs font-extrabold text-rose-100 transition hover:bg-rose-500/30"
                 >
                   Se désinscrire
                 </button>
               </div>
             )}
 
-            <div className="space-y-2 border-t border-slate-700/50 pt-3">
+            <div className="space-y-2 border-t border-sky-300/25 pt-3">
               <div className="flex items-center justify-between">
                 <p className="text-xs font-bold uppercase text-amber-200">
                   🏆 Classement du jour ({classementJour.length})
                 </p>
-                <span className="text-[11px] text-slate-300">{nbActifsJour} en jeu</span>
+                <span className="text-[11px] text-sky-200">{nbActifsJour} en jeu</span>
               </div>
               {classementJour.length === 0 ? (
-                <p className="text-xs text-slate-400">Aucun joueur inscrit pour le moment.</p>
+                <p className="text-xs text-sky-200/80">Aucun joueur inscrit pour le moment.</p>
               ) : (
                 classementJour.map((j, idx) => {
                   const estVainqueur = j.statut === "actif" && nbActifsJour === 1;
@@ -1798,10 +1917,10 @@ export default function App() {
                       key={j.id}
                       className={`flex items-center justify-between rounded-xl border px-3 py-2 text-xs ${
                         estVainqueur
-                          ? "border-amber-300/70 bg-amber-300/15"
+                          ? "border-amber-300/75 bg-amber-300/20"
                           : j.statut === "elimine"
-                          ? "border-slate-800 bg-[#08131D]/60 text-slate-400"
-                          : "border-teal-400/20 bg-[#08131D]/80"
+                          ? "border-sky-900/60 bg-[#092244]/70 text-sky-300/70"
+                          : "border-sky-300/25 bg-[#09264E]/80"
                       }`}
                     >
                       <div className="flex items-center gap-2">
@@ -1820,7 +1939,7 @@ export default function App() {
                             j.statut === "actif" ? eliminerJoueurJeudi(j.id) : reintegrerJoueurJeudi(j.id)
                           }
                           className={`rounded-lg px-2.5 py-1 text-[11px] font-bold ${
-                            j.statut === "actif" ? "bg-rose-500/90 text-white" : "bg-slate-800 text-slate-200"
+                            j.statut === "actif" ? "bg-rose-500/90 text-white" : "bg-[#1A529B] text-white"
                           }`}
                         >
                           {j.statut === "actif" ? "Éliminer" : "Réintégrer"}
@@ -1853,8 +1972,8 @@ export default function App() {
                   }}
                   className={`whitespace-nowrap rounded-full px-3 py-1.5 text-xs font-bold transition active:scale-[0.98] ${
                     filtre === k
-                      ? "bg-teal-300 text-slate-950"
-                      : "border border-slate-700/60 bg-[#0D1B27]/80 text-slate-200 backdrop-blur-md"
+                      ? "bg-amber-300 text-slate-950"
+                      : "border border-sky-300/30 bg-[#0F3A73]/85 text-sky-100 backdrop-blur-md"
                   }`}
                 >
                   {l}
@@ -1863,8 +1982,8 @@ export default function App() {
             </div>
 
             {filtre !== "tous" && (
-              <div className="space-y-1.5 rounded-2xl border border-teal-400/25 bg-[#0D1B27]/85 p-4 text-xs text-slate-300 shadow-lg shadow-black/25 backdrop-blur-md">
-                <p className="font-extrabold text-teal-200">{TEXTES_EPREUVES[filtre].titre}</p>
+              <div className="space-y-1.5 rounded-2xl border border-sky-300/30 bg-[#0F3A73]/88 p-4 text-xs text-sky-100 shadow-lg shadow-blue-950/30 backdrop-blur-md">
+                <p className="font-extrabold text-amber-200">{TEXTES_EPREUVES[filtre].titre}</p>
                 <p className="leading-relaxed">{TEXTES_EPREUVES[filtre].texte}</p>
               </div>
             )}
@@ -1878,15 +1997,15 @@ export default function App() {
               return (
                 <div
                   key={ev.id}
-                  className="space-y-2.5 rounded-2xl border border-slate-700/50 bg-[#0D1B27]/82 p-4 shadow-lg shadow-black/25 backdrop-blur-md"
+                  className="space-y-2.5 rounded-2xl border border-sky-300/25 bg-[#0F3A73]/86 p-4 shadow-lg shadow-blue-950/30 backdrop-blur-md"
                 >
                   <div className="flex items-start justify-between gap-3">
                     <div>
                       <p className="text-sm font-bold text-white">{ev.titre}</p>
-                      <p className="text-xs text-slate-300">
+                      <p className="text-xs text-sky-100">
                         {ev.dateIso.replace("T", " • ")} — {ev.lieu}
                       </p>
-                      <p className="mt-1 text-[11px] text-teal-300">
+                      <p className="mt-1 text-[11px] text-amber-200">
                         {inscritsEv.length} participant(s) / pré-inscrit(s)
                         {ev.placesMax ? ` • max ${ev.placesMax}` : ""}
                       </p>
@@ -1901,8 +2020,8 @@ export default function App() {
                             disabled={!inscriptionsOuvertes}
                             className={`rounded-lg px-3 py-1.5 text-xs font-bold transition active:scale-[0.98] disabled:opacity-50 ${
                               estJeudiLie
-                                ? "border border-emerald-400/35 bg-emerald-500/20 text-emerald-200"
-                                : "bg-teal-300 text-slate-950"
+                                ? "border border-emerald-300/40 bg-emerald-500/25 text-emerald-100"
+                                : "bg-sky-300 text-slate-950"
                             }`}
                           >
                             {!inscriptionsOuvertes
@@ -1919,7 +2038,7 @@ export default function App() {
                               <button
                                 type="button"
                                 onClick={() => toggleInscriptionTournoi(ev.id)}
-                                className="rounded-lg bg-teal-300 px-3 py-1.5 text-xs font-bold text-slate-950 transition active:scale-[0.98]"
+                                className="rounded-lg bg-sky-300 px-3 py-1.5 text-xs font-bold text-slate-950 transition active:scale-[0.98]"
                               >
                                 S'inscrire
                               </button>
@@ -1943,8 +2062,8 @@ export default function App() {
                               onClick={() => toggleInscriptionTournoi(ev.id, true)}
                               className={`rounded-lg px-3 py-1.5 text-xs font-bold transition active:scale-[0.98] ${
                                 estInscrit
-                                  ? "border border-amber-300/40 bg-amber-300/15 text-amber-200"
-                                  : "bg-teal-300 text-slate-950"
+                                  ? "border border-amber-300/45 bg-amber-300/20 text-amber-100"
+                                  : "bg-sky-300 text-slate-950"
                               }`}
                             >
                               {estInscrit ? "Pré-inscrit" : "Pré-inscription"}
@@ -1958,7 +2077,7 @@ export default function App() {
                             <button
                               type="button"
                               onClick={() => toggleInscriptionTournoi(ev.id)}
-                              className="rounded-lg bg-teal-300 px-3 py-1.5 text-xs font-bold text-slate-950 transition active:scale-[0.98]"
+                              className="rounded-lg bg-sky-300 px-3 py-1.5 text-xs font-bold text-slate-950 transition active:scale-[0.98]"
                             >
                               {estInscrit ? "Inscrit" : "S'inscrire"}
                             </button>
@@ -1968,7 +2087,7 @@ export default function App() {
                   </div>
 
                   {filtre === "tous" && estGachette && gachetteSortieOuverte && estInscrit && (
-                    <div className="space-y-2 rounded-xl border border-amber-300/35 bg-[#08131D]/90 p-3 text-xs">
+                    <div className="space-y-2 rounded-xl border border-amber-300/40 bg-[#09244A]/95 p-3 text-xs">
                       <p className="font-bold text-amber-200">
                         Sortie La Gachette — Enregistrer mon stack restant
                       </p>
@@ -1979,7 +2098,7 @@ export default function App() {
                           step={100}
                           value={stackSortieInput}
                           onChange={(e) => setStackSortieInput(e.target.value)}
-                          className="flex-1 rounded-lg border border-slate-700 bg-[#0D1B27] px-3 py-2 text-sm text-white"
+                          className="flex-1 rounded-lg border border-sky-300/30 bg-[#0F3A73] px-3 py-2 text-sm text-white"
                           placeholder="Stack en jetons"
                         />
                         <button
@@ -2008,45 +2127,51 @@ export default function App() {
 
         {aAccesClub && onglet === "club" && (
           <section className="space-y-4">
-            <div className="rounded-2xl border border-cyan-300/25 bg-gradient-to-br from-[#0F243B]/92 to-[#091522]/92 p-4 shadow-lg backdrop-blur-md">
-              <p className="text-xs font-bold uppercase tracking-wider text-cyan-200">
-                ☕ Le Salon de la Team Gollum
-              </p>
-              <p className="mt-1 text-xs leading-relaxed text-slate-200">
-                Un coin tranquille pour discuter, organiser un covoiturage, partager un tournoi voisin ou raconter un bad beat.
-              </p>
-            </div>
-
-            <div className="flex gap-1.5 overflow-x-auto pb-1">
+            <div className="grid grid-cols-3 gap-2">
               {[
-                ["discussions", "💬 Salon"],
-                ["programme", "🏆 Programme"],
-                ["esprit", "📜 Esprit club"],
-                ["reglement", "📄 Règlement"],
-                ["boutique", "🛍️ Boutique O.P.C"],
-                ["medias", "📣 Médias"],
-                ["partenaires", "🤝 Partenaires"],
-              ].map(([k, l]) => (
-                <button
-                  key={k}
-                  type="button"
-                  onClick={() => setSousClub(k as SousClub)}
-                  className={`whitespace-nowrap rounded-full px-3 py-1.5 text-xs font-bold transition ${
-                    sousClub === k
-                      ? "bg-amber-300 text-slate-950 shadow-sm"
-                      : "border border-slate-700/60 bg-[#0D1B27]/85 text-slate-200"
-                  }`}
-                >
-                  {l}
-                </button>
-              ))}
+                ["discussions", "Salon", "💬", "from-sky-500/35 to-blue-600/35 border-sky-200/45"],
+                ["programme", "Programme", "🏆", "from-blue-500/35 to-indigo-500/35 border-blue-200/45"],
+                ["esprit", "Esprit club", "📜", "from-cyan-500/35 to-sky-600/35 border-cyan-200/45"],
+                ["reglement", "Règlement", "📄", "from-indigo-500/35 to-blue-600/35 border-indigo-200/45"],
+                ["boutique", "Boutique O.P.C", "🛍️", "from-amber-400/30 to-blue-600/35 border-amber-200/45"],
+                ["medias", "Médias", "📣", "from-sky-400/35 to-cyan-500/35 border-sky-200/45"],
+              ].map(([k, label, icone, grad]) => {
+                const actif = sousClub === k;
+                return (
+                  <button
+                    key={k}
+                    type="button"
+                    onClick={() => setSousClub(k as SousClub)}
+                    className={`flex flex-col items-center justify-center gap-1 rounded-2xl border bg-gradient-to-br px-2 py-3 text-xs font-extrabold transition active:scale-[0.98] ${grad} ${
+                      actif
+                        ? "ring-2 ring-amber-300 bg-amber-300 text-slate-950 shadow-lg"
+                        : "text-white hover:brightness-110"
+                    }`}
+                  >
+                    <span className="text-lg leading-none">{icone}</span>
+                    <span className="text-[11px]">{label}</span>
+                  </button>
+                );
+              })}
+              <button
+                type="button"
+                onClick={() => setSousClub("partenaires")}
+                className={`col-span-3 flex items-center justify-center gap-2 rounded-2xl border border-sky-200/45 bg-gradient-to-r from-[#1A67D2]/85 via-[#2589FF]/80 to-[#0EA5E9]/85 py-2.5 text-xs font-extrabold transition active:scale-[0.98] ${
+                  sousClub === "partenaires"
+                    ? "ring-2 ring-amber-300 bg-amber-300 text-slate-950 shadow-lg"
+                    : "text-white hover:brightness-110"
+                }`}
+              >
+                <span>🤝</span>
+                <span>Partenaires officiels</span>
+              </button>
             </div>
 
             {sousClub === "discussions" && (
               <div className="space-y-3">
                 <form
                   onSubmit={publierMessageClub}
-                  className="space-y-2.5 rounded-2xl border border-cyan-300/20 bg-[#0D1B27]/88 p-4 shadow-lg backdrop-blur-md"
+                  className="space-y-2.5 rounded-2xl border border-sky-200/35 bg-[#103D78]/88 p-4 shadow-lg backdrop-blur-md"
                 >
                   <div className="flex flex-wrap gap-1.5">
                     {(["discussion", "tournoi_voisin", "bon_plan"] as CategorieDiscussion[]).map(
@@ -2061,7 +2186,7 @@ export default function App() {
                             className={`rounded-full border px-2.5 py-1 text-[11px] font-bold transition ${
                               actif
                                 ? meta.badgeClass
-                                : "border-slate-700/70 bg-[#08131D]/70 text-slate-400 hover:text-slate-200"
+                                : "border-sky-300/25 bg-[#0A264E]/75 text-sky-200 hover:text-white"
                             }`}
                           >
                             {meta.emoji} {meta.label}
@@ -2075,7 +2200,7 @@ export default function App() {
                     placeholder="Titre (optionnel) — ex : Covoit pour jeudi"
                     value={nouveauMsgClub.titre}
                     onChange={(e) => setNouveauMsgClub((p) => ({ ...p, titre: e.target.value }))}
-                    className="w-full rounded-xl border border-slate-700/80 bg-[#08131D]/90 px-3 py-2 text-xs text-white placeholder:text-slate-500"
+                    className="w-full rounded-xl border border-sky-300/30 bg-[#0A264E]/90 px-3 py-2 text-xs text-white placeholder:text-sky-300/60"
                   />
 
                   <textarea
@@ -2083,7 +2208,7 @@ export default function App() {
                     placeholder="Partage une info, une main sympa ou une idée de sortie..."
                     value={nouveauMsgClub.contenu}
                     onChange={(e) => setNouveauMsgClub((p) => ({ ...p, contenu: e.target.value }))}
-                    className="w-full rounded-xl border border-slate-700/80 bg-[#08131D]/90 px-3 py-2 text-xs text-white placeholder:text-slate-500"
+                    className="w-full rounded-xl border border-sky-300/30 bg-[#0A264E]/90 px-3 py-2 text-xs text-white placeholder:text-sky-300/60"
                   />
 
                   <div className="flex items-center justify-between gap-2">
@@ -2093,7 +2218,7 @@ export default function App() {
                       onChange={(e) =>
                         setNouveauMsgClub((p) => ({ ...p, dateLieu: e.target.value }))
                       }
-                      className="flex-1 rounded-xl border border-slate-700/80 bg-[#08131D]/90 px-3 py-1.5 text-[11px] text-white placeholder:text-slate-500"
+                      className="flex-1 rounded-xl border border-sky-300/30 bg-[#0A264E]/90 px-3 py-1.5 text-[11px] text-white placeholder:text-sky-300/60"
                     />
                     <button
                       type="submit"
@@ -2105,11 +2230,9 @@ export default function App() {
                 </form>
 
                 {chargementDiscussions && messagesClub.length === 0 ? (
-                  <p className="py-4 text-center text-xs text-slate-400">
-                    Chargement du salon...
-                  </p>
+                  <p className="py-4 text-center text-xs text-sky-100">Chargement du salon...</p>
                 ) : messagesClub.length === 0 ? (
-                  <div className="rounded-2xl border border-dashed border-slate-700/80 bg-[#0D1B27]/60 p-6 text-center text-xs text-slate-300">
+                  <div className="rounded-2xl border border-dashed border-sky-200/40 bg-[#103D78]/70 p-6 text-center text-xs text-sky-100">
                     Le salon est tout calme — lance la première discussion !
                   </div>
                 ) : (
@@ -2118,7 +2241,7 @@ export default function App() {
                     return (
                       <article
                         key={m.id}
-                        className="space-y-2 rounded-2xl border border-slate-700/50 bg-[#0D1B27]/88 p-4 text-xs shadow-md backdrop-blur-md"
+                        className="space-y-2 rounded-2xl border border-sky-200/30 bg-[#103D78]/88 p-4 text-xs shadow-md backdrop-blur-md"
                       >
                         <div className="flex flex-wrap items-center justify-between gap-2">
                           <div className="flex items-center gap-2">
@@ -2129,21 +2252,19 @@ export default function App() {
                               {meta.emoji} {meta.label}
                             </span>
                           </div>
-                          <span className="text-[11px] text-slate-400">{m.creeLe}</span>
+                          <span className="text-[11px] text-sky-200">{m.creeLe}</span>
                         </div>
 
-                        {m.titre && (
-                          <p className="text-sm font-bold text-teal-100">{m.titre}</p>
-                        )}
+                        {m.titre && <p className="text-sm font-bold text-amber-200">{m.titre}</p>}
 
-                        <p className="whitespace-pre-wrap leading-relaxed text-slate-200">
+                        <p className="whitespace-pre-wrap leading-relaxed text-sky-50">
                           {m.contenu}
                         </p>
 
                         {(m.dateLieu || m.lien) && (
-                          <div className="flex flex-wrap items-center gap-2 pt-0.5 text-[11px] text-slate-300">
+                          <div className="flex flex-wrap items-center gap-2 pt-0.5 text-[11px] text-sky-100">
                             {m.dateLieu && (
-                              <span className="rounded-lg bg-slate-800/80 px-2 py-0.5">
+                              <span className="rounded-lg bg-[#0A264E]/90 px-2 py-0.5">
                                 📍 {m.dateLieu}
                               </span>
                             )}
@@ -2152,7 +2273,7 @@ export default function App() {
                                 href={m.lien}
                                 target="_blank"
                                 rel="noopener noreferrer"
-                                className="rounded-lg bg-teal-500/15 px-2 py-0.5 font-semibold text-teal-200 hover:underline"
+                                className="rounded-lg bg-sky-400/25 px-2 py-0.5 font-semibold text-white hover:underline"
                               >
                                 Voir le lien →
                               </a>
@@ -2165,7 +2286,7 @@ export default function App() {
                             <button
                               type="button"
                               onClick={() => supprimerMessageClub(m.id)}
-                              className="rounded-lg bg-rose-500/15 px-2.5 py-1 text-[11px] font-semibold text-rose-200 transition hover:bg-rose-500/25"
+                              className="rounded-lg bg-rose-500/25 px-2.5 py-1 text-[11px] font-semibold text-rose-100 transition hover:bg-rose-500/35"
                             >
                               Suppr.
                             </button>
@@ -2173,7 +2294,7 @@ export default function App() {
                           <button
                             type="button"
                             onClick={() => likerMessageClub(m)}
-                            className="rounded-lg border border-amber-300/25 bg-amber-300/10 px-2.5 py-1 text-[11px] font-bold text-amber-200 transition hover:bg-amber-300/20 active:scale-[0.96]"
+                            className="rounded-lg border border-amber-300/35 bg-amber-300/15 px-2.5 py-1 text-[11px] font-bold text-amber-200 transition hover:bg-amber-300/25 active:scale-[0.96]"
                           >
                             ♥ {m.likes}
                           </button>
@@ -2186,12 +2307,12 @@ export default function App() {
             )}
 
             {sousClub === "programme" && (
-              <div className="space-y-3 rounded-2xl border border-cyan-300/25 bg-[#0D1B27]/92 p-4 text-xs text-slate-200 shadow-xl backdrop-blur-md">
-                <div className="overflow-hidden rounded-2xl border border-slate-700/70 bg-[#08131D]">
-                  <img
+              <div className="space-y-3 rounded-2xl border border-sky-200/35 bg-[#103D78]/90 p-4 text-xs text-sky-50 shadow-xl backdrop-blur-md">
+                <div className="overflow-hidden rounded-2xl border border-sky-300/35 bg-[#0A264E]">
+                  <ImageClub
                     src={LIENS_CLUB.programmeImg}
                     alt="Programme sportif de l'association OPC — Saison 2026/2027"
-                    className="w-full object-cover"
+                    label="Programme"
                   />
                 </div>
 
@@ -2199,29 +2320,29 @@ export default function App() {
                   <p className="text-sm font-extrabold text-amber-200">
                     Dates clés — Saison 2026/2027
                   </p>
-                  <div className="divide-y divide-slate-800 rounded-xl border border-slate-700/70 bg-[#08131D]/85">
+                  <div className="divide-y divide-sky-300/20 rounded-xl border border-sky-300/30 bg-[#0A264E]/85">
                     {PROGRAMME_SPORTIF_26_27.map((item) => (
                       <div
                         key={item.titre}
                         className="flex flex-wrap items-center justify-between gap-2 px-3 py-2"
                       >
                         <span className="font-semibold text-white">{item.titre}</span>
-                        <span className="text-teal-200">{item.date}</span>
+                        <span className="text-sky-200">{item.date}</span>
                       </div>
                     ))}
                   </div>
                 </div>
 
-                <div className="space-y-1.5 rounded-xl border border-amber-300/30 bg-amber-950/20 p-3">
+                <div className="space-y-1.5 rounded-xl border border-amber-300/35 bg-amber-400/15 p-3">
                   <p className="font-extrabold text-amber-200">Primes & surprises</p>
                   <p>• 50 € de gains au gagnant de chaque fin de mois (minimum 3 jeudis / mois).</p>
                   <p>• Un jeudi surprise par mois selon les événements.</p>
                 </div>
 
-                <div className="space-y-1.5 rounded-xl border border-rose-400/30 bg-rose-950/20 p-3">
-                  <p className="font-extrabold text-rose-200">Championnat Inter-Club (4 manches)</p>
-                  <p className="text-slate-300">Meyssac, Les Lotois, Brive et OPC :</p>
-                  <ul className="space-y-0.5 text-slate-200">
+                <div className="space-y-1.5 rounded-xl border border-sky-300/35 bg-sky-400/15 p-3">
+                  <p className="font-extrabold text-sky-100">Championnat Inter-Club (4 manches)</p>
+                  <p className="text-sky-200">Meyssac, Les Lotois, Brive et OPC :</p>
+                  <ul className="space-y-0.5 text-white">
                     {INTERCLUB_MANCHES.map((m) => (
                       <li key={m}>• {m}</li>
                     ))}
@@ -2231,23 +2352,23 @@ export default function App() {
             )}
 
             {sousClub === "esprit" && (
-              <div className="overflow-hidden rounded-3xl border-2 border-cyan-300/40 bg-[#0A1F34]/95 shadow-2xl">
-                <img
+              <div className="overflow-hidden rounded-3xl border-2 border-sky-200/50 bg-[#11448A]/95 shadow-2xl">
+                <ImageClub
                   src={LIENS_CLUB.espritImg}
                   alt="L'esprit Team Gollum — Officiel Poker Club"
-                  className="w-full object-cover"
+                  label="Esprit club"
                 />
               </div>
             )}
 
             {sousClub === "reglement" && (
-              <div className="space-y-3 rounded-2xl border border-slate-700/50 bg-[#0D1B27]/90 p-4 text-xs text-slate-200 backdrop-blur-md">
+              <div className="space-y-3 rounded-2xl border border-sky-200/35 bg-[#103D78]/92 p-4 text-xs text-sky-50 backdrop-blur-md">
                 <div className="flex items-center justify-between gap-2">
                   <div>
-                    <p className="text-sm font-extrabold text-teal-200">
+                    <p className="text-sm font-extrabold text-amber-200">
                       Règlement intérieur — OPC Larche La Feuillade
                     </p>
-                    <p className="text-[11px] text-slate-400">
+                    <p className="text-[11px] text-sky-200">
                       Consultation directe du PDF officiel
                     </p>
                   </div>
@@ -2263,25 +2384,34 @@ export default function App() {
                 <iframe
                   src={LIENS_CLUB.reglementPdf}
                   title="Règlement intérieur OPC 19"
-                  className="h-[420px] w-full rounded-xl border border-slate-700/80 bg-white"
+                  className="h-[420px] w-full rounded-xl border border-sky-300/35 bg-white"
                 />
-                <div className="space-y-1.5 rounded-xl border border-slate-700/70 bg-[#08131D]/85 p-3 leading-relaxed text-slate-300">
+                <div className="space-y-1.5 rounded-xl border border-sky-300/30 bg-[#0A264E]/85 p-3 leading-relaxed text-sky-100">
                   <p className="font-bold text-amber-200">Points clés à retenir</p>
-                  <p>• Adhésion : majeurs non interdits de maison de jeu, validée par le Bureau (journée découverte possible jusqu’à la trêve de Noël).</p>
+                  <p>
+                    • Adhésion : majeurs non interdits de maison de jeu, validée par le Bureau
+                    (journée découverte possible jusqu’à la trêve de Noël).
+                  </p>
                   <p>• Dons AssoConnect : montant libre, définitivement acquis.</p>
-                  <p>• Règles de police : interdiction de fumer, aucune mise en argent, pas de verres sur les tables, fair-play et respect du jeu.</p>
-                  <p>• Championnat CIM : jeudis à partir de 20h (annulé sans membre du Bureau), points selon formule FFPP.</p>
+                  <p>
+                    • Règles de police : interdiction de fumer, aucune mise en argent, pas de verres
+                    sur les tables, fair-play et respect du jeu.
+                  </p>
+                  <p>
+                    • Championnat CIM : jeudis à partir de 20h (annulé sans membre du Bureau),
+                    points selon formule FFPP.
+                  </p>
                 </div>
               </div>
             )}
 
             {sousClub === "boutique" && (
-              <div className="space-y-4 rounded-2xl border border-cyan-300/25 bg-[#0D1B27]/92 p-4 text-xs text-slate-200 shadow-xl backdrop-blur-md">
-                <div className="overflow-hidden rounded-2xl border border-slate-700/70 bg-[#08131D]">
-                  <img
+              <div className="space-y-4 rounded-2xl border border-sky-200/35 bg-[#103D78]/92 p-4 text-xs text-sky-50 shadow-xl backdrop-blur-md">
+                <div className="overflow-hidden rounded-2xl border border-sky-300/35 bg-[#0A264E]">
+                  <ImageClub
                     src={LIENS_CLUB.boutiqueImg}
                     alt="Boutique O.P.C — Collection Officielle Team Gollum"
-                    className="w-full object-cover"
+                    label="Boutique O.P.C"
                   />
                 </div>
 
@@ -2293,7 +2423,7 @@ export default function App() {
                     <button
                       type="button"
                       onClick={copierCommandeBoutique}
-                      className="rounded-lg border border-teal-300/40 bg-teal-400/15 px-3 py-1.5 text-[11px] font-bold text-teal-100 hover:bg-teal-400/25"
+                      className="rounded-lg border border-sky-200/45 bg-sky-400/20 px-3 py-1.5 text-[11px] font-bold text-white hover:bg-sky-400/30"
                     >
                       Copier le récap
                     </button>
@@ -2305,7 +2435,7 @@ export default function App() {
                       onChange={(e) =>
                         setBrouillonCmd((p) => ({ ...p, produit: e.target.value }))
                       }
-                      className="col-span-2 rounded-xl border border-slate-700 bg-[#08131D] px-2.5 py-2 text-xs text-white"
+                      className="col-span-2 rounded-xl border border-sky-300/30 bg-[#0A264E] px-2.5 py-2 text-xs text-white"
                     >
                       {PRODUITS_BOUTIQUE.map((prod) => (
                         <option key={prod} value={prod}>
@@ -2318,7 +2448,7 @@ export default function App() {
                       onChange={(e) =>
                         setBrouillonCmd((p) => ({ ...p, sexe: e.target.value as SexeCommande }))
                       }
-                      className="rounded-xl border border-slate-700 bg-[#08131D] px-2.5 py-2 text-xs text-white"
+                      className="rounded-xl border border-sky-300/30 bg-[#0A264E] px-2.5 py-2 text-xs text-white"
                     >
                       <option value="Homme">Homme</option>
                       <option value="Femme">Femme</option>
@@ -2332,7 +2462,7 @@ export default function App() {
                           taille: e.target.value as TailleCommande,
                         }))
                       }
-                      className="rounded-xl border border-slate-700 bg-[#08131D] px-2.5 py-2 text-xs text-white"
+                      className="rounded-xl border border-sky-300/30 bg-[#0A264E] px-2.5 py-2 text-xs text-white"
                     >
                       {["XS", "S", "M", "L", "XL", "XXL", "Taille unique"].map((t) => (
                         <option key={t} value={t}>
@@ -2354,7 +2484,7 @@ export default function App() {
                           quantite: Math.max(1, Number(e.target.value) || 1),
                         }))
                       }
-                      className="w-24 rounded-xl border border-slate-700 bg-[#08131D] px-3 py-2 text-xs text-white"
+                      className="w-24 rounded-xl border border-sky-300/30 bg-[#0A264E] px-3 py-2 text-xs text-white"
                       placeholder="Qté"
                     />
                     <button
@@ -2366,9 +2496,9 @@ export default function App() {
                     </button>
                   </div>
 
-                  <div className="overflow-x-auto rounded-xl border border-slate-700/80">
+                  <div className="overflow-x-auto rounded-xl border border-sky-300/30">
                     <table className="w-full text-left text-xs">
-                      <thead className="bg-[#08131D] text-slate-300">
+                      <thead className="bg-[#0A264E] text-sky-200">
                         <tr>
                           <th className="px-3 py-2">Produit</th>
                           <th className="px-2 py-2">Sexe</th>
@@ -2377,10 +2507,10 @@ export default function App() {
                           <th className="px-2 py-2 text-right">Action</th>
                         </tr>
                       </thead>
-                      <tbody className="divide-y divide-slate-800 bg-[#0B1926]/80">
+                      <tbody className="divide-y divide-sky-300/15 bg-[#0D3366]/85">
                         {lignesCommande.length === 0 ? (
                           <tr>
-                            <td colSpan={5} className="px-3 py-4 text-center text-slate-400">
+                            <td colSpan={5} className="px-3 py-4 text-center text-sky-200">
                               Aucun article sélectionné.
                             </td>
                           </tr>
@@ -2388,16 +2518,16 @@ export default function App() {
                           lignesCommande.map((l) => (
                             <tr key={l.id}>
                               <td className="px-3 py-2 font-semibold text-white">{l.produit}</td>
-                              <td className="px-2 py-2 text-slate-300">{l.sexe}</td>
-                              <td className="px-2 py-2 text-teal-200">{l.taille}</td>
-                              <td className="px-2 py-2 text-center font-bold text-amber-200">
+                              <td className="px-2 py-2 text-sky-100">{l.sexe}</td>
+                              <td className="px-2 py-2 text-amber-200">{l.taille}</td>
+                              <td className="px-2 py-2 text-center font-bold text-white">
                                 {l.quantite}
                               </td>
                               <td className="px-2 py-2 text-right">
                                 <button
                                   type="button"
                                   onClick={() => supprimerLigneBoutique(l.id)}
-                                  className="rounded bg-rose-500/20 px-2 py-1 text-[11px] font-bold text-rose-200 hover:bg-rose-500/30"
+                                  className="rounded bg-rose-500/30 px-2 py-1 text-[11px] font-bold text-rose-100 hover:bg-rose-500/40"
                                 >
                                   Retirer
                                 </button>
@@ -2416,45 +2546,56 @@ export default function App() {
               <div className="space-y-3 text-xs">
                 {[
                   {
-                    titre: "Facebook — Officiel Poker Club (since 2009)",
+                    cle: "facebook" as CleMarque,
+                    nom: "Facebook",
+                    sousTitre: "Officiel Poker Club (since 2009)",
                     desc: "Actualités, photos des tournois du jeudi, annonces de manches et souvenirs de la Team Gollum.",
                     url: LIENS_CLUB.facebook,
-                    cta: "Ouvrir Facebook",
+                    cta: "Ouvrir le fil",
                   },
                   {
-                    titre: "Instagram — @opcteamgollum",
+                    cle: "instagram" as CleMarque,
+                    nom: "Instagram",
+                    sousTitre: "@opcteamgollum",
                     desc: "Formats courts, ambiances de table, sorties casino et coulisses du club.",
                     url: LIENS_CLUB.instagram,
-                    cta: "Ouvrir Instagram",
+                    cta: "Voir les posts",
                   },
                   {
-                    titre: "AssoConnect — Adhésion saison 2026-2027",
+                    cle: "assoconnect" as CleMarque,
+                    nom: "AssoConnect",
+                    sousTitre: "Adhésion saison 2026-2027",
                     desc: "Formulaire officiel d'adhésion et suivi administratif du club OPC 19.",
                     url: LIENS_CLUB.assoconnect,
-                    cta: "Accéder à AssoConnect",
+                    cta: "Accéder à l'adhésion",
                   },
                 ].map((item) => (
-                  <div
-                    key={item.titre}
-                    className="space-y-2 rounded-2xl border border-slate-700/50 bg-[#0D1B27]/90 p-4 backdrop-blur-md"
+                  <a
+                    key={item.nom}
+                    href={item.url}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="flex items-start gap-3.5 rounded-2xl border border-sky-200/35 bg-[#103D78]/90 p-4 shadow-lg backdrop-blur-md transition hover:border-amber-300/60 hover:brightness-105"
                   >
-                    <p className="text-sm font-extrabold text-white">{item.titre}</p>
-                    <p className="leading-relaxed text-slate-300">{item.desc}</p>
-                    <a
-                      href={item.url}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="inline-block rounded-xl border border-teal-300/40 bg-teal-400/15 px-3 py-2 font-bold text-teal-100 hover:bg-teal-400/25"
-                    >
-                      {item.cta} →
-                    </a>
-                  </div>
+                    <LogoMarque cle={item.cle} nom={item.nom} />
+                    <div className="min-w-0 flex-1 space-y-1">
+                      <div className="flex items-center justify-between gap-2">
+                        <p className="text-sm font-black text-white">{item.nom}</p>
+                        <span className="rounded-full bg-amber-300/20 px-2.5 py-0.5 text-[10px] font-bold text-amber-200">
+                          {item.cta} →
+                        </span>
+                      </div>
+                      <p className="text-[11px] font-semibold text-sky-200">{item.sousTitre}</p>
+                      <p className="leading-relaxed text-sky-50">{item.desc}</p>
+                    </div>
+                  </a>
                 ))}
 
-                <div className="space-y-1.5 rounded-2xl border border-slate-700/50 bg-[#0D1B27]/90 p-4 backdrop-blur-md">
+                <div className="space-y-1.5 rounded-2xl border border-sky-200/30 bg-[#103D78]/88 p-4 backdrop-blur-md">
                   <p className="text-sm font-extrabold text-amber-200">Articles & revues de presse</p>
-                  <p className="text-slate-400">
-                    Les liens d’articles locaux (presse régionale, interclubs, reportages) pourront être ajoutés ici au fil de la saison.
+                  <p className="text-sky-100">
+                    Les liens d’articles locaux (presse régionale, interclubs, reportages) pourront
+                    être ajoutés ici au fil de la saison.
                   </p>
                 </div>
               </div>
@@ -2462,38 +2603,41 @@ export default function App() {
 
             {sousClub === "partenaires" &&
               PARTENAIRES_CLUB.map((p) => (
-                <div
+                <a
                   key={p.nom}
-                  className="space-y-2 rounded-2xl border border-slate-700/50 bg-[#0D1B27]/88 p-4 text-xs shadow-md backdrop-blur-md"
+                  href={p.url}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="flex items-start gap-3.5 rounded-2xl border border-sky-200/35 bg-[#103D78]/90 p-4 text-xs shadow-lg backdrop-blur-md transition hover:border-amber-300/60 hover:brightness-105"
                 >
-                  <div className="flex justify-between gap-2">
-                    <h2 className="font-extrabold text-white">{p.nom}</h2>
-                    <span className="text-amber-200">{p.role}</span>
+                  <LogoMarque cle={p.cle} nom={p.nom} />
+                  <div className="min-w-0 flex-1 space-y-1.5">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <h2 className="text-sm font-black text-white">{p.nom}</h2>
+                      <span className="rounded-full bg-sky-400/20 px-2.5 py-0.5 text-[10px] font-bold text-amber-200">
+                        {p.role}
+                      </span>
+                    </div>
+                    <p className="leading-relaxed text-sky-50">{p.description}</p>
+                    <span className="inline-block pt-0.5 font-extrabold text-amber-200">
+                      {p.cta} →
+                    </span>
                   </div>
-                  <p className="leading-relaxed text-slate-300">{p.description}</p>
-                  <a
-                    href={p.url}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="inline-block rounded-xl border border-teal-300/35 bg-teal-400/15 px-3 py-2 font-bold text-teal-100 transition hover:bg-teal-400/25"
-                  >
-                    {p.cta} →
-                  </a>
-                </div>
+                </a>
               ))}
           </section>
         )}
 
         {modeSession !== "inscription" && onglet === "profil" && profilAuth && (
           <div className="space-y-3">
-            <section className="space-y-3 rounded-2xl border border-slate-700/50 bg-[#0D1B27]/85 p-4 text-xs text-slate-300 backdrop-blur-md">
+            <section className="space-y-3 rounded-2xl border border-sky-200/30 bg-[#103D78]/88 p-4 text-xs text-sky-50 backdrop-blur-md">
               <div className="flex items-center justify-between">
                 <h1 className="text-base font-extrabold text-white">Mon profil</h1>
                 {!editionProfil && (
                   <button
                     type="button"
                     onClick={() => setEditionProfil(true)}
-                    className="rounded-lg bg-teal-300 px-3 py-1.5 font-bold text-slate-950"
+                    className="rounded-lg bg-amber-300 px-3 py-1.5 font-bold text-slate-950"
                   >
                     Modifier
                   </button>
@@ -2506,25 +2650,25 @@ export default function App() {
                       placeholder="Prénom"
                       value={formProfil.prenom}
                       onChange={(e) => setFormProfil({ ...formProfil, prenom: e.target.value })}
-                      className="rounded-xl border border-slate-700 bg-[#08131D] px-3 py-2 text-sm text-white"
+                      className="rounded-xl border border-sky-300/30 bg-[#0A264E] px-3 py-2 text-sm text-white"
                     />
                     <input
                       placeholder="Nom"
                       value={formProfil.nom}
                       onChange={(e) => setFormProfil({ ...formProfil, nom: e.target.value })}
-                      className="rounded-xl border border-slate-700 bg-[#08131D] px-3 py-2 text-sm text-white"
+                      className="rounded-xl border border-sky-300/30 bg-[#0A264E] px-3 py-2 text-sm text-white"
                     />
                     <input
                       placeholder="Pseudo"
                       value={formProfil.pseudo}
                       onChange={(e) => setFormProfil({ ...formProfil, pseudo: e.target.value })}
-                      className="rounded-xl border border-slate-700 bg-[#08131D] px-3 py-2 text-sm text-white"
+                      className="rounded-xl border border-sky-300/30 bg-[#0A264E] px-3 py-2 text-sm text-white"
                     />
                     <input
                       placeholder="Téléphone"
                       value={formProfil.telephone}
                       onChange={(e) => setFormProfil({ ...formProfil, telephone: e.target.value })}
-                      className="rounded-xl border border-slate-700 bg-[#08131D] px-3 py-2 text-sm text-white"
+                      className="rounded-xl border border-sky-300/30 bg-[#0A264E] px-3 py-2 text-sm text-white"
                     />
                   </div>
                   <div className="flex gap-2">
@@ -2538,7 +2682,7 @@ export default function App() {
                     <button
                       type="button"
                       onClick={() => setEditionProfil(false)}
-                      className="rounded-xl bg-slate-800 px-4 py-2.5 text-sm font-bold text-slate-200"
+                      className="rounded-xl bg-[#194E94] px-4 py-2.5 text-sm font-bold text-white"
                     >
                       Annuler
                     </button>
@@ -2560,32 +2704,32 @@ export default function App() {
               )}
             </section>
 
-            <section className="space-y-3 rounded-2xl border border-teal-400/25 bg-[#0D1B27]/88 p-4 text-xs text-slate-200 backdrop-blur-md">
+            <section className="space-y-3 rounded-2xl border border-sky-200/35 bg-[#103D78]/90 p-4 text-xs text-sky-50 backdrop-blur-md">
               <div className="flex items-center justify-between">
                 <h2 className="text-sm font-extrabold text-amber-200">
                   📊 Récapitulatif des performances
                 </h2>
-                <span className="text-[11px] text-teal-300">
+                <span className="text-[11px] text-sky-200">
                   {recapJoueur.nbEpreuvesEngagees} épreuve(s) active(s)
                 </span>
               </div>
 
               <div className="grid grid-cols-3 gap-2 text-center">
-                <div className="rounded-xl border border-slate-700/70 bg-[#08131D] p-2.5">
-                  <p className="text-[10px] text-slate-400">Rang Jeudi</p>
+                <div className="rounded-xl border border-sky-300/25 bg-[#0A264E] p-2.5">
+                  <p className="text-[10px] text-sky-300">Rang Jeudi</p>
                   <p className="mt-0.5 text-sm font-black text-white">
                     {recapJoueur.rangJeudi ? `#${recapJoueur.rangJeudi}` : "—"}
                   </p>
                 </div>
-                <div className="rounded-xl border border-slate-700/70 bg-[#08131D] p-2.5">
-                  <p className="text-[10px] text-slate-400">Pts soirée</p>
+                <div className="rounded-xl border border-sky-300/25 bg-[#0A264E] p-2.5">
+                  <p className="text-[10px] text-sky-300">Pts soirée</p>
                   <p className="mt-0.5 text-sm font-black text-amber-200">
                     {recapJoueur.pointsJeudi}
                   </p>
                 </div>
-                <div className="rounded-xl border border-slate-700/70 bg-[#08131D] p-2.5">
-                  <p className="text-[10px] text-slate-400">Max Gachette</p>
-                  <p className="mt-0.5 text-sm font-black text-teal-200">
+                <div className="rounded-xl border border-sky-300/25 bg-[#0A264E] p-2.5">
+                  <p className="text-[10px] text-sky-300">Max Gachette</p>
+                  <p className="mt-0.5 text-sm font-black text-sky-100">
                     {recapJoueur.meilleurStackSorti > 0
                       ? recapJoueur.meilleurStackSorti.toLocaleString("fr-FR")
                       : "—"}
@@ -2593,11 +2737,11 @@ export default function App() {
                 </div>
               </div>
 
-              <div className="divide-y divide-slate-800 rounded-xl border border-slate-700/70 bg-[#08131D]/80">
+              <div className="divide-y divide-sky-300/15 rounded-xl border border-sky-300/25 bg-[#0A264E]/85">
                 {recapJoueur.epreuves.map((ep) => (
                   <div key={ep.id} className="flex items-center justify-between gap-2 px-3 py-2">
                     <span className="font-semibold text-white">{ep.titre}</span>
-                    <span className="shrink-0 rounded-full bg-slate-800 px-2.5 py-0.5 text-[11px] text-teal-200">
+                    <span className="shrink-0 rounded-full bg-[#194E94] px-2.5 py-0.5 text-[11px] text-sky-100">
                       {ep.etat}
                     </span>
                   </div>
@@ -2635,13 +2779,13 @@ export default function App() {
               onCopierLien={copierLienInscription}
             />
 
-            <section className="space-y-2.5 rounded-2xl border border-amber-300/30 bg-[#0D1B27]/92 p-4 text-xs text-slate-200 backdrop-blur-md">
+            <section className="space-y-2.5 rounded-2xl border border-amber-300/35 bg-[#103D78]/92 p-4 text-xs text-sky-50 backdrop-blur-md">
               <div className="flex items-center justify-between gap-2">
                 <div>
                   <h2 className="text-sm font-extrabold text-amber-200">
                     🔒 Statuts officiels (PDF lecture seule)
                   </h2>
-                  <p className="text-[11px] text-slate-400">
+                  <p className="text-[11px] text-sky-200">
                     Gestion simplifiée : fichier figé en lecture seule côté Bureau.
                   </p>
                 </div>
@@ -2649,7 +2793,7 @@ export default function App() {
                   <button
                     type="button"
                     onClick={() => setAfficherStatutsBureau((v) => !v)}
-                    className="rounded-lg border border-slate-600 bg-slate-800 px-3 py-1.5 font-bold text-white"
+                    className="rounded-lg border border-sky-200/35 bg-[#194E94] px-3 py-1.5 font-bold text-white"
                   >
                     {afficherStatutsBureau ? "Masquer" : "Aperçu"}
                   </button>
@@ -2667,7 +2811,7 @@ export default function App() {
                 <iframe
                   src={LIENS_CLUB.statutsPdf}
                   title="Statuts OPC 19 (lecture seule)"
-                  className="h-[380px] w-full rounded-xl border border-slate-700/80 bg-white"
+                  className="h-[380px] w-full rounded-xl border border-sky-300/35 bg-white"
                 />
               )}
             </section>
@@ -2675,7 +2819,7 @@ export default function App() {
         )}
       </main>
 
-      <nav className="fixed inset-x-0 bottom-0 z-30 border-t border-teal-400/15 bg-[#091520]/95 backdrop-blur-md">
+      <nav className="fixed inset-x-0 bottom-0 z-30 border-t border-sky-300/25 bg-[#0C3469]/95 backdrop-blur-md">
         <div
           className={`mx-auto grid max-w-xl text-[10px] font-semibold ${
             estBureau ? "grid-cols-6" : "grid-cols-5"
@@ -2697,7 +2841,7 @@ export default function App() {
                 type="button"
                 onClick={() => changerOnglet(k as Onglet)}
                 className={`relative flex flex-col items-center justify-center gap-0.5 py-2.5 transition ${
-                  actif ? "text-teal-300" : "text-slate-400 hover:text-slate-200"
+                  actif ? "text-amber-300" : "text-sky-200/80 hover:text-white"
                 }`}
               >
                 <span className="text-sm leading-none">{icone}</span>
@@ -2705,7 +2849,7 @@ export default function App() {
                 {count > 0 && (
                   <span
                     className={`absolute right-2 top-1.5 flex h-4 min-w-4 items-center justify-center rounded-full px-1 text-[9px] font-black text-white ${
-                      k === "bureau" ? "bg-rose-500" : "bg-violet-500"
+                      k === "bureau" ? "bg-rose-500" : "bg-amber-400 text-slate-950"
                     }`}
                   >
                     {count > 99 ? "99+" : count}
