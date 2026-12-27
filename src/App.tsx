@@ -173,11 +173,11 @@ const FOND_PAR_ONGLET: Record<Onglet, string> = {
   classements:
     "linear-gradient(180deg, rgba(24,25,36,0.80), rgba(11,15,24,0.93)), url('/fond-opc.jpg')",
   club:
-    "linear-gradient(180deg, rgba(35,24,18,0.78), rgba(15,18,26,0.92)), url('/fond-opc.jpg')",
+    "radial-gradient(circle at 50% 45%, rgba(10,24,42,0.92) 0%, rgba(18,36,58,0.72) 52%, rgba(238,235,229,0.88) 100%)",
   profil:
     "linear-gradient(180deg, rgba(16,22,38,0.80), rgba(9,13,24,0.93)), url('/fond-opc.jpg')",
   bureau:
-    "linear-gradient(180deg, rgba(32,25,13,0.82), rgba(12,13,18,0.94)), url('/fond-opc.jpg')",
+    "radial-gradient(circle at 50% 45%, rgba(9,22,39,0.94) 0%, rgba(16,33,54,0.76) 54%, rgba(238,235,229,0.88) 100%)",
 };
 
 const PROFIL_SELECT =
@@ -1161,7 +1161,10 @@ export default function App() {
     return (
       <div
         className="flex min-h-screen flex-col justify-between bg-cover bg-center bg-fixed text-slate-100 transition-[background-image] duration-500"
-        style={{ backgroundImage: FOND_PAR_ONGLET.accueil }}
+        style={{
+          backgroundImage:
+            "radial-gradient(circle at 50% 28%, rgba(10,30,52,0.86) 0%, rgba(14,34,58,0.72) 55%, rgba(238,235,229,0.92) 100%)",
+        }}
       >
         <header className="flex items-center justify-between border-b border-cyan-400/15 bg-[#091520]/85 px-4 py-3 backdrop-blur-md">
           <div className="flex items-center gap-3">
@@ -1186,40 +1189,57 @@ export default function App() {
           </div>
         )}
 
-        <main className="mx-auto flex w-full max-w-md flex-1 flex-col items-center justify-center px-4 py-10 text-center">
-          <BandeauOfficielPokerClub />
-          <div className="w-full space-y-5 rounded-3xl border border-teal-400/25 bg-[#0C1D2B]/80 p-6 shadow-2xl backdrop-blur-md">
-            <img
-              src="/opc-badge.png"
-              alt="Badge OPC 19"
-              className="mx-auto h-28 w-28 rounded-full border-2 border-teal-300/60 object-cover shadow-xl"
+        <main className="mx-auto flex w-full max-w-md flex-1 flex-col items-center justify-center px-4 py-8 text-center">
+          <div className="relative w-full overflow-hidden rounded-3xl border border-cyan-300/30 bg-[#081523] p-6 shadow-2xl">
+            <div
+              className="pointer-events-none absolute inset-x-0 top-0 h-56 bg-cover bg-center opacity-85"
+              style={{
+                backgroundImage:
+                  "linear-gradient(180deg, rgba(8,21,35,0.18) 0%, rgba(8,21,35,0.96) 100%), url('/fond-connexion-opc.jpg')",
+              }}
             />
-            <div className="space-y-1">
-              <h1 className="text-xl font-black tracking-wide text-white">OPC 19 • TEAM GOLLUM</h1>
-              <p className="text-xs text-slate-300">
-                Connecte-toi ou crée ton compte pour rejoindre la table.
-              </p>
-            </div>
-            <div className="grid grid-cols-2 gap-2.5 pt-1">
-              <button
-                type="button"
-                onClick={() => ouvrirAuth("connexion")}
-                className="rounded-xl bg-amber-300 px-4 py-3 text-sm font-extrabold text-slate-950 shadow-md shadow-amber-400/15 transition hover:bg-amber-200"
-              >
-                Connexion
-              </button>
-              <button
-                type="button"
-                onClick={() => ouvrirAuth("inscription")}
-                className="rounded-xl border border-teal-300/40 bg-teal-400/15 px-4 py-3 text-sm font-bold text-teal-100 transition hover:bg-teal-400/25"
-              >
-                Créer un compte
-              </button>
+            <div className="relative z-10 space-y-5">
+              <div className="pt-2">
+                <p className="bg-gradient-to-b from-white via-cyan-100 to-amber-200 bg-clip-text text-3xl font-black italic tracking-wide text-transparent drop-shadow">
+                  OFFICIEL POKER CLUB
+                </p>
+                <p className="mt-1 text-xs font-bold tracking-[0.22em] text-cyan-200/90">
+                  TEAM GOLLUM • 19
+                </p>
+              </div>
+
+              <img
+                src="/opc-badge.png"
+                alt="Badge OPC 19"
+                className="mx-auto h-24 w-24 rounded-full border-2 border-amber-300/70 object-cover shadow-xl"
+              />
+
+              <div className="space-y-2.5 rounded-2xl border border-white/15 bg-[#0B1C2D]/80 p-4 backdrop-blur-md">
+                <p className="text-xs text-slate-200">
+                  Connecte-toi ou crée ton compte pour rejoindre la table.
+                </p>
+                <div className="grid grid-cols-2 gap-2.5 pt-1">
+                  <button
+                    type="button"
+                    onClick={() => ouvrirAuth("connexion")}
+                    className="rounded-xl bg-gradient-to-b from-amber-200 to-amber-400 px-4 py-3 text-sm font-extrabold text-slate-950 shadow-md transition hover:brightness-105"
+                  >
+                    Connexion
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => ouvrirAuth("inscription")}
+                    className="rounded-xl border border-cyan-300/40 bg-cyan-400/15 px-4 py-3 text-sm font-bold text-cyan-100 transition hover:bg-cyan-400/25"
+                  >
+                    Créer un compte
+                  </button>
+                </div>
+              </div>
             </div>
           </div>
         </main>
 
-        <footer className="py-3 text-center text-[11px] text-slate-400">
+        <footer className="py-3 text-center text-[11px] text-slate-700">
           Association Officiel Poker Club • Corrèze (19)
         </footer>
 
@@ -1733,8 +1753,8 @@ export default function App() {
 
         {aAccesClub && onglet === "club" && (
           <section className="space-y-4">
-            <div className="rounded-2xl border border-amber-300/20 bg-gradient-to-br from-[#231B16]/90 to-[#111E2B]/90 p-4 shadow-lg backdrop-blur-md">
-              <p className="text-xs font-bold uppercase tracking-wider text-amber-200">
+            <div className="rounded-2xl border border-cyan-300/25 bg-gradient-to-br from-[#0F243B]/92 to-[#091522]/92 p-4 shadow-lg backdrop-blur-md">
+              <p className="text-xs font-bold uppercase tracking-wider text-cyan-200">
                 ☕ Le Salon de la Team Gollum
               </p>
               <p className="mt-1 text-xs leading-relaxed text-slate-200">
@@ -1755,7 +1775,7 @@ export default function App() {
                   className={`rounded-full px-3.5 py-1.5 text-xs font-bold transition ${
                     sousClub === k
                       ? "bg-amber-300 text-slate-950 shadow-sm"
-                      : "border border-slate-700/60 bg-[#0D1B27]/80 text-slate-200"
+                      : "border border-slate-700/60 bg-[#0D1B27]/85 text-slate-200"
                   }`}
                 >
                   {l}
@@ -1767,7 +1787,7 @@ export default function App() {
               <div className="space-y-3">
                 <form
                   onSubmit={publierMessageClub}
-                  className="space-y-2.5 rounded-2xl border border-amber-300/20 bg-[#0D1B27]/85 p-4 shadow-lg backdrop-blur-md"
+                  className="space-y-2.5 rounded-2xl border border-cyan-300/20 bg-[#0D1B27]/88 p-4 shadow-lg backdrop-blur-md"
                 >
                   <div className="flex flex-wrap gap-1.5">
                     {(["discussion", "tournoi_voisin", "bon_plan"] as CategorieDiscussion[]).map(
@@ -1830,7 +1850,7 @@ export default function App() {
                     Chargement du salon...
                   </p>
                 ) : messagesClub.length === 0 ? (
-                  <div className="rounded-2xl border border-dashed border-slate-700/80 bg-[#0D1B27]/50 p-6 text-center text-xs text-slate-300">
+                  <div className="rounded-2xl border border-dashed border-slate-700/80 bg-[#0D1B27]/60 p-6 text-center text-xs text-slate-300">
                     Le salon est tout calme — lance la première discussion !
                   </div>
                 ) : (
@@ -1839,7 +1859,7 @@ export default function App() {
                     return (
                       <article
                         key={m.id}
-                        className="space-y-2 rounded-2xl border border-slate-700/50 bg-[#0D1B27]/85 p-4 text-xs shadow-md backdrop-blur-md"
+                        className="space-y-2 rounded-2xl border border-slate-700/50 bg-[#0D1B27]/88 p-4 text-xs shadow-md backdrop-blur-md"
                       >
                         <div className="flex flex-wrap items-center justify-between gap-2">
                           <div className="flex items-center gap-2">
@@ -1910,7 +1930,7 @@ export default function App() {
               PARTENAIRES_CLUB.map((p) => (
                 <div
                   key={p.nom}
-                  className="space-y-2 rounded-2xl border border-slate-700/50 bg-[#0D1B27]/85 p-4 text-xs shadow-md backdrop-blur-md"
+                  className="space-y-2 rounded-2xl border border-slate-700/50 bg-[#0D1B27]/88 p-4 text-xs shadow-md backdrop-blur-md"
                 >
                   <div className="flex justify-between gap-2">
                     <h2 className="font-extrabold text-white">{p.nom}</h2>
@@ -1929,7 +1949,7 @@ export default function App() {
               ))}
 
             {sousClub === "reglement" && (
-              <div className="space-y-2 rounded-2xl border border-slate-700/50 bg-[#0D1B27]/85 p-4 text-xs leading-relaxed text-slate-200 backdrop-blur-md">
+              <div className="space-y-2 rounded-2xl border border-slate-700/50 bg-[#0D1B27]/88 p-4 text-xs leading-relaxed text-slate-200 backdrop-blur-md">
                 <p className="font-extrabold text-teal-200">L’esprit Officiel Poker Club</p>
                 <p>
                   Bonne humeur, fair-play, ponctualité le jeudi soir et respect des décisions de table. Ici on joue sérieux sans jamais se prendre au sérieux.
