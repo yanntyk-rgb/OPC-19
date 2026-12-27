@@ -5,6 +5,7 @@ import {
   useRef,
   useState,
   type ChangeEvent,
+  type FormEvent,
   type SyntheticEvent,
 } from "react";
 import {
@@ -173,11 +174,11 @@ const FOND_PAR_ONGLET: Record<Onglet, string> = {
   classements:
     "linear-gradient(180deg, rgba(24,25,36,0.80), rgba(11,15,24,0.93)), url('/fond-opc.jpg')",
   club:
-    "radial-gradient(circle at 50% 45%, rgba(10,24,42,0.92) 0%, rgba(18,36,58,0.72) 52%, rgba(238,235,229,0.88) 100%)",
+    "radial-gradient(ellipse 78% 68% at 50% 46%, #0B2138 0%, #153454 48%, #DCE2E8 82%, #F3F1EC 100%)",
   profil:
     "linear-gradient(180deg, rgba(16,22,38,0.80), rgba(9,13,24,0.93)), url('/fond-opc.jpg')",
   bureau:
-    "radial-gradient(circle at 50% 45%, rgba(9,22,39,0.94) 0%, rgba(16,33,54,0.76) 54%, rgba(238,235,229,0.88) 100%)",
+    "radial-gradient(ellipse 78% 68% at 50% 46%, #091E34 0%, #122E4B 50%, #DCE2E8 84%, #F3F1EC 100%)",
 };
 
 const PROFIL_SELECT =
@@ -251,6 +252,198 @@ function BandeauOfficielPokerClub() {
           OFFICIEL POKER CLUB
         </p>
       </div>
+    </div>
+  );
+}
+
+function EcranConnexionDirect({
+  onNotifier,
+  onOuvrirInscriptionModal,
+}: {
+  onNotifier: (msg: string) => void;
+  onOuvrirInscriptionModal: () => void;
+}) {
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
+  const [afficherMdp, setAfficherMdp] = useState(false);
+  const [chargement, setChargement] = useState(false);
+  const [erreur, setErreur] = useState<string | null>(null);
+  const [info, setInfo] = useState<string | null>(null);
+
+  const soumettreConnexion = async (e: FormEvent) => {
+    e.preventDefault();
+    setErreur(null);
+    setInfo(null);
+    setChargement(true);
+
+    const { error } = await supabase.auth.signInWithPassword({
+      email: email.trim(),
+      password,
+    });
+
+    setChargement(false);
+    if (error) {
+      setErreur(`Connexion impossible : ${error.message}`);
+      return;
+    }
+    onNotifier("Connexion réussie.");
+  };
+
+  const resetMotDePasse = async () => {
+    setErreur(null);
+    setInfo(null);
+    if (!email.trim()) {
+      setErreur("Saisis ton adresse e-mail avant de demander la réinitialisation.");
+      return;
+    }
+    setChargement(true);
+    const { error } = await supabase.auth.resetPasswordForEmail(email.trim(), {
+      redirectTo: window.location.origin,
+    });
+    setChargement(false);
+    if (error) {
+      setErreur(`Erreur : ${error.message}`);
+      return;
+    }
+    setInfo("Lien de réinitialisation envoyé si le compte existe.");
+  };
+
+  return (
+    <div
+      className="relative flex min-h-screen flex-col justify-between overflow-hidden text-slate-900"
+      style={{
+        background:
+          "linear-gradient(180deg, #F4F2ED 0%, #E7ECF2 20%, #0A2038 46%, #071729 68%, #E7ECF2 90%, #F4F2ED 100%)",
+      }}
+    >
+      {/* Visuel des yeux / as de pique en fond */}
+      <div
+        className="pointer-events-none absolute inset-x-0 top-14 h-[520px] bg-cover bg-center"
+        style={{
+          backgroundImage:
+            "linear-gradient(180deg, #F3F1EC 0%, rgba(10,32,56,0.08) 18%, rgba(7,23,41,0.42) 68%, rgba(7,23,41,0.96) 100%), url('/fond-connexion-opc.jpg'), url('/les%20yeux%20de%20l%27opc.webp')",
+        }}
+      />
+
+      <header className="relative z-10 flex items-center justify-between border-b border-white/15 bg-[#091520]/80 px-4 py-3 text-slate-100 backdrop-blur-md">
+        <div className="flex items-center gap-3">
+          <img
+            src="/opc-badge.png"
+            alt="Logo OPC 19"
+            className="h-9 w-9 rounded-full border border-cyan-300/50 object-cover"
+          />
+          <div>
+            <p className="text-xs font-black tracking-wide">OPC 19 • TEAM GOLLUM</p>
+            <p className="text-[10px] text-cyan-300">Espace réservé aux membres</p>
+          </div>
+        </div>
+      </header>
+
+      <main className="relative z-10 mx-auto flex w-full max-w-sm flex-1 flex-col items-center justify-between px-4 py-6 text-center">
+        <div className="pt-2">
+          <h1
+            className="text-3xl font-black italic uppercase leading-none tracking-wide text-white sm:text-4xl"
+            style={{
+              textShadow:
+                "0 2px 0 #1e3a5f, 0 6px 24px rgba(0,0,0,0.65), 0 0 18px rgba(125,211,252,0.45)",
+            }}
+          >
+            OFFICIEL
+            <br />
+            POKER CLUB
+          </h1>
+          <p className="mt-2 text-xs font-extrabold tracking-[0.26em] text-white drop-shadow">
+            TEAM GOLLUM • 19
+          </p>
+        </div>
+
+        <form
+          onSubmit={soumettreConnexion}
+          className="mt-44 w-full space-y-3.5 rounded-3xl border border-white/25 bg-[#12263A]/82 p-5 text-left text-slate-100 shadow-2xl backdrop-blur-md"
+        >
+          <p className="text-center text-sm font-black tracking-[0.14em] text-white">
+            ♠️ CONNEXION
+          </p>
+
+          <div>
+            <label className="mb-1 block text-xs font-semibold text-slate-200">
+              Adresse e-mail
+            </label>
+            <input
+              type="email"
+              required
+              value={email}
+              onChange={(e) => setEmail(e.target.value)}
+              placeholder="prenom.nom@exemple.com"
+              className="w-full rounded-xl border border-white/25 bg-[#0B1B2B]/80 px-3.5 py-2.5 text-sm text-white placeholder:text-slate-400 outline-none focus:border-amber-300"
+            />
+          </div>
+
+          <div>
+            <label className="mb-1 block text-xs font-semibold text-slate-200">
+              Mot de passe
+            </label>
+            <div className="relative">
+              <input
+                type={afficherMdp ? "text" : "password"}
+                required
+                minLength={6}
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+                placeholder="••••••••"
+                className="w-full rounded-xl border border-white/25 bg-[#0B1B2B]/80 py-2.5 pl-3.5 pr-16 text-sm text-white placeholder:text-slate-400 outline-none focus:border-amber-300"
+              />
+              <button
+                type="button"
+                onClick={() => setAfficherMdp((v) => !v)}
+                className="absolute right-2.5 top-1/2 -translate-y-1/2 rounded-lg px-2 py-1 text-xs font-semibold text-slate-200 hover:bg-white/10"
+              >
+                {afficherMdp ? "Masquer" : "Voir"}
+              </button>
+            </div>
+            <div className="mt-1.5 flex justify-end">
+              <button
+                type="button"
+                onClick={resetMotDePasse}
+                className="text-[11px] font-medium text-slate-200 underline-offset-2 hover:text-amber-200 hover:underline"
+              >
+                Mot de passe oublié ?
+              </button>
+            </div>
+          </div>
+
+          {erreur && (
+            <p className="rounded-xl border border-rose-400/40 bg-rose-950/70 px-3 py-2 text-xs text-rose-200">
+              {erreur}
+            </p>
+          )}
+          {info && (
+            <p className="rounded-xl border border-emerald-400/40 bg-emerald-950/70 px-3 py-2 text-xs text-emerald-200">
+              {info}
+            </p>
+          )}
+
+          <button
+            type="submit"
+            disabled={chargement}
+            className="w-full rounded-xl bg-gradient-to-b from-[#F5D076] via-[#E5B44C] to-[#C88E26] py-3 text-sm font-black text-slate-950 shadow-lg shadow-amber-950/40 transition hover:brightness-105 disabled:opacity-60"
+          >
+            {chargement ? "Connexion..." : "Se connecter"}
+          </button>
+
+          <button
+            type="button"
+            onClick={onOuvrirInscriptionModal}
+            className="w-full rounded-xl border border-white/25 bg-white/10 py-2.5 text-xs font-bold text-slate-100 transition hover:bg-white/15"
+          >
+            Créer un compte / Devenir membre
+          </button>
+        </form>
+      </main>
+
+      <footer className="relative z-10 py-3 text-center text-[11px] font-medium text-slate-700">
+        Association Officiel Poker Club • Corrèze (19) • Team Gollum
+      </footer>
     </div>
   );
 }
@@ -1159,27 +1352,7 @@ export default function App() {
 
   if (!verificationSession && !estConnecte && !lienInscriptionInitial) {
     return (
-      <div
-        className="flex min-h-screen flex-col justify-between bg-cover bg-center bg-fixed text-slate-100 transition-[background-image] duration-500"
-        style={{
-          backgroundImage:
-            "radial-gradient(circle at 50% 28%, rgba(10,30,52,0.86) 0%, rgba(14,34,58,0.72) 55%, rgba(238,235,229,0.92) 100%)",
-        }}
-      >
-        <header className="flex items-center justify-between border-b border-cyan-400/15 bg-[#091520]/85 px-4 py-3 backdrop-blur-md">
-          <div className="flex items-center gap-3">
-            <img
-              src="/opc-badge.png"
-              alt="Logo OPC 19"
-              className="h-10 w-10 rounded-full border border-cyan-300/50 object-cover shadow-md"
-            />
-            <div>
-              <p className="text-sm font-black tracking-wide">OPC 19 • TEAM GOLLUM</p>
-              <p className="text-[11px] text-teal-300">Espace réservé aux membres</p>
-            </div>
-          </div>
-        </header>
-
+      <>
         {message && (
           <div
             role="status"
@@ -1188,61 +1361,10 @@ export default function App() {
             {message}
           </div>
         )}
-
-        <main className="mx-auto flex w-full max-w-md flex-1 flex-col items-center justify-center px-4 py-8 text-center">
-          <div className="relative w-full overflow-hidden rounded-3xl border border-cyan-300/30 bg-[#081523] p-6 shadow-2xl">
-            <div
-              className="pointer-events-none absolute inset-x-0 top-0 h-56 bg-cover bg-center opacity-85"
-              style={{
-                backgroundImage:
-                  "linear-gradient(180deg, rgba(8,21,35,0.18) 0%, rgba(8,21,35,0.96) 100%), url('/fond-connexion-opc.jpg')",
-              }}
-            />
-            <div className="relative z-10 space-y-5">
-              <div className="pt-2">
-                <p className="bg-gradient-to-b from-white via-cyan-100 to-amber-200 bg-clip-text text-3xl font-black italic tracking-wide text-transparent drop-shadow">
-                  OFFICIEL POKER CLUB
-                </p>
-                <p className="mt-1 text-xs font-bold tracking-[0.22em] text-cyan-200/90">
-                  TEAM GOLLUM • 19
-                </p>
-              </div>
-
-              <img
-                src="/opc-badge.png"
-                alt="Badge OPC 19"
-                className="mx-auto h-24 w-24 rounded-full border-2 border-amber-300/70 object-cover shadow-xl"
-              />
-
-              <div className="space-y-2.5 rounded-2xl border border-white/15 bg-[#0B1C2D]/80 p-4 backdrop-blur-md">
-                <p className="text-xs text-slate-200">
-                  Connecte-toi ou crée ton compte pour rejoindre la table.
-                </p>
-                <div className="grid grid-cols-2 gap-2.5 pt-1">
-                  <button
-                    type="button"
-                    onClick={() => ouvrirAuth("connexion")}
-                    className="rounded-xl bg-gradient-to-b from-amber-200 to-amber-400 px-4 py-3 text-sm font-extrabold text-slate-950 shadow-md transition hover:brightness-105"
-                  >
-                    Connexion
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => ouvrirAuth("inscription")}
-                    className="rounded-xl border border-cyan-300/40 bg-cyan-400/15 px-4 py-3 text-sm font-bold text-cyan-100 transition hover:bg-cyan-400/25"
-                  >
-                    Créer un compte
-                  </button>
-                </div>
-              </div>
-            </div>
-          </div>
-        </main>
-
-        <footer className="py-3 text-center text-[11px] text-slate-700">
-          Association Officiel Poker Club • Corrèze (19)
-        </footer>
-
+        <EcranConnexionDirect
+          onNotifier={notifier}
+          onOuvrirInscriptionModal={() => ouvrirAuth("inscription")}
+        />
         {showAuthModal && (
           <AuthModal
             initialMode={authInitialMode}
@@ -1250,7 +1372,7 @@ export default function App() {
             onSuccess={(msg) => notifier(msg)}
           />
         )}
-      </div>
+      </>
     );
   }
 
