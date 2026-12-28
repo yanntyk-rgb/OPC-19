@@ -109,12 +109,21 @@ interface VuesOnglets {
   bureau: string;
 }
 
+interface AlertesPersistantes {
+  accueil: number;
+  calendrier: number;
+  club: number;
+  bureau: number;
+}
+
 interface ProfilSupabase extends ProfilBureauItem {
   role: "bureau" | "membre";
   statut: StatutEtenduBureau;
 }
 
-const VERSION_ASSETS = "2026-12-27-2";
+const VERSION_ASSETS = "2026-12-28-1";
+const CAVE_JEUDI_GACHETTE = 5000;
+const CAPITAL_SAISON_GACHETTE = 20000;
 
 const LIENS_CLUB = {
   facebook: "https://www.facebook.com/opc.since2009",
@@ -237,9 +246,9 @@ const TEXTES_EPREUVES: Record<Exclude<FiltreAgenda, "tous">, { titre: string; te
       "Tournoi hebdomadaire du club comptant pour le classement général mensuel et annuel. L'inscription est synchronisée avec la page d'Accueil : dès que tu t'inscris ici ou sur l'Accueil, tu apparais dans le tableau du jour. Le Bureau gère les éliminations en direct.",
   },
   gachette: {
-    titre: "Déroulement — La Gachette (Cash Game / Stack cumulé)",
+    titre: "Déroulement — La Gachette (Cave 5 000 / jeudi — Capital 20 000)",
     texte:
-      "Format libre sur la saison : stack total initial de 20 000 jetons avec une cave de 5 000 jetons maximum par manche. Tu peux quitter la table quand tu veux grâce au bouton « Sortir » dans l'onglet « Tous » pour enregistrer ton stack restant.",
+      "Capital saisonnier de 20 000 jetons : chaque jeudi, le départ est plafonné à 5 000 jetons. En fin de partie, le calcul se fait en positif ou en négatif par rapport à la cave de 5 000 (ex. 0 jeton = -5 000, 2 000 = -3 000, 8 500 = +3 500).",
   },
   interclub: {
     titre: "Déroulement — Interclub (Pré-inscription)",
@@ -292,6 +301,69 @@ const FOND_PAR_ONGLET: Record<Onglet, string> = {
 const PROFIL_SELECT =
   "id, email, role, statut, sanction, asso_connect_ok, photo_url, prenom, nom, pseudo, telephone, age, sexe";
 
+function formaterDeltaJetons(delta: number): string {
+  const signe = delta > 0 ? "+" : delta < 0 ? "-" : "";
+  return `${signe}${Math.abs(delta).toLocaleString("fr-FR")}`;
+}
+
+function IconeClubModerne({ cle }: { cle: SousClub }) {
+  const common = "h-5 w-5 stroke-[2]";
+  switch (cle) {
+    case "discussions":
+      return (
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" className={common}>
+          <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z" />
+          <path d="M8 10h8M8 14h5" strokeLinecap="round" />
+        </svg>
+      );
+    case "programme":
+      return (
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" className={common}>
+          <path d="M8 21h8M12 17v4M7 4h10v5a5 5 0 0 1-10 0V4z" />
+          <path d="M5 7H3a2 2 0 0 0 2 2M19 7h2a2 2 0 0 1-2 2" />
+        </svg>
+      );
+    case "esprit":
+      return (
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" className={common}>
+          <path d="M12 3l7 4v5c0 5-3.5 8-7 9-3.5-1-7-4-7-9V7l7-4z" />
+          <path d="M9.5 12.5l1.8 1.8 3.4-3.6" strokeLinecap="round" strokeLinejoin="round" />
+        </svg>
+      );
+    case "reglement":
+      return (
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" className={common}>
+          <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" />
+          <path d="M14 2v6h6M8 13h8M8 17h5" strokeLinecap="round" />
+        </svg>
+      );
+    case "boutique":
+      return (
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" className={common}>
+          <path d="M6 7h12l-1 13H7L6 7z" />
+          <path d="M9 7a3 3 0 0 1 6 0" />
+        </svg>
+      );
+    case "medias":
+      return (
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" className={common}>
+          <circle cx="18" cy="5" r="3" />
+          <circle cx="6" cy="12" r="3" />
+          <circle cx="18" cy="19" r="3" />
+          <path d="M8.6 13.5l6.8 4M15.4 6.5l-6.8 4" />
+        </svg>
+      );
+    case "partenaires":
+      return (
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" className={common}>
+          <path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2" />
+          <circle cx="9" cy="7" r="4" />
+          <path d="M22 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75" />
+        </svg>
+      );
+  }
+}
+
 function LogoMarque({ cle, nom }: { cle: CleMarque; nom: string }) {
   const cfg = SOURCES_LOGOS[cle];
   const [src, setSrc] = useState(cfg.primary);
@@ -299,7 +371,7 @@ function LogoMarque({ cle, nom }: { cle: CleMarque; nom: string }) {
 
   return (
     <div
-      className={`flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl border bg-gradient-to-br ${cfg.badge} p-2 shadow-inner backdrop-blur-sm`}
+      className={`flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl border bg-gradient-to-br ${cfg.badge} p-2 shadow-[inset_0_1px_0_rgba(255,255,255,0.28)] backdrop-blur-sm`}
       aria-label={nom}
       title={nom}
     >
@@ -388,7 +460,7 @@ function HorlogeAccueilCompacte() {
   );
 
   return (
-    <div className="inline-flex shrink-0 items-center gap-1.5 rounded-full border border-sky-300/40 bg-[#0A2444]/85 px-2.5 py-1 text-[11px] text-sky-100">
+    <div className="inline-flex shrink-0 items-center gap-1.5 rounded-full border border-sky-300/40 bg-[#0A2444]/85 px-2.5 py-1 text-[11px] text-sky-100 shadow-inner">
       <span className="h-1.5 w-1.5 rounded-full bg-cyan-300" />
       <span className="font-semibold capitalize">{jourParis}</span>
       <span className="font-mono font-bold text-white">{heureParis}</span>
@@ -497,18 +569,20 @@ function EcranConnexionDirect({
             className="h-9 w-9 rounded-full border border-sky-200/60 object-cover"
           />
           <div>
-            <p className="text-xs font-black tracking-wide">OPC 19 • TEAM GOLLUM</p>
+            <p className="text-xs font-black tracking-wide drop-shadow-[0_2px_4px_rgba(0,0,0,0.7)]">
+              OPC 19 • TEAM GOLLUM
+            </p>
             <p className="text-[10px] text-sky-200">Espace réservé aux membres</p>
           </div>
         </div>
       </header>
 
-      <main className="relative z-10 mx-auto flex w-full max-w-sm flex-1 flex-col justify-end px-4 pb-6 pt-64">
+      <main className="relative z-10 mx-auto flex w-full max-w-sm flex-1 flex-col justify-end px-4 pb-10 pt-72">
         <form
           onSubmit={soumettreConnexion}
-          className="w-full space-y-3.5 rounded-3xl border border-sky-200/35 bg-[#113C73]/88 p-5 text-left text-slate-100 shadow-2xl backdrop-blur-md"
+          className="w-full space-y-3.5 rounded-3xl border border-sky-200/40 bg-[#113C73]/90 p-5 text-left text-slate-100 shadow-[0_22px_45px_rgba(4,19,44,0.65)] ring-1 ring-inset ring-white/15 backdrop-blur-md"
         >
-          <p className="text-center text-sm font-black tracking-[0.14em] text-white">
+          <p className="text-center text-sm font-black tracking-[0.14em] text-white drop-shadow-[0_2px_4px_rgba(0,0,0,0.65)]">
             ♠️ CONNEXION
           </p>
 
@@ -668,7 +742,15 @@ export default function App() {
       bureau: "",
     }),
   );
-  const [majJeudiCount, setMajJeudiCount] = useState(0);
+
+  const [alertesPersistantes, setAlertesPersistantes] = useState<AlertesPersistantes>(() =>
+    lireStockage<AlertesPersistantes>("opc-alertes-non-lues-v1", {
+      accueil: 0,
+      calendrier: 0,
+      club: 0,
+      bureau: 0,
+    }),
+  );
 
   const lienInscriptionInitial = useMemo(
     () => new URLSearchParams(window.location.search).get("inscription") === "1",
@@ -726,7 +808,7 @@ export default function App() {
     lireStockage("opc-jeudi-live-v1", []),
   );
   const [gachetteSortieOuverte, setGachetteSortieOuverte] = useState(false);
-  const [stackSortieInput, setStackSortieInput] = useState("20000");
+  const [stackSortieInput, setStackSortieInput] = useState(String(CAVE_JEUDI_GACHETTE));
 
   const [form, setForm] = useState({
     nom: "",
@@ -747,6 +829,10 @@ export default function App() {
   );
   useEffect(() => localStorage.setItem("opc-vues-onglets-v1", JSON.stringify(vues)), [vues]);
   useEffect(
+    () => localStorage.setItem("opc-alertes-non-lues-v1", JSON.stringify(alertesPersistantes)),
+    [alertesPersistantes],
+  );
+  useEffect(
     () => localStorage.setItem("opc-commande-boutique-v1", JSON.stringify(lignesCommande)),
     [lignesCommande],
   );
@@ -754,7 +840,7 @@ export default function App() {
   const notifier = useCallback((texte: string) => {
     setMessage(texte);
     if (timerMessage.current !== null) window.clearTimeout(timerMessage.current);
-    timerMessage.current = window.setTimeout(() => setMessage(null), 3200);
+    timerMessage.current = window.setTimeout(() => setMessage(null), 3600);
   }, []);
 
   useEffect(
@@ -771,23 +857,27 @@ export default function App() {
       .order("pseudo", { ascending: true });
 
     if (!error && Array.isArray(data)) {
-      setProfilsBureau(
-        data.map((row) => ({
-          id: row.id,
-          email: row.email ?? null,
-          role: row.role === "bureau" ? "bureau" : "membre",
-          statut: (row.statut as StatutEtenduBureau) || "en_attente",
-          sanction: (row.sanction as NiveauSanction) || "aucun",
-          asso_connect_ok: Boolean(row.asso_connect_ok),
-          photo_url: row.photo_url ?? null,
-          prenom: row.prenom ?? null,
-          nom: row.nom ?? null,
-          pseudo: row.pseudo ?? null,
-          telephone: row.telephone ?? null,
-          age: typeof row.age === "number" ? row.age : null,
-          sexe: row.sexe ?? null,
-        })),
-      );
+      const liste = data.map((row) => ({
+        id: row.id,
+        email: row.email ?? null,
+        role: (row.role === "bureau" ? "bureau" : "membre") as "bureau" | "membre",
+        statut: ((row.statut as StatutEtenduBureau) || "en_attente") as StatutEtenduBureau,
+        sanction: (row.sanction as NiveauSanction) || "aucun",
+        asso_connect_ok: Boolean(row.asso_connect_ok),
+        photo_url: row.photo_url ?? null,
+        prenom: row.prenom ?? null,
+        nom: row.nom ?? null,
+        pseudo: row.pseudo ?? null,
+        telephone: row.telephone ?? null,
+        age: typeof row.age === "number" ? row.age : null,
+        sexe: row.sexe ?? null,
+      }));
+      setProfilsBureau(liste);
+      const nbAttente = liste.filter((p) => p.statut === "en_attente").length;
+      setAlertesPersistantes((prev) => ({
+        ...prev,
+        bureau: ongletRef.current === "bureau" ? 0 : Math.max(prev.bureau, nbAttente),
+      }));
     }
   }, []);
 
@@ -900,8 +990,8 @@ export default function App() {
       const liste = await chargerJoueursJeudiDb(dateJeudiActif);
       if (!actif) return;
       setJoueursJeudiLive(liste);
-      if (incrementerBadge) {
-        setMajJeudiCount((prev) => (ongletRef.current === "accueil" ? 0 : prev + 1));
+      if (incrementerBadge && ongletRef.current !== "accueil") {
+        setAlertesPersistantes((prev) => ({ ...prev, accueil: prev.accueil + 1 }));
       }
     };
 
@@ -936,20 +1026,23 @@ export default function App() {
     if (!estConnecte || !estValideParBureau) return;
     let actif = true;
 
-    const rafraichirAgenda = async () => {
+    const rafraichirAgenda = async (incrementerBadge: boolean) => {
       const rows = await chargerInscriptionsAgendaDb();
       if (!actif) return;
       setInscriptionsAgendaDb(rows);
+      if (incrementerBadge && ongletRef.current !== "calendrier") {
+        setAlertesPersistantes((prev) => ({ ...prev, calendrier: prev.calendrier + 1 }));
+      }
     };
 
-    rafraichirAgenda();
+    rafraichirAgenda(false);
 
     const canal = supabase
       .channel("agenda-inscriptions-live")
       .on(
         "postgres_changes",
         { event: "*", schema: "public", table: "agenda_inscriptions" },
-        () => rafraichirAgenda(),
+        () => rafraichirAgenda(true),
       )
       .subscribe();
 
@@ -1001,6 +1094,9 @@ export default function App() {
       .channel("club-discussions-live")
       .on("postgres_changes", { event: "*", schema: "public", table: "club_discussions" }, () => {
         chargerDiscussionsClub();
+        if (ongletRef.current !== "club") {
+          setAlertesPersistantes((prev) => ({ ...prev, club: prev.club + 1 }));
+        }
       })
       .subscribe();
     return () => {
@@ -1019,8 +1115,36 @@ export default function App() {
     if (modeSession === "inscription") setModeSession("membre");
     setOnglet(cible);
     const maintenant = new Date().toISOString();
-    if (cible === "accueil") setMajJeudiCount(0);
+    if (cible === "accueil" || cible === "calendrier" || cible === "club" || cible === "bureau") {
+      setAlertesPersistantes((prev) => ({ ...prev, [cible]: 0 }));
+    }
     if (cible !== "profil") setVues((prev) => ({ ...prev, [cible]: maintenant }));
+  };
+
+  const totalAlertes =
+    alertesPersistantes.accueil +
+    alertesPersistantes.calendrier +
+    alertesPersistantes.club +
+    (estBureau ? alertesPersistantes.bureau : 0);
+
+  useEffect(() => {
+    document.title = totalAlertes > 0 ? `(${totalAlertes}) OPC 19 • Team Gollum` : "OPC 19 • Team Gollum";
+    const nav = navigator as Navigator & {
+      setAppBadge?: (n?: number) => Promise<void>;
+      clearAppBadge?: () => Promise<void>;
+    };
+    if (totalAlertes > 0 && typeof nav.setAppBadge === "function") {
+      nav.setAppBadge(totalAlertes).catch(() => {});
+    } else if (totalAlertes === 0 && typeof nav.clearAppBadge === "function") {
+      nav.clearAppBadge().catch(() => {});
+    }
+  }, [totalAlertes]);
+
+  const badgesOnglets: Partial<Record<Onglet, number>> = {
+    accueil: alertesPersistantes.accueil,
+    calendrier: alertesPersistantes.calendrier,
+    club: alertesPersistantes.club,
+    bureau: estBureau ? alertesPersistantes.bureau : 0,
   };
 
   const ajouterLigneBoutique = () => {
@@ -1443,6 +1567,8 @@ export default function App() {
   const enregistrerSortieGachette = async (evId: string) => {
     if (!profilAuth) return;
     const stackVal = Math.max(0, Number(stackSortieInput) || 0);
+    const deltaJetons = stackVal - CAVE_JEUDI_GACHETTE;
+
     setEvenements((prev) =>
       prev.map((ev) =>
         ev.id === evId ? { ...ev, inscrits: ev.inscrits.filter((x) => x !== profilAuth.id) } : ev,
@@ -1475,7 +1601,9 @@ export default function App() {
       return notifier(`Synchro sortie impossible : ${res.message}`);
     }
     await chargerAgendaDb();
-    notifier(`Sortie enregistrée : ${stackVal.toLocaleString("fr-FR")} jetons.`);
+    notifier(
+      `Sortie enregistrée : ${stackVal.toLocaleString("fr-FR")} jetons (solde jeudi : ${formaterDeltaJetons(deltaJetons)}).`,
+    );
   };
 
   const eliminerJoueurJeudi = async (id: string) => {
@@ -1507,25 +1635,6 @@ export default function App() {
     return [p.pseudo, p.prenom, p.nom, p.email].some((v) => (v ?? "").toLowerCase().includes(q));
   });
 
-  const derniereVueClubMs = vues.club ? Date.parse(vues.club) : 0;
-  const alertesClub =
-    onglet === "club"
-      ? 0
-      : messagesClub.filter((m) => {
-          if (profilAuth && m.auteurId === profilAuth.id) return false;
-          const msgMs = m.createdAtIso ? Date.parse(m.createdAtIso) : Date.now();
-          return !derniereVueClubMs || msgMs > derniereVueClubMs;
-        }).length;
-  const alertesBureau = estBureau ? demandesEnAttente.length : 0;
-  const alertesAccueil = onglet === "accueil" ? 0 : majJeudiCount;
-  const totalAlertes = alertesClub + alertesBureau + alertesAccueil;
-
-  const badgesOnglets: Partial<Record<Onglet, number>> = {
-    accueil: alertesAccueil,
-    club: alertesClub,
-    bureau: alertesBureau,
-  };
-
   const prochaine = useMemo(
     () => [...evenements].sort((a, b) => a.dateIso.localeCompare(b.dateIso))[0],
     [evenements],
@@ -1556,6 +1665,15 @@ export default function App() {
     const rangJeudi = indexJour >= 0 ? indexJour + 1 : null;
     const pointsJeudi = gainsParId[acteurId] ?? 0;
 
+    const sortiesGachette = inscriptionsAgendaDb.filter(
+      (r) => r.user_id === acteurId && r.statut === "sorti",
+    );
+    const deltaCumuleGachette = sortiesGachette.reduce(
+      (sum, r) => sum + ((r.stack_sortie ?? 0) - CAVE_JEUDI_GACHETTE),
+      0,
+    );
+    const capitalEstimeGachette = CAPITAL_SAISON_GACHETTE + deltaCumuleGachette;
+
     const epreuves = evenements.map((ev) => {
       const ligneDb = inscriptionsAgendaDb.find(
         (r) => r.evenement_id === ev.id && r.user_id === acteurId,
@@ -1565,7 +1683,8 @@ export default function App() {
       if (ev.type === "regulier" && estDejaInscritJeudi) {
         etat = rangJeudi ? `En lice / #${rangJeudi}` : "Inscrit (Jeudi)";
       } else if (ligneDb?.statut === "sorti") {
-        etat = `Sorti (${(ligneDb.stack_sortie ?? 0).toLocaleString("fr-FR")} jetons)`;
+        const delta = (ligneDb.stack_sortie ?? 0) - CAVE_JEUDI_GACHETTE;
+        etat = `Sorti (${(ligneDb.stack_sortie ?? 0).toLocaleString("fr-FR")} • ${formaterDeltaJetons(delta)})`;
       } else if (estInscrit) {
         etat = ev.type === "interclub" || ev.type === "main_event" ? "Pré-inscrit" : "Inscrit";
       }
@@ -1573,20 +1692,14 @@ export default function App() {
     });
 
     const nbEpreuvesEngagees = epreuves.filter((e) => e.etat !== "Non inscrit").length;
-    const sortiesGachette = inscriptionsAgendaDb.filter(
-      (r) => r.user_id === acteurId && r.statut === "sorti",
-    );
-    const meilleurStackSorti = sortiesGachette.reduce(
-      (max, r) => Math.max(max, r.stack_sortie ?? 0),
-      0,
-    );
 
     return {
       rangJeudi,
       pointsJeudi,
       nbEpreuvesEngagees,
       nbSortiesGachette: sortiesGachette.length,
-      meilleurStackSorti,
+      deltaCumuleGachette,
+      capitalEstimeGachette,
       epreuves,
     };
   }, [
@@ -1608,7 +1721,7 @@ export default function App() {
         {message && (
           <div
             role="status"
-            className="fixed left-1/2 top-16 z-50 -translate-x-1/2 rounded-full bg-sky-300 px-4 py-2 text-xs font-bold text-slate-950 shadow-lg"
+            className="fixed left-1/2 top-16 z-50 -translate-x-1/2 rounded-full bg-sky-200 px-4 py-2 text-xs font-bold text-slate-950 shadow-lg"
           >
             {message}
           </div>
@@ -1633,22 +1746,24 @@ export default function App() {
       className="min-h-screen bg-cover bg-center bg-fixed pb-24 text-slate-100 transition-[background-image] duration-500"
       style={{ backgroundImage: fondActuel }}
     >
-      <header className="sticky top-0 z-30 flex items-center justify-between border-b border-sky-300/25 bg-[#0C3469]/90 px-4 py-3 backdrop-blur-md">
+      <header className="sticky top-0 z-30 flex items-center justify-between border-b border-sky-300/30 bg-[#0C3469]/92 px-4 py-3 shadow-[0_10px_28px_rgba(3,16,38,0.55)] backdrop-blur-md">
         <div className="flex items-center gap-3">
           <div className="relative">
             <img
               src="/opc-badge.png"
               alt="Logo OPC 19"
-              className="h-10 w-10 rounded-full border border-sky-200/60 object-cover"
+              className="h-10 w-10 rounded-full border border-sky-200/60 object-cover shadow-md"
             />
             {totalAlertes > 0 && (
-              <span className="absolute -right-1.5 -top-1.5 flex h-5 min-w-5 items-center justify-center rounded-full border-2 border-[#0C3469] bg-amber-400 px-1 text-[10px] font-black text-slate-950">
+              <span className="absolute -right-1.5 -top-1.5 flex h-5 min-w-5 items-center justify-center rounded-full border-2 border-[#0C3469] bg-amber-400 px-1 text-[10px] font-black text-slate-950 shadow">
                 {totalAlertes > 99 ? "99+" : totalAlertes}
               </span>
             )}
           </div>
           <div>
-            <p className="text-sm font-black tracking-wide">OPC 19 • TEAM GOLLUM</p>
+            <p className="text-sm font-black tracking-wide drop-shadow-[0_2px_4px_rgba(0,0,0,0.7)]">
+              OPC 19 • TEAM GOLLUM
+            </p>
             <p className="text-[11px] text-sky-200">
               {pseudoAffiche} ({statutReel})
             </p>
@@ -1669,7 +1784,7 @@ export default function App() {
               <button
                 type="button"
                 onClick={() => supabase.auth.signOut()}
-                className="rounded-lg border border-sky-200/30 bg-[#184C91]/80 px-3 py-1.5 text-xs font-medium text-white transition hover:bg-[#1E5EB3]"
+                className="rounded-lg border border-sky-200/30 bg-[#184C91]/85 px-3 py-1.5 text-xs font-medium text-white shadow transition hover:bg-[#1E5EB3]"
               >
                 Sortir
               </button>
@@ -1701,9 +1816,11 @@ export default function App() {
             <BandeauOfficielPokerClub />
             <form
               onSubmit={soumettreInscription}
-              className="space-y-3 rounded-2xl border border-sky-300/30 bg-[#0F3970]/88 p-4 backdrop-blur-md"
+              className="space-y-3 rounded-2xl border border-sky-300/35 bg-[#0F3970]/90 p-4 shadow-[0_16px_36px_rgba(3,16,38,0.5)] ring-1 ring-inset ring-white/10 backdrop-blur-md"
             >
-              <h1 className="text-lg font-extrabold text-sky-100">Fiche d’inscription — OPC 19</h1>
+              <h1 className="text-lg font-extrabold text-sky-100 drop-shadow-[0_2px_4px_rgba(0,0,0,0.6)]">
+                Fiche d’inscription — OPC 19
+              </h1>
               <div className="grid grid-cols-2 gap-2">
                 <input
                   required
@@ -1790,7 +1907,7 @@ export default function App() {
         )}
 
         {modeSession !== "inscription" && !aAccesClub && (
-          <section className="space-y-3 rounded-2xl border border-amber-300/40 bg-[#0F3970]/88 p-4 backdrop-blur-md">
+          <section className="space-y-3 rounded-2xl border border-amber-300/40 bg-[#0F3970]/90 p-4 shadow-[0_16px_36px_rgba(3,16,38,0.5)] backdrop-blur-md">
             <h1 className="text-base font-extrabold text-amber-200">Accès en attente de validation</h1>
             <p className="text-xs text-sky-100">
               Statut actuel : <strong>{statutReel}</strong>. Validation du Bureau requise.
@@ -1815,13 +1932,15 @@ export default function App() {
         )}
 
         {aAccesClub && onglet === "accueil" && prochaine && (
-          <section className="space-y-4 rounded-2xl border border-sky-300/30 bg-[#0F3A73]/86 p-4 shadow-xl shadow-blue-950/35 backdrop-blur-md">
+          <section className="space-y-4 rounded-2xl border border-sky-300/35 bg-[#0F3A73]/88 p-4 shadow-[0_18px_40px_rgba(3,16,38,0.55)] ring-1 ring-inset ring-white/10 backdrop-blur-md">
             <div className="flex items-start justify-between gap-2">
               <div>
                 <p className="text-xs font-bold uppercase tracking-wide text-sky-200">
                   ♠️ Prochaine épreuve — {dateProchainJeudiFormatee()}
                 </p>
-                <h1 className="mt-0.5 text-lg font-extrabold text-white">{prochaine.titre}</h1>
+                <h1 className="mt-0.5 text-lg font-extrabold text-white drop-shadow-[0_2px_6px_rgba(0,0,0,0.7)]">
+                  {prochaine.titre}
+                </h1>
                 <p className="text-xs text-sky-100">{prochaine.lieu}</p>
               </div>
               <HorlogeAccueilCompacte />
@@ -1972,7 +2091,7 @@ export default function App() {
                   }}
                   className={`whitespace-nowrap rounded-full px-3 py-1.5 text-xs font-bold transition active:scale-[0.98] ${
                     filtre === k
-                      ? "bg-amber-300 text-slate-950"
+                      ? "bg-amber-300 text-slate-950 shadow"
                       : "border border-sky-300/30 bg-[#0F3A73]/85 text-sky-100 backdrop-blur-md"
                   }`}
                 >
@@ -1982,7 +2101,7 @@ export default function App() {
             </div>
 
             {filtre !== "tous" && (
-              <div className="space-y-1.5 rounded-2xl border border-sky-300/30 bg-[#0F3A73]/88 p-4 text-xs text-sky-100 shadow-lg shadow-blue-950/30 backdrop-blur-md">
+              <div className="space-y-1.5 rounded-2xl border border-sky-300/35 bg-[#0F3A73]/90 p-4 text-xs text-sky-100 shadow-[0_14px_30px_rgba(3,16,38,0.45)] ring-1 ring-inset ring-white/10 backdrop-blur-md">
                 <p className="font-extrabold text-amber-200">{TEXTES_EPREUVES[filtre].titre}</p>
                 <p className="leading-relaxed">{TEXTES_EPREUVES[filtre].texte}</p>
               </div>
@@ -1993,21 +2112,26 @@ export default function App() {
               const estInscrit = inscritsEv.includes(acteurId);
               const estJeudiLie = ev.type === "regulier" && estDejaInscritJeudi;
               const estGachette = estEvenementGachette(ev);
+              const stackApercu = Math.max(0, Number(stackSortieInput) || 0);
+              const deltaApercu = stackApercu - CAVE_JEUDI_GACHETTE;
 
               return (
                 <div
                   key={ev.id}
-                  className="space-y-2.5 rounded-2xl border border-sky-300/25 bg-[#0F3A73]/86 p-4 shadow-lg shadow-blue-950/30 backdrop-blur-md"
+                  className="space-y-2.5 rounded-2xl border border-sky-300/30 bg-[#0F3A73]/88 p-4 shadow-[0_14px_30px_rgba(3,16,38,0.45)] ring-1 ring-inset ring-white/10 backdrop-blur-md"
                 >
                   <div className="flex items-start justify-between gap-3">
                     <div>
-                      <p className="text-sm font-bold text-white">{ev.titre}</p>
+                      <p className="text-sm font-bold text-white drop-shadow-[0_1px_4px_rgba(0,0,0,0.6)]">
+                        {ev.titre}
+                      </p>
                       <p className="text-xs text-sky-100">
                         {ev.dateIso.replace("T", " • ")} — {ev.lieu}
                       </p>
                       <p className="mt-1 text-[11px] text-amber-200">
                         {inscritsEv.length} participant(s) / pré-inscrit(s)
                         {ev.placesMax ? ` • max ${ev.placesMax}` : ""}
+                        {estGachette ? ` • Cave jeudi : ${CAVE_JEUDI_GACHETTE.toLocaleString("fr-FR")} / 20 000` : ""}
                       </p>
                     </div>
 
@@ -2089,7 +2213,7 @@ export default function App() {
                   {filtre === "tous" && estGachette && gachetteSortieOuverte && estInscrit && (
                     <div className="space-y-2 rounded-xl border border-amber-300/40 bg-[#09244A]/95 p-3 text-xs">
                       <p className="font-bold text-amber-200">
-                        Sortie La Gachette — Enregistrer mon stack restant
+                        Sortie La Gachette — Base départ jeudi : 5 000 jetons
                       </p>
                       <div className="flex gap-2">
                         <input
@@ -2099,7 +2223,7 @@ export default function App() {
                           value={stackSortieInput}
                           onChange={(e) => setStackSortieInput(e.target.value)}
                           className="flex-1 rounded-lg border border-sky-300/30 bg-[#0F3A73] px-3 py-2 text-sm text-white"
-                          placeholder="Stack en jetons"
+                          placeholder="Stack fin de partie (ex. 0, 2500, 8000)"
                         />
                         <button
                           type="button"
@@ -2109,6 +2233,12 @@ export default function App() {
                           Valider
                         </button>
                       </div>
+                      <p className="text-[11px] text-sky-200">
+                        Variation estimée :{" "}
+                        <strong className={deltaApercu < 0 ? "text-rose-300" : "text-emerald-300"}>
+                          {formaterDeltaJetons(deltaApercu)} jetons
+                        </strong>
+                      </p>
                     </div>
                   )}
                 </div>
@@ -2128,41 +2258,43 @@ export default function App() {
         {aAccesClub && onglet === "club" && (
           <section className="space-y-4">
             <div className="grid grid-cols-3 gap-2">
-              {[
-                ["discussions", "Salon", "💬", "from-sky-500/35 to-blue-600/35 border-sky-200/45"],
-                ["programme", "Programme", "🏆", "from-blue-500/35 to-indigo-500/35 border-blue-200/45"],
-                ["esprit", "Esprit club", "📜", "from-cyan-500/35 to-sky-600/35 border-cyan-200/45"],
-                ["reglement", "Règlement", "📄", "from-indigo-500/35 to-blue-600/35 border-indigo-200/45"],
-                ["boutique", "Boutique O.P.C", "🛍️", "from-amber-400/30 to-blue-600/35 border-amber-200/45"],
-                ["medias", "Médias", "📣", "from-sky-400/35 to-cyan-500/35 border-sky-200/45"],
-              ].map(([k, label, icone, grad]) => {
+              {(
+                [
+                  ["discussions", "Salon", "from-sky-500/35 to-blue-600/35 border-sky-200/45"],
+                  ["programme", "Programme", "from-blue-500/35 to-indigo-500/35 border-blue-200/45"],
+                  ["esprit", "Esprit club", "from-cyan-500/35 to-sky-600/35 border-cyan-200/45"],
+                  ["reglement", "Règlement", "from-indigo-500/35 to-blue-600/35 border-indigo-200/45"],
+                  ["boutique", "Boutique O.P.C", "from-amber-400/30 to-blue-600/35 border-amber-200/45"],
+                  ["medias", "Médias", "from-sky-400/35 to-cyan-500/35 border-sky-200/45"],
+                ] as const
+              ).map(([k, label, grad]) => {
                 const actif = sousClub === k;
                 return (
                   <button
                     key={k}
                     type="button"
-                    onClick={() => setSousClub(k as SousClub)}
-                    className={`flex flex-col items-center justify-center gap-1 rounded-2xl border bg-gradient-to-br px-2 py-3 text-xs font-extrabold transition active:scale-[0.98] ${grad} ${
+                    onClick={() => setSousClub(k)}
+                    className={`flex flex-col items-center justify-center gap-1.5 rounded-2xl border bg-gradient-to-br px-2 py-3 text-xs font-extrabold shadow-[0_8px_20px_rgba(3,16,38,0.35)] ring-1 ring-inset ring-white/15 transition active:scale-[0.98] ${grad} ${
                       actif
                         ? "ring-2 ring-amber-300 bg-amber-300 text-slate-950 shadow-lg"
                         : "text-white hover:brightness-110"
                     }`}
                   >
-                    <span className="text-lg leading-none">{icone}</span>
-                    <span className="text-[11px]">{label}</span>
+                    <IconeClubModerne cle={k} />
+                    <span className="text-[11px] tracking-wide">{label}</span>
                   </button>
                 );
               })}
               <button
                 type="button"
                 onClick={() => setSousClub("partenaires")}
-                className={`col-span-3 flex items-center justify-center gap-2 rounded-2xl border border-sky-200/45 bg-gradient-to-r from-[#1A67D2]/85 via-[#2589FF]/80 to-[#0EA5E9]/85 py-2.5 text-xs font-extrabold transition active:scale-[0.98] ${
+                className={`col-span-3 flex items-center justify-center gap-2 rounded-2xl border border-sky-200/45 bg-gradient-to-r from-[#1A67D2]/90 via-[#2589FF]/85 to-[#0EA5E9]/90 py-2.5 text-xs font-extrabold shadow-[0_8px_20px_rgba(3,16,38,0.35)] ring-1 ring-inset ring-white/15 transition active:scale-[0.98] ${
                   sousClub === "partenaires"
                     ? "ring-2 ring-amber-300 bg-amber-300 text-slate-950 shadow-lg"
                     : "text-white hover:brightness-110"
                 }`}
               >
-                <span>🤝</span>
+                <IconeClubModerne cle="partenaires" />
                 <span>Partenaires officiels</span>
               </button>
             </div>
@@ -2171,7 +2303,7 @@ export default function App() {
               <div className="space-y-3">
                 <form
                   onSubmit={publierMessageClub}
-                  className="space-y-2.5 rounded-2xl border border-sky-200/35 bg-[#103D78]/88 p-4 shadow-lg backdrop-blur-md"
+                  className="space-y-2.5 rounded-2xl border border-sky-200/35 bg-[#103D78]/90 p-4 shadow-[0_14px_30px_rgba(3,16,38,0.45)] ring-1 ring-inset ring-white/10 backdrop-blur-md"
                 >
                   <div className="flex flex-wrap gap-1.5">
                     {(["discussion", "tournoi_voisin", "bon_plan"] as CategorieDiscussion[]).map(
@@ -2241,7 +2373,7 @@ export default function App() {
                     return (
                       <article
                         key={m.id}
-                        className="space-y-2 rounded-2xl border border-sky-200/30 bg-[#103D78]/88 p-4 text-xs shadow-md backdrop-blur-md"
+                        className="space-y-2 rounded-2xl border border-sky-200/30 bg-[#103D78]/90 p-4 text-xs shadow-md ring-1 ring-inset ring-white/10 backdrop-blur-md"
                       >
                         <div className="flex flex-wrap items-center justify-between gap-2">
                           <div className="flex items-center gap-2">
@@ -2307,7 +2439,7 @@ export default function App() {
             )}
 
             {sousClub === "programme" && (
-              <div className="space-y-3 rounded-2xl border border-sky-200/35 bg-[#103D78]/90 p-4 text-xs text-sky-50 shadow-xl backdrop-blur-md">
+              <div className="space-y-3 rounded-2xl border border-sky-200/35 bg-[#103D78]/92 p-4 text-xs text-sky-50 shadow-xl backdrop-blur-md">
                 <div className="overflow-hidden rounded-2xl border border-sky-300/35 bg-[#0A264E]">
                   <ImageClub
                     src={LIENS_CLUB.programmeImg}
@@ -2575,7 +2707,7 @@ export default function App() {
                     href={item.url}
                     target="_blank"
                     rel="noopener noreferrer"
-                    className="flex items-start gap-3.5 rounded-2xl border border-sky-200/35 bg-[#103D78]/90 p-4 shadow-lg backdrop-blur-md transition hover:border-amber-300/60 hover:brightness-105"
+                    className="flex items-start gap-3.5 rounded-2xl border border-sky-200/35 bg-[#103D78]/90 p-4 shadow-lg ring-1 ring-inset ring-white/10 backdrop-blur-md transition hover:border-amber-300/60 hover:brightness-105"
                   >
                     <LogoMarque cle={item.cle} nom={item.nom} />
                     <div className="min-w-0 flex-1 space-y-1">
@@ -2608,7 +2740,7 @@ export default function App() {
                   href={p.url}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="flex items-start gap-3.5 rounded-2xl border border-sky-200/35 bg-[#103D78]/90 p-4 text-xs shadow-lg backdrop-blur-md transition hover:border-amber-300/60 hover:brightness-105"
+                  className="flex items-start gap-3.5 rounded-2xl border border-sky-200/35 bg-[#103D78]/90 p-4 text-xs shadow-lg ring-1 ring-inset ring-white/10 backdrop-blur-md transition hover:border-amber-300/60 hover:brightness-105"
                 >
                   <LogoMarque cle={p.cle} nom={p.nom} />
                   <div className="min-w-0 flex-1 space-y-1.5">
@@ -2630,9 +2762,11 @@ export default function App() {
 
         {modeSession !== "inscription" && onglet === "profil" && profilAuth && (
           <div className="space-y-3">
-            <section className="space-y-3 rounded-2xl border border-sky-200/30 bg-[#103D78]/88 p-4 text-xs text-sky-50 backdrop-blur-md">
+            <section className="space-y-3 rounded-2xl border border-sky-200/30 bg-[#103D78]/90 p-4 text-xs text-sky-50 shadow-[0_14px_30px_rgba(3,16,38,0.45)] ring-1 ring-inset ring-white/10 backdrop-blur-md">
               <div className="flex items-center justify-between">
-                <h1 className="text-base font-extrabold text-white">Mon profil</h1>
+                <h1 className="text-base font-extrabold text-white drop-shadow-[0_2px_4px_rgba(0,0,0,0.6)]">
+                  Mon profil
+                </h1>
                 {!editionProfil && (
                   <button
                     type="button"
@@ -2704,7 +2838,7 @@ export default function App() {
               )}
             </section>
 
-            <section className="space-y-3 rounded-2xl border border-sky-200/35 bg-[#103D78]/90 p-4 text-xs text-sky-50 backdrop-blur-md">
+            <section className="space-y-3 rounded-2xl border border-sky-200/35 bg-[#103D78]/92 p-4 text-xs text-sky-50 shadow-[0_14px_30px_rgba(3,16,38,0.45)] ring-1 ring-inset ring-white/10 backdrop-blur-md">
               <div className="flex items-center justify-between">
                 <h2 className="text-sm font-extrabold text-amber-200">
                   📊 Récapitulatif des performances
@@ -2728,14 +2862,26 @@ export default function App() {
                   </p>
                 </div>
                 <div className="rounded-xl border border-sky-300/25 bg-[#0A264E] p-2.5">
-                  <p className="text-[10px] text-sky-300">Max Gachette</p>
-                  <p className="mt-0.5 text-sm font-black text-sky-100">
-                    {recapJoueur.meilleurStackSorti > 0
-                      ? recapJoueur.meilleurStackSorti.toLocaleString("fr-FR")
-                      : "—"}
+                  <p className="text-[10px] text-sky-300">Solde Gachette</p>
+                  <p
+                    className={`mt-0.5 text-sm font-black ${
+                      recapJoueur.deltaCumuleGachette < 0 ? "text-rose-300" : "text-emerald-300"
+                    }`}
+                  >
+                    {recapJoueur.nbSortiesGachette > 0
+                      ? formaterDeltaJetons(recapJoueur.deltaCumuleGachette)
+                      : "0"}
                   </p>
                 </div>
               </div>
+
+              <p className="text-[11px] text-sky-200">
+                Capital saison La Gachette estimé :{" "}
+                <strong className="text-white">
+                  {recapJoueur.capitalEstimeGachette.toLocaleString("fr-FR")}
+                </strong>{" "}
+                / {CAPITAL_SAISON_GACHETTE.toLocaleString("fr-FR")} jetons (base 5 000 / jeudi)
+              </p>
 
               <div className="divide-y divide-sky-300/15 rounded-xl border border-sky-300/25 bg-[#0A264E]/85">
                 {recapJoueur.epreuves.map((ep) => (
@@ -2819,7 +2965,7 @@ export default function App() {
         )}
       </main>
 
-      <nav className="fixed inset-x-0 bottom-0 z-30 border-t border-sky-300/25 bg-[#0C3469]/95 backdrop-blur-md">
+      <nav className="fixed inset-x-0 bottom-0 z-30 border-t border-sky-300/25 bg-[#0C3469]/95 shadow-[0_-8px_24px_rgba(3,16,38,0.5)] backdrop-blur-md">
         <div
           className={`mx-auto grid max-w-xl text-[10px] font-semibold ${
             estBureau ? "grid-cols-6" : "grid-cols-5"
