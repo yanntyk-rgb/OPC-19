@@ -1,4 +1,4 @@
-import { useMemo, useState, type FormEvent } from "react";
+import { useEffect, useMemo, useState, type FormEvent } from "react";
 import type { ResultatInterclub } from "../lib/interclubSync";
 
 export interface JoueurClubOption {
@@ -43,6 +43,13 @@ export function TopInterclubTab({
   const [place, setPlace] = useState("1");
   const [points, setPoints] = useState("100");
   const [enregistrement, setEnregistrement] = useState(false);
+  const [message, setMessage] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!joueurId && joueursClub[0]?.id) {
+      setJoueurId(joueursClub[0].id);
+    }
+  }, [joueurId, joueursClub]);
 
   const classementPrincipal = useMemo(() => {
     const map = new Map<
@@ -101,7 +108,9 @@ export function TopInterclubTab({
     if (!cibleId || !dateManche) return;
 
     const joueur = joueursClub.find((j) => j.id === cibleId);
+    setMessage(null);
     setEnregistrement(true);
+
     const ok = await onEnregistrer({
       dateEpreuve: dateManche,
       epreuveLabel: mancheLabel.trim() || `Manche Interclub (${dateManche})`,
@@ -110,10 +119,14 @@ export function TopInterclubTab({
       place: Math.max(1, Number(place) || 1),
       points: parsePoints(points),
     });
+
     setEnregistrement(false);
 
     if (ok) {
+      setMessage("Résultat Interclub enregistré.");
       setSaisieOuverte(false);
+    } else {
+      setMessage("Échec de l'enregistrement Interclub.");
     }
   };
 
@@ -147,13 +160,19 @@ export function TopInterclubTab({
         </div>
       </div>
 
+      {message && (
+        <div className="rounded-xl border border-sky-300/35 bg-[#0A264E] px-3 py-2 text-sky-100">
+          {message}
+        </div>
+      )}
+
       {isBureau && saisieOuverte && (
         <form
           onSubmit={validerSaisie}
           className="space-y-2.5 rounded-2xl border border-amber-300/45 bg-[#103D78]/95 p-4 shadow-xl"
         >
           <p className="text-sm font-extrabold text-amber-200">
-            Saisie d'un résultat de manche Interclub
+            Saisie d&apos;un résultat de manche Interclub
           </p>
 
           <div className="flex flex-wrap gap-1.5">
@@ -163,4 +182,147 @@ export function TopInterclubTab({
                 type="button"
                 onClick={() => {
                   setDateManche(m.date);
-                  set
+                  setMancheLabel(m.label);
+                }}
+                className={`rounded-full px-3 py-1 text-[11px] font-bold transition ${
+                  dateManche === m.date
+                    ? "bg-amber-300 text-slate-950"
+                    : "border border-sky-300/30 bg-[#0A264E] text-sky-100"
+                }`}
+              >
+                {m.label}
+              </button>
+            ))}
+          </div>
+
+          <div className="grid gap-2 sm:grid-cols-2">
+            <label className="space-y-1">
+              <span className="text-[11px] text-sky-200">Date de la manche</span>
+              <input
+                type="date"
+                value={dateManche}
+                onChange={(e) => setDateManche(e.target.value)}
+                className="w-full rounded-xl border border-sky-300/30 bg-[#0A264E] px-3 py-2 text-white"
+              />
+            </label>
+            <label className="space-y-1">
+              <span className="text-[11px] text-sky-200">Nom de la manche</span>
+              <input
+                type="text"
+                value={mancheLabel}
+                onChange={(e) => setMancheLabel(e.target.value)}
+                className="w-full rounded-xl border border-sky-300/30 bg-[#0A264E] px-3 py-2 text-white"
+              />
+            </label>
+          </div>
+
+          <div className="grid gap-2 sm:grid-cols-3">
+            <label className="space-y-1">
+              <span className="text-[11px] text-sky-200">Joueur ({joueursClub.length} du club)</span>
+              <select
+                value={joueurId}
+                onChange={(e) => setJoueurId(e.target.value)}
+                className="w-full rounded-xl border border-sky-300/30 bg-[#0A264E] px-3 py-2 text-white"
+              >
+                {joueursClub.map((j) => (
+                  <option key={j.id} value={j.id}>
+                    {j.pseudo}
+                    {j.identite ? ` (${j.identite})` : ""}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label className="space-y-1">
+              <span className="text-[11px] text-sky-200">Place</span>
+              <input
+                type="number"
+                min={1}
+                value={place}
+                onChange={(e) => setPlace(e.target.value)}
+                className="w-full rounded-xl border border-sky-300/30 bg-[#0A264E] px-3 py-2 text-white"
+              />
+            </label>
+            <label className="space-y-1">
+              <span className="text-[11px] text-sky-200">Points</span>
+              <input
+                type="text"
+                inputMode="decimal"
+                value={points}
+                onChange={(e) => setPoints(e.target.value)}
+                className="w-full rounded-xl border border-sky-300/30 bg-[#0A264E] px-3 py-2 text-white"
+              />
+            </label>
+          </div>
+
+          <button
+            type="submit"
+            disabled={enregistrement}
+            className="w-full rounded-xl bg-emerald-400 py-2.5 font-black text-slate-950 hover:bg-emerald-300 disabled:opacity-60"
+          >
+            {enregistrement ? "Enregistrement..." : "Valider la saisie"}
+          </button>
+        </form>
+      )}
+
+      {afficherDetailManches ? (
+        <div className="space-y-1.5">
+          {detailManches.length === 0 ? (
+            <div className="rounded-2xl border border-sky-300/25 bg-[#0F3A73]/80 p-4 text-center text-sky-200">
+              Aucun résultat de manche enregistré.
+            </div>
+          ) : (
+            detailManches.map((r) => (
+              <div
+                key={`${r.dateEpreuve}-${r.joueurId}`}
+                className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-sky-300/25 bg-[#0F3A73]/90 px-4 py-2.5"
+              >
+                <div>
+                  <span className="font-bold text-white">{r.pseudo}</span>
+                  <span className="ml-2 text-[11px] text-sky-200">
+                    {r.epreuveLabel} ({r.dateEpreuve}) • #{r.place}
+                  </span>
+                </div>
+                <div className="flex items-center gap-3">
+                  <span className="font-black text-emerald-300">{r.points} pts</span>
+                  {isBureau && (
+                    <button
+                      type="button"
+                      onClick={() => void onSupprimer(r.dateEpreuve, r.joueurId)}
+                      className="rounded-lg border border-rose-400/50 bg-rose-950/60 px-2 py-1 text-[11px] font-bold text-rose-200 hover:bg-rose-900/60"
+                    >
+                      Suppr.
+                    </button>
+                  )}
+                </div>
+              </div>
+            ))
+          )}
+        </div>
+      ) : (
+        <div className="space-y-1.5">
+          {classementPrincipal.length === 0 ? (
+            <div className="rounded-2xl border border-sky-300/25 bg-[#0F3A73]/80 p-4 text-center text-sky-200">
+              Aucun joueur n&apos;a encore de point enregistré sur l&apos;Interclub.
+            </div>
+          ) : (
+            classementPrincipal.map((j, idx) => (
+              <div
+                key={`${j.joueurId}-${j.pseudo}`}
+                className="flex items-center justify-between rounded-2xl border border-sky-300/25 bg-[#0F3A73]/90 px-4 py-2.5"
+              >
+                <div className="flex items-center gap-3">
+                  <span className="w-7 font-black text-amber-200">#{idx + 1}</span>
+                  <span className="font-bold text-white">{j.pseudo}</span>
+                  <span className="text-[11px] text-sky-300">
+                    ({j.nbManches} manche{j.nbManches > 1 ? "s" : ""} • best #{j.meilleurePlace})
+                  </span>
+                </div>
+                <span className="font-black text-emerald-300">{j.pointsTotal} pts</span>
+              </div>
+            ))
+          )}
+        </div>
+      )}
+    </div>
+  );
+}
