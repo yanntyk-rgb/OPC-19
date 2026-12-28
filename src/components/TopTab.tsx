@@ -19,6 +19,7 @@ type PeriodeClassement = "general" | "sept" | "oct" | "nov" | "dec";
 interface JoueurClassement {
   id: string;
   pseudo: string;
+  source: "profils" | "jeudi" | "excel";
   pointsGeneral: number;
   pointsSept: number;
   pointsOct: number;
@@ -35,47 +36,31 @@ const PERIODES: { key: PeriodeClassement; label: string }[] = [
   { key: "dec", label: "Déc. (live)" },
 ];
 
-function lireCachePoints(): Record<string, Partial<Record<PeriodeClassement, number>>> {
-  try {
-    for (const cle of ["opc-classement-v1", "opc-points-jeudi-v1", "opc-top-jeudi-v1"]) {
-      const raw = localStorage.getItem(cle);
-      if (!raw) continue;
-      const parsed = JSON.parse(raw);
-      if (parsed && typeof parsed === "object") {
-        return parsed as Record<string, Partial<Record<PeriodeClassement, number>>>;
-      }
-    }
-  } catch {
-    // ignore
-  }
-  return {};
+function normaliserCle(valeur: string): string {
+  return valeur.toLowerCase().replace(/[._\s-]/g, "").trim();
 }
 
-function extrairePointsPeriode(row: Record<string, unknown>, periode: PeriodeClassement): number {
-  const candidats: Record<PeriodeClassement, string[]> = {
-    general: ["points_general", "total_points", "points", "pts_general", "general"],
-    sept: ["points_sept", "sept", "septembre", "pts_sept"],
-    oct: ["points_oct", "oct", "octobre", "pts_oct"],
-    nov: ["points_nov", "nov", "novembre", "pts_nov"],
-    dec: ["points_dec", "dec", "decembre", "décembre", "pts_dec"],
-  };
-  for (const col of candidats[periode]) {
-    const val = row[col];
-    if (typeof val === "number" && Number.isFinite(val)) return val;
-    if (typeof val === "string" && val.trim() !== "" && Number.isFinite(Number(val))) {
-      return Number(val);
-    }
+function toNombre(val: unknown): number {
+  if (typeof val === "number" && Number.isFinite(val)) return val;
+  if (typeof val === "string" && val.trim() !== "" && Number.isFinite(Number(val))) {
+    return Number(val);
   }
   return 0;
 }
 
-function normaliserMois(valeur: unknown): PeriodeClassement | null {
-  const s = String(valeur ?? "").toLowerCase();
-  if (s.includes("sept") || s.includes("-09-")) return "sept";
-  if (s.includes("oct") || s.includes("-10-")) return "oct";
-  if (s.includes("nov") || s.includes("-11-")) return "nov";
-  if (s.includes("dec") || s.includes("déc") || s.includes("-12-")) return "dec";
-  return null;
+function colonnePeriode(periode: PeriodeClassement): string {
+  switch (periode) {
+    case "sept":
+      return "points_sept";
+    case "oct":
+      return "points_oct";
+    case "nov":
+      return "points_nov";
+    case "dec":
+      return "points_dec";
+    default:
+      return "points_general";
+  }
 }
 
 export function TopTab({
@@ -95,185 +80,122 @@ export function TopTab({
 
   const chargerDonnees = async () => {
     setChargement(true);
+    setMessage(null);
 
-    const [profilsRes, stacksData, resClass, resJeudi, resEpreuves] = await Promise.all([
+    const [profilsRes, jeudiRes, stacksData] = await Promise.all([
       supabase.from("profils").select("*"),
+      supabase.from("classement_jeudi").select("*"),
       chargerStacksGachetteDb(),
-      supabase.from("classements").select("*"),
-      supabase.from("resultats_jeudi").select("*"),
-      supabase.from("epreuves_resultats").select("*"),
     ]);
 
-    const profilsRows = Array.isArray(profilsRes.data) ? profilsRes.data : [];
-    const cacheLocal = lireCachePoints();
-
-    const aggTable = new Map<
-      string,
-      { general: number; sept: number; oct: number; nov: number; dec: number }
-    >();
-
-    const ajouterPoints = (cleBrute: unknown, ptsBruts: unknown, moisSource: unknown) => {
-      const cle = String(cleBrute ?? "").trim().toLowerCase();
-      if (!cle) return;
-      const pts = Number(ptsBruts) || 0;
-      const courant = aggTable.get(cle) ?? {
-        general: 0,
-        sept: 0,
-        oct: 0,
-        nov: 0,
-        dec: 0,
-      };
-      const mois = normaliserMois(moisSource);
-      if (mois) {
-        courant[mois] += pts;
-        courant.general += pts;
-      } else {
-        courant.general += pts;
-      }
-      aggTable.set(cle, courant);
-    };
-
-    const ajouterLigneTable = (row: Record<string, unknown>) => {
-      const mois = row.mois ?? row.periode ?? row.date_soiree ?? row.date_epreuve ?? row.date;
-      const classementVal = row.classement;
-
-      if (classementVal) {
-        let parsed: unknown = classementVal;
-        if (typeof classementVal === "string") {
-          try {
-            parsed = JSON.parse(classementVal);
-          } catch {
-            parsed = null;
-          }
-        }
-        if (Array.isArray(parsed)) {
-          for (const item of parsed) {
-            if (item && typeof item === "object") {
-              const obj = item as Record<string, unknown>;
-              ajouterPoints(
-                obj.pseudo ?? obj.joueur ?? obj.nom ?? obj.user_id,
-                obj.points ?? obj.pts ?? obj.score,
-                mois,
-              );
-            }
-          }
-          return;
-        }
-        if (parsed && typeof parsed === "object") {
-          for (const [k, v] of Object.entries(parsed as Record<string, unknown>)) {
-            if (typeof v === "number" || typeof v === "string") {
-              ajouterPoints(k, v, mois);
-            } else if (v && typeof v === "object") {
-              const obj = v as Record<string, unknown>;
-              ajouterPoints(k, obj.points ?? obj.pts ?? obj.score, mois);
-            }
-          }
-          return;
-        }
-      }
-
-      ajouterPoints(
-        row.pseudo ?? row.joueur ?? row.nom ?? row.user_id,
-        row.points ?? row.pts ?? row.score,
-        mois,
-      );
-    };
-
-    for (const src of [resClass.data, resJeudi.data, resEpreuves.data]) {
-      if (Array.isArray(src)) {
-        for (const r of src) ajouterLigneTable(r as Record<string, unknown>);
-      }
+    if (jeudiRes.error) {
+      setMessage(`Lecture classement_jeudi impossible : ${jeudiRes.error.message}`);
     }
+
+    const profilsRows = Array.isArray(profilsRes.data) ? profilsRes.data : [];
+    const jeudiRows = Array.isArray(jeudiRes.data) ? jeudiRes.data : [];
 
     const mapStacks = new Map<string, StackGachette>();
     for (const s of stacksData) {
       mapStacks.set(String(s.joueurId), s);
-      mapStacks.set(s.pseudo.trim().toLowerCase(), s);
+      mapStacks.set(normaliserCle(s.pseudo), s);
     }
 
     const liste: JoueurClassement[] = [];
-    const vus = new Set<string>();
+    const clesVues = new Set<string>();
 
-    for (const p of profilsRows) {
-      const raw = p as Record<string, unknown>;
-      const id = String(raw.id ?? "");
-      const pseudo = String(
-        raw.pseudo ||
-          raw.prenom ||
-          (typeof raw.email === "string" ? raw.email.split("@")[0] : "") ||
-          "Membre",
-      ).trim();
-      const cle = pseudo.toLowerCase();
-      vus.add(id);
-      vus.add(cle);
+    // 1. Table principale du championnat (32 joueurs)
+    for (const row of jeudiRows) {
+      const r = row as Record<string, unknown>;
+      const pseudo = String(r.pseudo ?? "").trim();
+      if (!pseudo) continue;
+      const cle = normaliserCle(pseudo);
+      if (clesVues.has(cle)) continue;
+      clesVues.add(cle);
 
-      const stackMatch = mapStacks.get(id) || mapStacks.get(cle);
-      const fromTable = aggTable.get(cle) || aggTable.get(id.toLowerCase());
-      const fromCache = cacheLocal[cle] || cacheLocal[id] || {};
-
-      const pSept =
-        extrairePointsPeriode(raw, "sept") || fromTable?.sept || Number(fromCache.sept ?? 0) || 0;
-      const pOct =
-        extrairePointsPeriode(raw, "oct") || fromTable?.oct || Number(fromCache.oct ?? 0) || 0;
-      const pNov =
-        extrairePointsPeriode(raw, "nov") || fromTable?.nov || Number(fromCache.nov ?? 0) || 0;
-      const pDec =
-        extrairePointsPeriode(raw, "dec") || fromTable?.dec || Number(fromCache.dec ?? 0) || 0;
-      const pGen =
-        extrairePointsPeriode(raw, "general") ||
-        fromTable?.general ||
-        Number(fromCache.general ?? 0) ||
-        pSept + pOct + pNov + pDec;
-
+      const stackMatch = mapStacks.get(cle);
       liste.push({
-        id,
+        id: `jeudi-${cle}`,
         pseudo,
-        pointsGeneral: pGen,
-        pointsSept: pSept,
-        pointsOct: pOct,
-        pointsNov: pNov,
-        pointsDec: pDec,
+        source: "jeudi",
+        pointsGeneral: toNombre(r.points_general),
+        pointsSept: toNombre(r.points_sept),
+        pointsOct: toNombre(r.points_oct),
+        pointsNov: toNombre(r.points_nov),
+        pointsDec: toNombre(r.points_dec),
         jetonsGachette: stackMatch ? stackMatch.jetonsRestants : CAPITAL_INITIAL_GACHETTE,
       });
     }
 
-    for (const s of [
+    // 2. Comptes de profils non présents dans classement_jeudi
+    for (const row of profilsRows) {
+      const r = row as Record<string, unknown>;
+      const id = String(r.id ?? "");
+      const pseudo = String(
+        r.pseudo ||
+          r.prenom ||
+          (typeof r.email === "string" ? r.email.split("@")[0] : "") ||
+          "Membre",
+      ).trim();
+      const cle = normaliserCle(pseudo);
+      if (!cle || clesVues.has(cle)) continue;
+      clesVues.add(cle);
+
+      const stackMatch = mapStacks.get(id) || mapStacks.get(cle);
+      liste.push({
+        id: `profil-${id}`,
+        pseudo,
+        source: "profils",
+        pointsGeneral: toNombre(r.points_general),
+        pointsSept: toNombre(r.points_sept),
+        pointsOct: toNombre(r.points_oct),
+        pointsNov: toNombre(r.points_nov),
+        pointsDec: toNombre(r.points_dec),
+        jetonsGachette: stackMatch ? stackMatch.jetonsRestants : CAPITAL_INITIAL_GACHETTE,
+      });
+    }
+
+    // 3. Complément éventuel depuis les stacks Gachette / Excel
+    const candidatsStacks: StackGachette[] = [
       ...stacksData,
       ...STACKS_EXCEL_GACHETTE.map((x, i) => ({
         joueurId: `excel-${i + 1}`,
         pseudo: x.pseudo,
         jetonsRestants: x.jetons,
       })),
-    ]) {
-      const cle = s.pseudo.trim().toLowerCase();
-      if (vus.has(String(s.joueurId)) || vus.has(cle)) continue;
-      vus.add(String(s.joueurId));
-      vus.add(cle);
-      const fromTable = aggTable.get(cle);
+    ];
+
+    for (const s of candidatsStacks) {
+      const pseudo = s.pseudo.trim();
+      const cle = normaliserCle(pseudo);
+      if (!cle || clesVues.has(cle)) continue;
+      clesVues.add(cle);
+
       liste.push({
-        id: String(s.joueurId),
-        pseudo: s.pseudo.trim(),
-        pointsGeneral: fromTable?.general ?? 0,
-        pointsSept: fromTable?.sept ?? 0,
-        pointsOct: fromTable?.oct ?? 0,
-        pointsNov: fromTable?.nov ?? 0,
-        pointsDec: fromTable?.dec ?? 0,
+        id: `excel-${cle}`,
+        pseudo,
+        source: "excel",
+        pointsGeneral: 0,
+        pointsSept: 0,
+        pointsOct: 0,
+        pointsNov: 0,
+        pointsDec: 0,
         jetonsGachette: s.jetonsRestants,
       });
     }
 
     setStacksDb(stacksData);
     setJoueurs(liste);
-    if (!cibleId && liste[0]) setCibleId(liste[0].id);
+    setCibleId((prev) => (prev && liste.some((j) => j.id === prev) ? prev : liste[0]?.id ?? ""));
     setChargement(false);
   };
 
   useEffect(() => {
-    chargerDonnees();
+    void chargerDonnees();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [modeVue]);
 
-  const pointsDeLaPeriode = (j: JoueurClassement) => {
+  const pointsDeLaPeriode = (j: JoueurClassement): number => {
     const base =
       periode === "general"
         ? j.pointsGeneral
@@ -284,7 +206,7 @@ export function TopTab({
         : periode === "nov"
         ? j.pointsNov
         : j.pointsDec;
-    const bonusJeudi = periode === moisSoireeJeudi ? Number(pointsSoireeJeudi[j.pseudo] || 0) : 0;
+    const bonusJeudi = periode === moisSoireeJeudi ? toNombre(pointsSoireeJeudi[j.pseudo]) : 0;
     return base + bonusJeudi;
   };
 
@@ -303,33 +225,38 @@ export function TopTab({
   const appliquerPoints = async () => {
     if (!isBureau || !cibleId) return;
     const joueur = joueurs.find((j) => j.id === cibleId);
-    if (!joueur || joueur.id.startsWith("excel-")) {
-      setMessage("Sélectionne un membre présent dans Supabase.");
+    if (!joueur || joueur.source === "excel") {
+      setMessage("Sélectionne un joueur présent dans classement_jeudi ou profils.");
       return;
     }
 
     const delta = Number(deltaPoints) || 0;
-    const colonne =
-      periode === "general"
-        ? "points_general"
-        : periode === "sept"
-        ? "points_sept"
-        : periode === "oct"
-        ? "points_oct"
-        : periode === "nov"
-        ? "points_nov"
-        : "points_dec";
+    const col = colonnePeriode(periode);
     const nouveauTotal = Math.max(0, pointsDeLaPeriode(joueur) + delta);
 
-    const { error } = await supabase
-      .from("profils")
-      .update({ [colonne]: nouveauTotal })
-      .eq("id", joueur.id);
+    if (joueur.source === "jeudi") {
+      const { error } = await supabase
+        .from("classement_jeudi")
+        .update({ [col]: nouveauTotal, updated_at: new Date().toISOString() })
+        .eq("pseudo", joueur.pseudo);
 
-    if (error) {
-      setMessage(`Erreur : ${error.message}`);
-      return;
+      if (error) {
+        setMessage(`Erreur : ${error.message}`);
+        return;
+      }
+    } else {
+      const profilId = joueur.id.replace(/^profil-/, "");
+      const { error } = await supabase
+        .from("profils")
+        .update({ [col]: nouveauTotal })
+        .eq("id", profilId);
+
+      if (error) {
+        setMessage(`Erreur : ${error.message}`);
+        return;
+      }
     }
+
     setMessage(`${joueur.pseudo} mis à jour (${nouveauTotal} pts).`);
     setSaisieOuverte(false);
     await chargerDonnees();
@@ -406,7 +333,7 @@ export function TopTab({
           />
           <button
             type="button"
-            onClick={appliquerPoints}
+            onClick={() => void appliquerPoints()}
             className="rounded-xl bg-emerald-400 px-3.5 py-2 font-black text-slate-950"
           >
             Valider
