@@ -63,6 +63,7 @@ import {
 
 type Onglet = "accueil" | "calendrier" | "classements" | "club" | "profil" | "bureau";
 type ModeSession = "bureau" | "membre" | "inscription";
+type SousTop = "championnat" | "gachette" | "interclub";
 type SousClub =
   | "discussions"
   | "programme"
@@ -136,7 +137,7 @@ interface ProfilSupabase extends ProfilBureauItem {
   statut: StatutEtenduBureau;
 }
 
-const VERSION_ASSETS = "2026-12-28-2";
+const VERSION_ASSETS = "2026-12-28-3";
 const CAVE_JEUDI_GACHETTE = CAVE_MAX_GACHETTE;
 const CAPITAL_SAISON_GACHETTE = CAPITAL_INITIAL_GACHETTE;
 
@@ -779,7 +780,7 @@ export default function App() {
   const ongletRef = useRef<Onglet>(onglet);
   ongletRef.current = onglet;
 
-  const [sousTop, setSousTop] = useState<"championnat" | "interclub">("championnat");
+  const [sousTop, setSousTop] = useState<SousTop>("championnat");
   const [resultatsInterclub, setResultatsInterclub] = useState<ResultatInterclub[]>([]);
   const [stacksGachette, setStacksGachette] = useState<StackGachette[]>([]);
 
@@ -1073,7 +1074,6 @@ export default function App() {
     };
   }, [estConnecte, estValideParBureau]);
 
-  // Chargement persistant Interclub + stacks La Gachette
   useEffect(() => {
     if (!estConnecte || !estValideParBureau) return;
     let actif = true;
@@ -1177,9 +1177,13 @@ export default function App() {
   const acteurId = profilAuth?.id ?? "";
 
   const stackGachetteActuel = useMemo(() => {
-    const trouve = stacksGachette.find((s) => s.joueurId === acteurId);
+    const trouve = stacksGachette.find(
+      (s) =>
+        s.joueurId === acteurId ||
+        s.pseudo.trim().toLowerCase() === pseudoAffiche.toLowerCase(),
+    );
     return trouve ? trouve.jetonsRestants : CAPITAL_SAISON_GACHETTE;
-  }, [stacksGachette, acteurId]);
+  }, [stacksGachette, acteurId, pseudoAffiche]);
 
   const caveAutoriseeGachette = useMemo(
     () => calculerCaveAutoriseeGachette(stackGachetteActuel),
@@ -1596,11 +1600,8 @@ export default function App() {
     const inscritsActuels = inscritsParEvenement.get(evId) ?? ev.inscrits;
     const deja = inscritsActuels.includes(acteurId);
 
-    // Contrôle strict La Gachette avant inscription
     if (!deja && estEvenementGachette(ev) && caveAutoriseeGachette === 0) {
-      return notifier(
-        "Inscription impossible : tu n'as plus de jetons sur La Gachette (0 jeton).",
-      );
+      return notifier("Inscription impossible : tu n'as plus de jetons sur La Gachette (0 jeton).");
     }
 
     if (!deja && ev.placesMax && inscritsActuels.length >= ev.placesMax) {
@@ -2494,50 +2495,74 @@ export default function App() {
           </section>
         )}
 
-{aAccesClub && onglet === "classements" && (
-  <section className="space-y-3">
-    <div className="grid grid-cols-2 gap-2">
-      <button
-        type="button"
-        onClick={() => setSousTop("championnat")}
-        className={`rounded-2xl py-3.5 text-xs font-extrabold transition ${
-          sousTop === "championnat"
-            ? "bg-amber-300 text-slate-950 shadow"
-            : "border border-sky-300/30 bg-[#0F3A73]/90 text-sky-100"
-        }`}
-      >
-        🏆 Championnat & Gachette
-      </button>
-      <button
-        type="button"
-        onClick={() => setSousTop("interclub")}
-        className={`rounded-2xl py-3.5 text-xs font-extrabold transition ${
-          sousTop === "interclub"
-            ? "bg-amber-300 text-slate-950 shadow"
-            : "border border-sky-300/30 bg-[#0F3A73]/90 text-sky-100"
-        }`}
-      >
-        🤝 Interclub
-      </button>
-    </div>
+        {aAccesClub && onglet === "classements" && (
+          <section className="space-y-3">
+            <div className="grid grid-cols-3 gap-2">
+              <button
+                type="button"
+                onClick={() => setSousTop("championnat")}
+                className={`rounded-2xl py-3 text-xs font-extrabold transition ${
+                  sousTop === "championnat"
+                    ? "bg-amber-300 text-slate-950 shadow"
+                    : "border border-sky-300/30 bg-[#0F3A73]/90 text-sky-100"
+                }`}
+              >
+                🏆 Jeudi
+              </button>
+              <button
+                type="button"
+                onClick={() => setSousTop("gachette")}
+                className={`rounded-2xl py-3 text-xs font-extrabold transition ${
+                  sousTop === "gachette"
+                    ? "bg-amber-300 text-slate-950 shadow"
+                    : "border border-sky-300/30 bg-[#0F3A73]/90 text-sky-100"
+                }`}
+              >
+                🎯 La Gachette
+              </button>
+              <button
+                type="button"
+                onClick={() => setSousTop("interclub")}
+                className={`rounded-2xl py-3 text-xs font-extrabold transition ${
+                  sousTop === "interclub"
+                    ? "bg-amber-300 text-slate-950 shadow"
+                    : "border border-sky-300/30 bg-[#0F3A73]/90 text-sky-100"
+                }`}
+              >
+                🤝 Interclub
+              </button>
+            </div>
 
-    {sousTop === "championnat" ? (
-      <TopTab
-        isBureau={estBureau}
-        pointsSoireeJeudi={pointsSoireeJeudi}
-        moisSoireeJeudi={moisSoireeJeudi}
-      />
-    ) : (
-      <TopInterclubTab
-        isBureau={estBureau}
-        joueursClub={joueursClubOptions}
-        resultats={resultatsInterclub}
-        onEnregistrer={handleEnregistrerInterclub}
-        onSupprimer={handleSupprimerInterclub}
-      />
-    )}
-  </section>
-)}
+            {sousTop === "championnat" && (
+              <TopTab
+                isBureau={estBureau}
+                pointsSoireeJeudi={pointsSoireeJeudi}
+                moisSoireeJeudi={moisSoireeJeudi}
+                modeVue="championnat"
+              />
+            )}
+
+            {sousTop === "gachette" && (
+              <TopTab
+                isBureau={estBureau}
+                pointsSoireeJeudi={pointsSoireeJeudi}
+                moisSoireeJeudi={moisSoireeJeudi}
+                modeVue="gachette"
+              />
+            )}
+
+            {sousTop === "interclub" && (
+              <TopInterclubTab
+                isBureau={estBureau}
+                joueursClub={joueursClubOptions}
+                resultats={resultatsInterclub}
+                onEnregistrer={handleEnregistrerInterclub}
+                onSupprimer={handleSupprimerInterclub}
+              />
+            )}
+          </section>
+        )}
+
         {aAccesClub && onglet === "club" && (
           <section className="space-y-4">
             <div className="grid grid-cols-3 gap-2">
