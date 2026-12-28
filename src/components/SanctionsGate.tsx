@@ -1,4 +1,4 @@
-import { useEffect } from "react";
+import { useEffect, type ReactNode } from "react";
 import { supabase } from "../lib/supabase";
 
 export function BadgeRadie({ estRadie }: { estRadie?: boolean }) {
@@ -34,7 +34,42 @@ export function EcranCompteRadie({ pseudo, motif }: EcranCompteRadieProps) {
         <div className="rounded-2xl border border-rose-400/40 bg-rose-950/60 p-3 text-xs text-rose-100">
           <strong>Motif :</strong> {motif || "Radiation prononcée par le Bureau OPC."}
         </div>
+        <button
+          type="button"
+          onClick={() => {
+            void supabase.auth.signOut().finally(() => {
+              window.location.reload();
+            });
+          }}
+          className="w-full rounded-xl bg-rose-600 py-2.5 text-xs font-black uppercase text-white hover:bg-rose-500"
+        >
+          Fermer la session
+        </button>
       </div>
     </div>
   );
+}
+
+export interface SanctionsGateProps {
+  estRadie?: boolean;
+  pseudo?: string;
+  motifRadiation?: string | null;
+  children: ReactNode;
+}
+
+export function SanctionsGate({
+  estRadie,
+  pseudo,
+  motifRadiation,
+  children,
+}: SanctionsGateProps) {
+  if (estRadie) {
+    return (
+      <EcranCompteRadie
+        pseudo={pseudo}
+        motif={motifRadiation || "Radiation prononcée par le Bureau OPC."}
+      />
+    );
+  }
+  return <>{children}</>;
 }
