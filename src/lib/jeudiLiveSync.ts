@@ -60,7 +60,7 @@ export async function inscrireJoueurJeudiDb(
     return { ok: false, message: error.message };
   }
 
-  if (extant) {
+  if (existant) {
     const { error: updErr } = await supabase
       .from("jeudi_live_joueurs")
       .update({ pseudo, statut: "actif", ordre_elimination: null })
