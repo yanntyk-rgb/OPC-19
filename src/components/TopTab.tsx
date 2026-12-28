@@ -4,6 +4,7 @@ import {
   CAPITAL_INITIAL_GACHETTE,
   calculerCaveAutoriseeGachette,
 } from "../lib/gachetteSync";
+import { normaliserPseudoCanonique } from "../lib/sanctionsSync";
 
 interface TopTabProps {
   isBureau: boolean;
@@ -36,7 +37,10 @@ const PERIODES: { key: PeriodeClassement; label: string }[] = [
 ];
 
 function normaliserCle(valeur: string): string {
-  return valeur.toLowerCase().replace(/[._\s-]/g, "").trim();
+  return normaliserPseudoCanonique(valeur)
+    .toLowerCase()
+    .replace(/[._\s-]/g, "")
+    .trim();
 }
 
 function toNombre(val: unknown): number {
@@ -105,12 +109,16 @@ export function TopTab({
     const mapGachette = new Map<string, { pseudo: string; jetons: number; manches: number }>();
     for (const row of gachetteRows) {
       const r = row as Record<string, unknown>;
-      const pseudo = String(r.pseudo ?? "").trim();
+      const pseudo = normaliserPseudoCanonique(String(r.pseudo ?? ""));
       if (!pseudo) continue;
-      mapGachette.set(normaliserCle(pseudo), {
-        pseudo,
-        jetons: Math.max(0, toNombre(r.jetons_restants)),
-        manches: Math.max(0, toNombre(r.nb_manches)),
+      const cle = normaliserCle(pseudo);
+      const existant = mapGachette.get(cle);
+      const jetons = Math.max(0, toNombre(r.jetons_restants));
+      const manches = Math.max(0, toNombre(r.nb_manches));
+      mapGachette.set(cle, {
+        pseudo: existant?.pseudo === "Yoan" ? "Yoan" : pseudo,
+        jetons: (existant?.jetons ?? 0) + jetons,
+        manches: (existant?.manches ?? 0) + manches,
       });
     }
 
@@ -119,7 +127,7 @@ export function TopTab({
       for (const row of agendaRes.data) {
         const evId = String(row.evenement_id ?? "").toLowerCase();
         if (!evId.includes("gachette")) continue;
-        const pseudo = String(row.pseudo ?? "").trim();
+        const pseudo = normaliserPseudoCanonique(String(row.pseudo ?? ""));
         if (!pseudo) continue;
         const cle = normaliserCle(pseudo);
         const stackSortie =
@@ -135,7 +143,7 @@ export function TopTab({
 
     for (const row of jeudiRows) {
       const r = row as Record<string, unknown>;
-      const pseudo = String(r.pseudo ?? "").trim();
+      const pseudo = normaliserPseudoCanonique(String(r.pseudo ?? ""));
       if (!pseudo) continue;
       const cle = normaliserCle(pseudo);
       if (clesVues.has(cle)) continue;
@@ -176,9 +184,14 @@ export function TopTab({
 
     for (const row of profilsRows) {
       const r = row as Record<string, unknown>;
-      const pseudo = String(
-        r.pseudo || r.prenom || (typeof r.email === "string" ? r.email.split("@")[0] : "") || "",
-      ).trim();
+      const pseudo = normaliserPseudoCanonique(
+        String(
+          r.pseudo ||
+            r.prenom ||
+            (typeof r.email === "string" ? r.email.split("@")[0] : "") ||
+            "",
+        ),
+      );
       if (!pseudo) continue;
       const cle = normaliserCle(pseudo);
       if (clesVues.has(cle)) continue;
@@ -236,7 +249,7 @@ export function TopTab({
 
   const validerAjoutOuAjustement = async () => {
     if (!isBureau) return;
-    const pseudo = pseudoSaisie.trim();
+    const pseudo = normaliserPseudoCanonique(pseudoSaisie);
     if (!pseudo) {
       setMessage("Saisis ou sélectionne un pseudo.");
       return;
@@ -268,32 +281,21 @@ export function TopTab({
       const nouveauTotal =
         modeValeur === "definir" ? Math.max(0, saisieNum) : Math.max(0, base + saisieNum);
 
-      if (existant && existant.source === "jeudi") {
-        const { error } = await supabase
-          .from("classement_jeudi")
-          .update({ [col]: nouveauTotal, updated_at: new Date().toISOString() })
-          .eq("pseudo", existant.pseudo);
-        if (error) {
-          setMessage(`Erreur : ${error.message}`);
-          return;
-        }
-      } else {
-        const { error } = await supabase.from("classement_jeudi").upsert(
-          {
-            pseudo: existant?.pseudo ?? pseudo,
-            [col]: nouveauTotal,
-            points_general:
-              periode === "general"
-                ? nouveauTotal
-                : (existant?.pointsGeneral ?? 0) + (modeValeur === "delta" ? saisieNum : 0),
-            updated_at: new Date().toISOString(),
-          },
-          { onConflict: "pseudo" },
-        );
-        if (error) {
-          setMessage(`Erreur : ${error.message}`);
-          return;
-        }
+      const { error } = await supabase.from("classement_jeudi").upsert(
+        {
+          pseudo: existant?.pseudo ?? pseudo,
+          [col]: nouveauTotal,
+          points_general:
+            periode === "general"
+              ? nouveauTotal
+              : (existant?.pointsGeneral ?? 0) + (modeValeur === "delta" ? saisieNum : 0),
+          updated_at: new Date().toISOString(),
+        },
+        { onConflict: "pseudo" },
+      );
+      if (error) {
+        setMessage(`Erreur : ${error.message}`);
+        return;
       }
       setMessage(`${pseudo} mis à jour (${nouveauTotal} pts).`);
     }
@@ -399,13 +401,12 @@ export function TopTab({
       )}
 
       {modeVue === "gachette" && !chargement && classementTrie.length > 0 && (
-        <div className="grid grid-cols-[44px_1fr_auto_auto] items-center gap-2 px-4 text-[10px] font-extrabold uppercase tracking-wider text-sky-200">
-          <span>Rang</span>
+        <div className="flex items-center justify-between px-4 text-[10px] font-extrabold uppercase tracking-wider text-sky-200">
           <span>Joueur</span>
-          <span className="text-right text-emerald-300">Stack total</span>
-          <span className="rounded-md bg-amber-300/20 px-2 py-0.5 text-right text-amber-200">
-            Stack dispo
-          </span>
+          <div className="flex items-center gap-2">
+            <span className="w-24 text-right text-emerald-300">Stack total</span>
+            <span className="w-24 text-right text-amber-300">Dispo jeudi</span>
+          </div>
         </div>
       )}
 
@@ -422,11 +423,11 @@ export function TopTab({
           </div>
         ) : (
           classementTrie.map((j, idx) => {
-            const stackDispo = calculerCaveAutoriseeGachette(j.jetonsGachette);
+            const dispoJeudi = calculerCaveAutoriseeGachette(j.jetonsGachette);
             return (
               <div
                 key={j.id}
-                className="flex items-center justify-between gap-3 rounded-2xl border border-sky-300/25 bg-[#0F3A73]/90 px-4 py-2.5"
+                className="flex items-center justify-between gap-2 rounded-2xl border border-sky-300/25 bg-[#0F3A73]/90 px-4 py-2.5"
               >
                 <div className="flex min-w-0 items-center gap-3">
                   <span className="w-7 shrink-0 font-black text-amber-200">#{idx + 1}</span>
@@ -435,25 +436,21 @@ export function TopTab({
 
                 {modeVue === "gachette" ? (
                   <div className="flex shrink-0 items-center gap-2">
-                    <span className="font-black text-emerald-300">
-                      {j.jetonsGachette.toLocaleString("fr-FR")} jetons
+                    <span className="w-24 text-right font-black text-emerald-300">
+                      {j.jetonsGachette.toLocaleString("fr-FR")}
                     </span>
                     <span
-                      className={`rounded-lg border px-2.5 py-1 text-[11px] font-black ${
-                        stackDispo === 0
-                          ? "border-rose-300/60 bg-rose-500 text-white"
-                          : "border-amber-200/80 bg-amber-300 text-slate-950 shadow-sm"
+                      className={`w-24 rounded-lg border px-2 py-1 text-right text-[11px] font-black ${
+                        dispoJeudi === 0
+                          ? "border-rose-300/60 bg-rose-500/30 text-rose-100"
+                          : "border-amber-300/70 bg-amber-400/25 text-amber-200"
                       }`}
                     >
-                      {stackDispo === 0
-                        ? "0 dispo"
-                        : `${stackDispo.toLocaleString("fr-FR")} dispo`}
+                      {dispoJeudi === 0 ? "0 (out)" : `${dispoJeudi.toLocaleString("fr-FR")}`}
                     </span>
                   </div>
                 ) : (
-                  <span className="shrink-0 font-black text-emerald-300">
-                    {pointsDeLaPeriode(j)} pts
-                  </span>
+                  <span className="font-black text-emerald-300">{pointsDeLaPeriode(j)} pts</span>
                 )}
               </div>
             );
