@@ -3,7 +3,6 @@ import { supabase } from "../lib/supabase";
 import {
   CAPITAL_INITIAL_GACHETTE,
   chargerStacksGachetteDb,
-  STACKS_EXCEL_GACHETTE,
   type StackGachette,
 } from "../lib/gachetteSync";
 
@@ -19,13 +18,14 @@ type PeriodeClassement = "general" | "sept" | "oct" | "nov" | "dec";
 interface JoueurClassement {
   id: string;
   pseudo: string;
-  source: "profils" | "jeudi" | "excel";
+  source: "profils" | "jeudi" | "gachette";
   pointsGeneral: number;
   pointsSept: number;
   pointsOct: number;
   pointsNov: number;
   pointsDec: number;
   jetonsGachette: number;
+  aParticipeGachette: boolean;
 }
 
 const PERIODES: { key: PeriodeClassement; label: string }[] = [
@@ -71,7 +71,6 @@ export function TopTab({
 }: TopTabProps) {
   const [periode, setPeriode] = useState<PeriodeClassement>("general");
   const [joueurs, setJoueurs] = useState<JoueurClassement[]>([]);
-  const [stacksDb, setStacksDb] = useState<StackGachette[]>([]);
   const [chargement, setChargement] = useState(true);
   const [saisieOuverte, setSaisieOuverte] = useState(false);
   const [cibleId, setCibleId] = useState("");
@@ -82,21 +81,54 @@ export function TopTab({
     setChargement(true);
     setMessage(null);
 
-    const [profilsRes, jeudiRes, stacksData] = await Promise.all([
+    const [profilsRes, jeudiRes, stacksRawRes, agendaRes, stacksFallback] = await Promise.all([
       supabase.from("profils").select("*"),
       supabase.from("classement_jeudi").select("*"),
+      supabase.from("gachette_stacks").select("joueur_id, pseudo, jetons_restants, updated_at"),
+      supabase.from("agenda_inscriptions").select("user_id, pseudo, evenement_id, statut, stack_sortie"),
       chargerStacksGachetteDb(),
     ]);
 
-    if (jeudiRes.error) {
+    if (modeVue === "championnat" && jeudiRes.error) {
       setMessage(`Lecture classement_jeudi impossible : ${jeudiRes.error.message}`);
+    }
+    if (modeVue === "gachette" && stacksRawRes.error) {
+      setMessage(`Lecture gachette_stacks impossible : ${stacksRawRes.error.message}`);
     }
 
     const profilsRows = Array.isArray(profilsRes.data) ? profilsRes.data : [];
     const jeudiRows = Array.isArray(jeudiRes.data) ? jeudiRes.data : [];
+    const hasDbStacks = !stacksRawRes.error && Array.isArray(stacksRawRes.data) && stacksRawRes.data.length > 0;
+
+    const stacksActifs: StackGachette[] = hasDbStacks
+      ? stacksRawRes.data.map((row) => ({
+          joueurId: String(row.joueur_id),
+          pseudo: String(row.pseudo || "Membre"),
+          jetonsRestants: Math.max(0, Number(row.jetons_restants) || 0),
+          updatedAt: row.updated_at ? String(row.updated_at) : undefined,
+        }))
+      : [];
+
+    // Joueurs ayant au moins une inscription / sortie sur une épreuve Gachette dans agenda_inscriptions
+    const inscritsGachetteCles = new Set<string>();
+    const stacksAgenda = new Map<string, number>();
+    if (Array.isArray(agendaRes.data)) {
+      for (const row of agendaRes.data) {
+        const evId = String(row.evenement_id ?? "").toLowerCase();
+        if (!evId.includes("gachette")) continue;
+        const pseudo = String(row.pseudo ?? "").trim();
+        const uid = String(row.user_id ?? "").trim();
+        if (pseudo) inscritsGachetteCles.add(normaliserCle(pseudo));
+        if (uid) inscritsGachetteCles.add(uid);
+        if (typeof row.stack_sortie === "number" && Number.isFinite(row.stack_sortie)) {
+          if (pseudo) stacksAgenda.set(normaliserCle(pseudo), Math.max(0, row.stack_sortie));
+          if (uid) stacksAgenda.set(uid, Math.max(0, row.stack_sortie));
+        }
+      }
+    }
 
     const mapStacks = new Map<string, StackGachette>();
-    for (const s of stacksData) {
+    for (const s of stacksActifs) {
       mapStacks.set(String(s.joueurId), s);
       mapStacks.set(normaliserCle(s.pseudo), s);
     }
@@ -114,6 +146,9 @@ export function TopTab({
       clesVues.add(cle);
 
       const stackMatch = mapStacks.get(cle);
+      const stackFromAgenda = stacksAgenda.get(cle);
+      const aParticipe = Boolean(stackMatch) || inscritsGachetteCles.has(cle) || stackFromAgenda !== undefined;
+
       liste.push({
         id: `jeudi-${cle}`,
         pseudo,
@@ -123,7 +158,8 @@ export function TopTab({
         pointsOct: toNombre(r.points_oct),
         pointsNov: toNombre(r.points_nov),
         pointsDec: toNombre(r.points_dec),
-        jetonsGachette: stackMatch ? stackMatch.jetonsRestants : CAPITAL_INITIAL_GACHETTE,
+        jetonsGachette: stackFromAgenda ?? stackMatch?.jetonsRestants ?? CAPITAL_INITIAL_GACHETTE,
+        aParticipeGachette: aParticipe,
       });
     }
 
@@ -142,6 +178,13 @@ export function TopTab({
       clesVues.add(cle);
 
       const stackMatch = mapStacks.get(id) || mapStacks.get(cle);
+      const stackFromAgenda = stacksAgenda.get(id) ?? stacksAgenda.get(cle);
+      const aParticipe =
+        Boolean(stackMatch) ||
+        inscritsGachetteCles.has(id) ||
+        inscritsGachetteCles.has(cle) ||
+        stackFromAgenda !== undefined;
+
       liste.push({
         id: `profil-${id}`,
         pseudo,
@@ -151,40 +194,36 @@ export function TopTab({
         pointsOct: toNombre(r.points_oct),
         pointsNov: toNombre(r.points_nov),
         pointsDec: toNombre(r.points_dec),
-        jetonsGachette: stackMatch ? stackMatch.jetonsRestants : CAPITAL_INITIAL_GACHETTE,
+        jetonsGachette: stackFromAgenda ?? stackMatch?.jetonsRestants ?? CAPITAL_INITIAL_GACHETTE,
+        aParticipeGachette: aParticipe,
       });
     }
 
-    // 3. Complément éventuel depuis les stacks Gachette / Excel
-    const candidatsStacks: StackGachette[] = [
-      ...stacksData,
-      ...STACKS_EXCEL_GACHETTE.map((x, i) => ({
-        joueurId: `excel-${i + 1}`,
-        pseudo: x.pseudo,
-        jetonsRestants: x.jetons,
-      })),
-    ];
-
-    for (const s of candidatsStacks) {
+    // 3. Stacks DB restants éventuels
+    for (const s of stacksActifs) {
       const pseudo = s.pseudo.trim();
       const cle = normaliserCle(pseudo);
       if (!cle || clesVues.has(cle)) continue;
       clesVues.add(cle);
 
       liste.push({
-        id: `excel-${cle}`,
+        id: `gachette-${cle}`,
         pseudo,
-        source: "excel",
+        source: "gachette",
         pointsGeneral: 0,
         pointsSept: 0,
         pointsOct: 0,
         pointsNov: 0,
         pointsDec: 0,
         jetonsGachette: s.jetonsRestants,
+        aParticipeGachette: true,
       });
     }
 
-    setStacksDb(stacksData);
+    // Note : stacksFallback (Excel) n'est PAS injecté en masse dans liste si aucun stack DB n'existe,
+    // pour respecter la règle : n'afficher que les joueurs inscrits / actifs.
+    void stacksFallback;
+
     setJoueurs(liste);
     setCibleId((prev) => (prev && liste.some((j) => j.id === prev) ? prev : liste[0]?.id ?? ""));
     setChargement(false);
@@ -212,9 +251,9 @@ export function TopTab({
 
   const classementTrie = useMemo(() => {
     if (modeVue === "gachette") {
-      return [...joueurs].sort(
-        (a, b) => b.jetonsGachette - a.jetonsGachette || a.pseudo.localeCompare(b.pseudo),
-      );
+      return joueurs
+        .filter((j) => j.aParticipeGachette)
+        .sort((a, b) => b.jetonsGachette - a.jetonsGachette || a.pseudo.localeCompare(b.pseudo));
     }
     return [...joueurs].sort(
       (a, b) => pointsDeLaPeriode(b) - pointsDeLaPeriode(a) || a.pseudo.localeCompare(b.pseudo),
@@ -225,7 +264,7 @@ export function TopTab({
   const appliquerPoints = async () => {
     if (!isBureau || !cibleId) return;
     const joueur = joueurs.find((j) => j.id === cibleId);
-    if (!joueur || joueur.source === "excel") {
+    if (!joueur || joueur.source === "gachette") {
       setMessage("Sélectionne un joueur présent dans classement_jeudi ou profils.");
       return;
     }
@@ -271,7 +310,7 @@ export function TopTab({
           </h2>
           <p className="text-[11px] text-sky-200">
             {modeVue === "gachette"
-              ? `${classementTrie.length} joueur(s) • ${stacksDb.length} entrée(s) base`
+              ? `${classementTrie.length} joueur(s) inscrit(s) ou actif(s)`
               : `${classementTrie.length} joueur(s) classé(s)`}
           </p>
         </div>
@@ -345,6 +384,12 @@ export function TopTab({
         {chargement ? (
           <div className="rounded-2xl border border-sky-300/25 bg-[#0F3A73]/80 p-4 text-center text-sky-200">
             Chargement du classement...
+          </div>
+        ) : classementTrie.length === 0 ? (
+          <div className="rounded-2xl border border-sky-300/25 bg-[#0F3A73]/80 p-4 text-center text-sky-200">
+            {modeVue === "gachette"
+              ? "Aucun joueur inscrit ou ayant enregistré un stack sur La Gachette pour le moment."
+              : "Aucun joueur classé."}
           </div>
         ) : (
           classementTrie.map((j, idx) => (
