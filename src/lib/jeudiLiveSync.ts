@@ -1,38 +1,37 @@
 import { supabase } from "./supabase";
 import type { JoueurJeudiLive } from "./jeudiLive";
 
-interface LigneJeudiLiveDb {
-  date_jeudi: string;
-  joueur_id: string;
-  pseudo: string;
-  statut: "actif" | "elimine";
-  ordre_elimination: number | null;
+export interface SyncResult {
+  ok: boolean;
+  message?: string;
 }
 
 export async function chargerJoueursJeudiDb(dateJeudi: string): Promise<JoueurJeudiLive[]> {
   const { data, error } = await supabase
     .from("jeudi_live_joueurs")
-    .select("date_jeudi, joueur_id, pseudo, statut, ordre_elimination")
+    .select("joueur_id, pseudo, statut, ordre_elimination")
     .eq("date_jeudi", dateJeudi);
 
   if (error || !Array.isArray(data)) {
     return [];
   }
 
-  return (data as LigneJeudiLiveDb[]).map((row) => ({
-    id: row.joueur_id,
-    pseudo: row.pseudo,
-    statut: row.statut === "elimine" ? "elimine" : "actif",
-    ordreElimination:
-      typeof row.ordre_elimination === "number" ? row.ordre_elimination : undefined,
-  }));
+  return data
+    .filter((row) => Boolean(row.joueur_id))
+    .map((row) => ({
+      id: String(row.joueur_id),
+      pseudo: String(row.pseudo || "Membre"),
+      statut: row.statut === "elimine" ? "elimine" : "actif",
+      ordreElimination:
+        typeof row.ordre_elimination === "number" ? row.ordre_elimination : undefined,
+    }));
 }
 
 export async function inscrireJoueurJeudiDb(
   dateJeudi: string,
   joueurId: string,
   pseudo: string,
-): Promise<{ ok: boolean; message?: string }> {
+): Promise<SyncResult> {
   const { error } = await supabase.from("jeudi_live_joueurs").upsert(
     {
       date_jeudi: dateJeudi,
@@ -53,7 +52,7 @@ export async function inscrireJoueurJeudiDb(
 export async function desinscrireJoueurJeudiDb(
   dateJeudi: string,
   joueurId: string,
-): Promise<{ ok: boolean; message?: string }> {
+): Promise<SyncResult> {
   const { error } = await supabase
     .from("jeudi_live_joueurs")
     .delete()
@@ -71,7 +70,7 @@ export async function majStatutJoueurJeudiDb(
   joueurId: string,
   statut: "actif" | "elimine",
   ordreElimination: number | null,
-): Promise<{ ok: boolean; message?: string }> {
+): Promise<SyncResult> {
   const { error } = await supabase
     .from("jeudi_live_joueurs")
     .update({
