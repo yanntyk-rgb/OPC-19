@@ -1,4 +1,5 @@
-import { useMemo, useState, type FormEvent } from "react";
+import { useEffect, useMemo, useState, type FormEvent } from "react";
+import { supabase } from "../lib/supabase";
 import type { ResultatInterclub } from "../lib/interclubSync";
 
 export interface JoueurClubOption {
@@ -22,6 +23,10 @@ const MANCHES_INTERCLUB = [
   { date: "2027-02-21", label: "Manche 4 — Les Lotois" },
 ];
 
+function normaliserCle(valeur: string): string {
+  return valeur.toLowerCase().replace(/[._\s-]/g, "").trim();
+}
+
 export function TopInterclubTab({
   isBureau,
   joueursClub,
@@ -31,6 +36,7 @@ export function TopInterclubTab({
 }: TopInterclubTabProps) {
   const [saisieOuverte, setSaisieOuverte] = useState(false);
   const [afficherDetailManches, setAfficherDetailManches] = useState(false);
+  const [joueursFusionnes, setJoueursFusionnes] = useState<JoueurClubOption[]>(joueursClub);
 
   const [dateManche, setDateManche] = useState("2026-11-29");
   const [mancheLabel, setMancheLabel] = useState("Manche 2 — OPC");
@@ -39,7 +45,57 @@ export function TopInterclubTab({
   const [points, setPoints] = useState("100");
   const [enregistrement, setEnregistrement] = useState(false);
 
-  // Classement principal compilé : tous les joueurs ayant au moins 1 manche, triés par points DESC
+  useEffect(() => {
+    let actif = true;
+
+    const chargerListeComplete = async () => {
+      const [jeudiRes, gachetteRes] = await Promise.all([
+        supabase.from("classement_jeudi").select("pseudo"),
+        supabase.from("gachette_classement").select("pseudo"),
+      ]);
+
+      if (!actif) return;
+
+      const map = new Map<string, JoueurClubOption>();
+      for (const j of joueursClub) {
+        const pseudo = j.pseudo.trim();
+        if (!pseudo) continue;
+        map.set(normaliserCle(pseudo), { ...j, pseudo });
+      }
+
+      for (const row of Array.isArray(jeudiRes.data) ? jeudiRes.data : []) {
+        const pseudo = String((row as { pseudo?: unknown }).pseudo ?? "").trim();
+        if (!pseudo) continue;
+        const cle = normaliserCle(pseudo);
+        if (!map.has(cle)) {
+          map.set(cle, { id: `club-${cle}`, pseudo });
+        }
+      }
+
+      for (const row of Array.isArray(gachetteRes.data) ? gachetteRes.data : []) {
+        const pseudo = String((row as { pseudo?: unknown }).pseudo ?? "").trim();
+        if (!pseudo) continue;
+        const cle = normaliserCle(pseudo);
+        if (!map.has(cle)) {
+          map.set(cle, { id: `club-${cle}`, pseudo });
+        }
+      }
+
+      const tri = Array.from(map.values()).sort((a, b) =>
+        a.pseudo.localeCompare(b.pseudo, "fr", { sensitivity: "base" }),
+      );
+      setJoueursFusionnes(tri);
+      if (tri[0]) {
+        setJoueurId((prev) => (prev && tri.some((x) => x.id === prev) ? prev : tri[0].id));
+      }
+    };
+
+    void chargerListeComplete();
+    return () => {
+      actif = false;
+    };
+  }, [joueursClub]);
+
   const classementPrincipal = useMemo(() => {
     const map = new Map<
       string,
@@ -92,10 +148,10 @@ export function TopInterclubTab({
     e.preventDefault();
     if (!isBureau) return;
 
-    const cibleId = joueurId || joueursClub[0]?.id;
+    const cibleId = joueurId || joueursFusionnes[0]?.id;
     if (!cibleId || !dateManche) return;
 
-    const joueur = joueursClub.find((j) => j.id === cibleId);
+    const joueur = joueursFusionnes.find((j) => j.id === cibleId);
     setEnregistrement(true);
     const ok = await onEnregistrer({
       dateEpreuve: dateManche,
@@ -114,14 +170,12 @@ export function TopInterclubTab({
 
   return (
     <div className="space-y-3 text-xs text-sky-50">
-      {/* Barre d'actions Interclub */}
       <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-sky-200/35 bg-[#103D78]/90 p-3">
         <div>
-          <h3 className="text-sm font-extrabold text-amber-200">
-            Classement général Interclub
-          </h3>
+          <h3 className="text-sm font-extrabold text-amber-200">Classement général Interclub</h3>
           <p className="text-[11px] text-sky-200">
-            {classementPrincipal.length} joueur(s) classé(s) • points cumulés toutes manches
+            {classementPrincipal.length} joueur(s) classé(s) • {joueursFusionnes.length} joueur(s)
+            disponible(s)
           </p>
         </div>
 
@@ -145,7 +199,6 @@ export function TopInterclubTab({
         </div>
       </div>
 
-      {/* Formulaire de saisie (Bureau uniquement, indépendant des jeudis) */}
       {isBureau && saisieOuverte && (
         <form
           onSubmit={validerSaisie}
@@ -189,7 +242,6 @@ export function TopInterclubTab({
                 required
                 value={mancheLabel}
                 onChange={(e) => setMancheLabel(e.target.value)}
-                placeholder="Ex. Manche 2 — OPC"
                 className="w-full rounded-xl border border-sky-300/30 bg-[#0A264E] px-3 py-2 text-xs text-white"
               />
             </label>
@@ -197,16 +249,17 @@ export function TopInterclubTab({
 
           <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
             <label className="space-y-1">
-              <span className="text-[10px] text-sky-200">Joueur</span>
+              <span className="text-[10px] text-sky-200">
+                Joueur ({joueursFusionnes.length} du club)
+              </span>
               <select
-                value={joueurId || joueursClub[0]?.id || ""}
+                value={joueurId || joueursFusionnes[0]?.id || ""}
                 onChange={(e) => setJoueurId(e.target.value)}
                 className="w-full rounded-xl border border-sky-300/30 bg-[#0A264E] px-2.5 py-2 text-xs text-white"
               >
-                {joueursClub.map((j) => (
+                {joueursFusionnes.map((j) => (
                   <option key={j.id} value={j.id}>
                     {j.pseudo}
-                    {j.identite ? ` (${j.identite})` : ""}
                   </option>
                 ))}
               </select>
@@ -238,7 +291,7 @@ export function TopInterclubTab({
 
           <button
             type="submit"
-            disabled={enregistrement || joueursClub.length === 0}
+            disabled={enregistrement || joueursFusionnes.length === 0}
             className="w-full rounded-xl bg-emerald-400 py-2.5 text-xs font-black text-slate-950 hover:bg-emerald-300 disabled:opacity-60"
           >
             {enregistrement ? "Validation..." : "Valider la saisie"}
@@ -246,7 +299,6 @@ export function TopInterclubTab({
         </form>
       )}
 
-      {/* Tableau principal compilé (affiché directement) */}
       <div className="overflow-hidden rounded-2xl border border-sky-200/30 bg-[#103D78]/90">
         {classementPrincipal.length === 0 ? (
           <p className="p-4 text-center text-sky-200">
@@ -280,7 +332,6 @@ export function TopInterclubTab({
         )}
       </div>
 
-      {/* Détail par manche (dépliable) */}
       {afficherDetailManches && (
         <div className="space-y-2 rounded-2xl border border-sky-200/30 bg-[#103D78]/90 p-4">
           <h4 className="font-extrabold text-amber-200">Détail des saisies par manche</h4>
