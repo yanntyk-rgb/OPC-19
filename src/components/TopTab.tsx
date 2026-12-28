@@ -35,6 +35,49 @@ const PERIODES: { key: PeriodeClassement; label: string }[] = [
   { key: "dec", label: "Déc. (live)" },
 ];
 
+function lireCachePoints(): Record<string, Partial<Record<PeriodeClassement, number>>> {
+  try {
+    for (const cle of ["opc-classement-v1", "opc-points-jeudi-v1", "opc-top-jeudi-v1"]) {
+      const raw = localStorage.getItem(cle);
+      if (!raw) continue;
+      const parsed = JSON.parse(raw);
+      if (parsed && typeof parsed === "object") {
+        return parsed as Record<string, Partial<Record<PeriodeClassement, number>>>;
+      }
+    }
+  } catch {
+    // ignore
+  }
+  return {};
+}
+
+function extrairePointsPeriode(row: Record<string, unknown>, periode: PeriodeClassement): number {
+  const candidats: Record<PeriodeClassement, string[]> = {
+    general: ["points_general", "total_points", "points", "pts_general", "general"],
+    sept: ["points_sept", "sept", "septembre", "pts_sept"],
+    oct: ["points_oct", "oct", "octobre", "pts_oct"],
+    nov: ["points_nov", "nov", "novembre", "pts_nov"],
+    dec: ["points_dec", "dec", "decembre", "décembre", "pts_dec"],
+  };
+  for (const col of candidats[periode]) {
+    const val = row[col];
+    if (typeof val === "number" && Number.isFinite(val)) return val;
+    if (typeof val === "string" && val.trim() !== "" && Number.isFinite(Number(val))) {
+      return Number(val);
+    }
+  }
+  return 0;
+}
+
+function normaliserMois(valeur: unknown): PeriodeClassement | null {
+  const s = String(valeur ?? "").toLowerCase();
+  if (s.includes("sept") || s.includes("-09-")) return "sept";
+  if (s.includes("oct") || s.includes("-10-")) return "oct";
+  if (s.includes("nov") || s.includes("-11-")) return "nov";
+  if (s.includes("dec") || s.includes("déc") || s.includes("-12-")) return "dec";
+  return null;
+}
+
 export function TopTab({
   isBureau,
   pointsSoireeJeudi = {},
@@ -53,12 +96,94 @@ export function TopTab({
   const chargerDonnees = async () => {
     setChargement(true);
 
-    const [profilsRes, stacksData] = await Promise.all([
+    const [profilsRes, stacksData, resClass, resJeudi, resEpreuves] = await Promise.all([
       supabase.from("profils").select("*"),
       chargerStacksGachetteDb(),
+      supabase.from("classements").select("*"),
+      supabase.from("resultats_jeudi").select("*"),
+      supabase.from("epreuves_resultats").select("*"),
     ]);
 
     const profilsRows = Array.isArray(profilsRes.data) ? profilsRes.data : [];
+    const cacheLocal = lireCachePoints();
+
+    const aggTable = new Map<
+      string,
+      { general: number; sept: number; oct: number; nov: number; dec: number }
+    >();
+
+    const ajouterPoints = (cleBrute: unknown, ptsBruts: unknown, moisSource: unknown) => {
+      const cle = String(cleBrute ?? "").trim().toLowerCase();
+      if (!cle) return;
+      const pts = Number(ptsBruts) || 0;
+      const courant = aggTable.get(cle) ?? {
+        general: 0,
+        sept: 0,
+        oct: 0,
+        nov: 0,
+        dec: 0,
+      };
+      const mois = normaliserMois(moisSource);
+      if (mois) {
+        courant[mois] += pts;
+        courant.general += pts;
+      } else {
+        courant.general += pts;
+      }
+      aggTable.set(cle, courant);
+    };
+
+    const ajouterLigneTable = (row: Record<string, unknown>) => {
+      const mois = row.mois ?? row.periode ?? row.date_soiree ?? row.date_epreuve ?? row.date;
+      const classementVal = row.classement;
+
+      if (classementVal) {
+        let parsed: unknown = classementVal;
+        if (typeof classementVal === "string") {
+          try {
+            parsed = JSON.parse(classementVal);
+          } catch {
+            parsed = null;
+          }
+        }
+        if (Array.isArray(parsed)) {
+          for (const item of parsed) {
+            if (item && typeof item === "object") {
+              const obj = item as Record<string, unknown>;
+              ajouterPoints(
+                obj.pseudo ?? obj.joueur ?? obj.nom ?? obj.user_id,
+                obj.points ?? obj.pts ?? obj.score,
+                mois,
+              );
+            }
+          }
+          return;
+        }
+        if (parsed && typeof parsed === "object") {
+          for (const [k, v] of Object.entries(parsed as Record<string, unknown>)) {
+            if (typeof v === "number" || typeof v === "string") {
+              ajouterPoints(k, v, mois);
+            } else if (v && typeof v === "object") {
+              const obj = v as Record<string, unknown>;
+              ajouterPoints(k, obj.points ?? obj.pts ?? obj.score, mois);
+            }
+          }
+          return;
+        }
+      }
+
+      ajouterPoints(
+        row.pseudo ?? row.joueur ?? row.nom ?? row.user_id,
+        row.points ?? row.pts ?? row.score,
+        mois,
+      );
+    };
+
+    for (const src of [resClass.data, resJeudi.data, resEpreuves.data]) {
+      if (Array.isArray(src)) {
+        for (const r of src) ajouterLigneTable(r as Record<string, unknown>);
+      }
+    }
 
     const mapStacks = new Map<string, StackGachette>();
     for (const s of stacksData) {
@@ -70,45 +195,69 @@ export function TopTab({
     const vus = new Set<string>();
 
     for (const p of profilsRows) {
-      const id = String(p.id);
-      const pseudo = String(p.pseudo || p.prenom || p.email?.split("@")[0] || "Membre").trim();
+      const raw = p as Record<string, unknown>;
+      const id = String(raw.id ?? "");
+      const pseudo = String(
+        raw.pseudo ||
+          raw.prenom ||
+          (typeof raw.email === "string" ? raw.email.split("@")[0] : "") ||
+          "Membre",
+      ).trim();
       const cle = pseudo.toLowerCase();
       vus.add(id);
       vus.add(cle);
 
       const stackMatch = mapStacks.get(id) || mapStacks.get(cle);
-      const raw = p as Record<string, unknown>;
+      const fromTable = aggTable.get(cle) || aggTable.get(id.toLowerCase());
+      const fromCache = cacheLocal[cle] || cacheLocal[id] || {};
+
+      const pSept =
+        extrairePointsPeriode(raw, "sept") || fromTable?.sept || Number(fromCache.sept ?? 0) || 0;
+      const pOct =
+        extrairePointsPeriode(raw, "oct") || fromTable?.oct || Number(fromCache.oct ?? 0) || 0;
+      const pNov =
+        extrairePointsPeriode(raw, "nov") || fromTable?.nov || Number(fromCache.nov ?? 0) || 0;
+      const pDec =
+        extrairePointsPeriode(raw, "dec") || fromTable?.dec || Number(fromCache.dec ?? 0) || 0;
+      const pGen =
+        extrairePointsPeriode(raw, "general") ||
+        fromTable?.general ||
+        Number(fromCache.general ?? 0) ||
+        pSept + pOct + pNov + pDec;
 
       liste.push({
         id,
         pseudo,
-        pointsGeneral: Number(raw.points_general ?? raw.points ?? 0) || 0,
-        pointsSept: Number(raw.points_sept ?? 0) || 0,
-        pointsOct: Number(raw.points_oct ?? 0) || 0,
-        pointsNov: Number(raw.points_nov ?? 0) || 0,
-        pointsDec: Number(raw.points_dec ?? 0) || 0,
+        pointsGeneral: pGen,
+        pointsSept: pSept,
+        pointsOct: pOct,
+        pointsNov: pNov,
+        pointsDec: pDec,
         jetonsGachette: stackMatch ? stackMatch.jetonsRestants : CAPITAL_INITIAL_GACHETTE,
       });
     }
 
-    // Ajoute les joueurs Excel / gachette_stacks absents de profils pour garder la liste complète
-    for (const s of [...stacksData, ...STACKS_EXCEL_GACHETTE.map((x, i) => ({
-      joueurId: `excel-${i + 1}`,
-      pseudo: x.pseudo,
-      jetonsRestants: x.jetons,
-    }))]) {
+    for (const s of [
+      ...stacksData,
+      ...STACKS_EXCEL_GACHETTE.map((x, i) => ({
+        joueurId: `excel-${i + 1}`,
+        pseudo: x.pseudo,
+        jetonsRestants: x.jetons,
+      })),
+    ]) {
       const cle = s.pseudo.trim().toLowerCase();
       if (vus.has(String(s.joueurId)) || vus.has(cle)) continue;
       vus.add(String(s.joueurId));
       vus.add(cle);
+      const fromTable = aggTable.get(cle);
       liste.push({
         id: String(s.joueurId),
         pseudo: s.pseudo.trim(),
-        pointsGeneral: 0,
-        pointsSept: 0,
-        pointsOct: 0,
-        pointsNov: 0,
-        pointsDec: 0,
+        pointsGeneral: fromTable?.general ?? 0,
+        pointsSept: fromTable?.sept ?? 0,
+        pointsOct: fromTable?.oct ?? 0,
+        pointsNov: fromTable?.nov ?? 0,
+        pointsDec: fromTable?.dec ?? 0,
         jetonsGachette: s.jetonsRestants,
       });
     }
