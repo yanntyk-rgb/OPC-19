@@ -2494,51 +2494,50 @@ export default function App() {
           </section>
         )}
 
-        {aAccesClub && onglet === "classements" && (
-          <section className="space-y-3">
-            <div className="flex gap-2">
-              <button
-                type="button"
-                onClick={() => setSousTop("championnat")}
-                className={`flex-1 rounded-xl py-2.5 text-xs font-extrabold transition ${
-                  sousTop === "championnat"
-                    ? "bg-amber-300 text-slate-950 shadow"
-                    : "border border-sky-300/30 bg-[#0F3A73]/90 text-sky-100"
-                }`}
-              >
-                🏆 Championnat & Gachette
-              </button>
-              <button
-                type="button"
-                onClick={() => setSousTop("interclub")}
-                className={`flex-1 rounded-xl py-2.5 text-xs font-extrabold transition ${
-                  sousTop === "interclub"
-                    ? "bg-amber-300 text-slate-950 shadow"
-                    : "border border-sky-300/30 bg-[#0F3A73]/90 text-sky-100"
-                }`}
-              >
-                🤝 Interclub
-              </button>
-            </div>
+{aAccesClub && onglet === "classements" && (
+  <section className="space-y-3">
+    <div className="grid grid-cols-2 gap-2">
+      <button
+        type="button"
+        onClick={() => setSousTop("championnat")}
+        className={`rounded-2xl py-3.5 text-xs font-extrabold transition ${
+          sousTop === "championnat"
+            ? "bg-amber-300 text-slate-950 shadow"
+            : "border border-sky-300/30 bg-[#0F3A73]/90 text-sky-100"
+        }`}
+      >
+        🏆 Championnat & Gachette
+      </button>
+      <button
+        type="button"
+        onClick={() => setSousTop("interclub")}
+        className={`rounded-2xl py-3.5 text-xs font-extrabold transition ${
+          sousTop === "interclub"
+            ? "bg-amber-300 text-slate-950 shadow"
+            : "border border-sky-300/30 bg-[#0F3A73]/90 text-sky-100"
+        }`}
+      >
+        🤝 Interclub
+      </button>
+    </div>
 
-            {sousTop === "championnat" ? (
-              <TopTab
-                isBureau={estBureau}
-                pointsSoireeJeudi={pointsSoireeJeudi}
-                moisSoireeJeudi={moisSoireeJeudi}
-              />
-            ) : (
-              <TopInterclubTab
-                isBureau={estBureau}
-                joueursClub={joueursClubOptions}
-                resultats={resultatsInterclub}
-                onEnregistrer={handleEnregistrerInterclub}
-                onSupprimer={handleSupprimerInterclub}
-              />
-            )}
-          </section>
-        )}
-
+    {sousTop === "championnat" ? (
+      <TopTab
+        isBureau={estBureau}
+        pointsSoireeJeudi={pointsSoireeJeudi}
+        moisSoireeJeudi={moisSoireeJeudi}
+      />
+    ) : (
+      <TopInterclubTab
+        isBureau={estBureau}
+        joueursClub={joueursClubOptions}
+        resultats={resultatsInterclub}
+        onEnregistrer={handleEnregistrerInterclub}
+        onSupprimer={handleSupprimerInterclub}
+      />
+    )}
+  </section>
+)}
         {aAccesClub && onglet === "club" && (
           <section className="space-y-4">
             <div className="grid grid-cols-3 gap-2">
