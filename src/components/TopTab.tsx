@@ -1,6 +1,9 @@
 import { useEffect, useMemo, useState } from "react";
 import { supabase } from "../lib/supabase";
-import { CAPITAL_INITIAL_GACHETTE } from "../lib/gachetteSync";
+import {
+  CAPITAL_INITIAL_GACHETTE,
+  calculerCaveAutoriseeGachette,
+} from "../lib/gachetteSync";
 
 interface TopTabProps {
   isBureau: boolean;
@@ -69,7 +72,6 @@ export function TopTab({
   const [joueurs, setJoueurs] = useState<JoueurClassement[]>([]);
   const [chargement, setChargement] = useState(true);
 
-  // Panneau Bureau : ajout joueur + ajustement points (Jeudi) ou jetons (Gachette)
   const [panneauOuvert, setPanneauOuvert] = useState(false);
   const [pseudoSaisie, setPseudoSaisie] = useState("");
   const [valeurSaisie, setValeurSaisie] = useState("10");
@@ -83,7 +85,9 @@ export function TopTab({
     const [jeudiRes, gachetteRes, agendaRes, profilsRes] = await Promise.all([
       supabase.from("classement_jeudi").select("*"),
       supabase.from("gachette_classement").select("*"),
-      supabase.from("agenda_inscriptions").select("user_id, pseudo, evenement_id, statut, stack_sortie"),
+      supabase
+        .from("agenda_inscriptions")
+        .select("user_id, pseudo, evenement_id, statut, stack_sortie"),
       supabase.from("profils").select("*"),
     ]);
 
@@ -110,7 +114,6 @@ export function TopTab({
       });
     }
 
-    // Inscriptions / sorties Gachette dans l'agenda
     const agendaGachette = new Map<string, { pseudo: string; stack?: number }>();
     if (Array.isArray(agendaRes.data)) {
       for (const row of agendaRes.data) {
@@ -130,7 +133,6 @@ export function TopTab({
     const liste: JoueurClassement[] = [];
     const clesVues = new Set<string>();
 
-    // 1. Joueurs du championnat Jeudi
     for (const row of jeudiRows) {
       const r = row as Record<string, unknown>;
       const pseudo = String(r.pseudo ?? "").trim();
@@ -155,7 +157,6 @@ export function TopTab({
       });
     }
 
-    // 2. Joueurs actifs de La Gachette (absents de classement_jeudi)
     for (const [cle, g] of mapGachette.entries()) {
       if (clesVues.has(cle)) continue;
       clesVues.add(cle);
@@ -173,7 +174,6 @@ export function TopTab({
       });
     }
 
-    // 3. Profils auth éventuels
     for (const row of profilsRows) {
       const r = row as Record<string, unknown>;
       const pseudo = String(
@@ -246,7 +246,8 @@ export function TopTab({
 
     if (modeVue === "gachette") {
       const base = existant ? existant.jetonsGachette : CAPITAL_INITIAL_GACHETTE;
-      const nouveauStack = modeValeur === "definir" ? Math.max(0, saisieNum) : Math.max(0, base + saisieNum);
+      const nouveauStack =
+        modeValeur === "definir" ? Math.max(0, saisieNum) : Math.max(0, base + saisieNum);
       const { error } = await supabase.from("gachette_classement").upsert(
         {
           pseudo: existant?.pseudo ?? pseudo,
@@ -264,7 +265,8 @@ export function TopTab({
     } else {
       const col = colonnePeriode(periode);
       const base = existant ? pointsDeLaPeriode(existant) : 0;
-      const nouveauTotal = modeValeur === "definir" ? Math.max(0, saisieNum) : Math.max(0, base + saisieNum);
+      const nouveauTotal =
+        modeValeur === "definir" ? Math.max(0, saisieNum) : Math.max(0, base + saisieNum);
 
       if (existant && existant.source === "jeudi") {
         const { error } = await supabase
@@ -280,7 +282,10 @@ export function TopTab({
           {
             pseudo: existant?.pseudo ?? pseudo,
             [col]: nouveauTotal,
-            points_general: periode === "general" ? nouveauTotal : (existant?.pointsGeneral ?? 0) + (modeValeur === "delta" ? saisieNum : 0),
+            points_general:
+              periode === "general"
+                ? nouveauTotal
+                : (existant?.pointsGeneral ?? 0) + (modeValeur === "delta" ? saisieNum : 0),
             updated_at: new Date().toISOString(),
           },
           { onConflict: "pseudo" },
@@ -393,6 +398,17 @@ export function TopTab({
         </div>
       )}
 
+      {modeVue === "gachette" && !chargement && classementTrie.length > 0 && (
+        <div className="grid grid-cols-[44px_1fr_auto_auto] items-center gap-2 px-4 text-[10px] font-extrabold uppercase tracking-wider text-sky-200">
+          <span>Rang</span>
+          <span>Joueur</span>
+          <span className="text-right text-emerald-300">Stack total</span>
+          <span className="rounded-md bg-amber-300/20 px-2 py-0.5 text-right text-amber-200">
+            Stack dispo
+          </span>
+        </div>
+      )}
+
       <div className="space-y-1.5">
         {chargement ? (
           <div className="rounded-2xl border border-sky-300/25 bg-[#0F3A73]/80 p-4 text-center text-sky-200">
@@ -405,22 +421,43 @@ export function TopTab({
               : "Aucun joueur classé."}
           </div>
         ) : (
-          classementTrie.map((j, idx) => (
-            <div
-              key={j.id}
-              className="flex items-center justify-between rounded-2xl border border-sky-300/25 bg-[#0F3A73]/90 px-4 py-2.5"
-            >
-              <div className="flex items-center gap-3">
-                <span className="w-7 font-black text-amber-200">#{idx + 1}</span>
-                <span className="font-bold text-white">{j.pseudo}</span>
+          classementTrie.map((j, idx) => {
+            const stackDispo = calculerCaveAutoriseeGachette(j.jetonsGachette);
+            return (
+              <div
+                key={j.id}
+                className="flex items-center justify-between gap-3 rounded-2xl border border-sky-300/25 bg-[#0F3A73]/90 px-4 py-2.5"
+              >
+                <div className="flex min-w-0 items-center gap-3">
+                  <span className="w-7 shrink-0 font-black text-amber-200">#{idx + 1}</span>
+                  <span className="truncate font-bold text-white">{j.pseudo}</span>
+                </div>
+
+                {modeVue === "gachette" ? (
+                  <div className="flex shrink-0 items-center gap-2">
+                    <span className="font-black text-emerald-300">
+                      {j.jetonsGachette.toLocaleString("fr-FR")} jetons
+                    </span>
+                    <span
+                      className={`rounded-lg border px-2.5 py-1 text-[11px] font-black ${
+                        stackDispo === 0
+                          ? "border-rose-300/60 bg-rose-500 text-white"
+                          : "border-amber-200/80 bg-amber-300 text-slate-950 shadow-sm"
+                      }`}
+                    >
+                      {stackDispo === 0
+                        ? "0 dispo"
+                        : `${stackDispo.toLocaleString("fr-FR")} dispo`}
+                    </span>
+                  </div>
+                ) : (
+                  <span className="shrink-0 font-black text-emerald-300">
+                    {pointsDeLaPeriode(j)} pts
+                  </span>
+                )}
               </div>
-              <span className="font-black text-emerald-300">
-                {modeVue === "gachette"
-                  ? `${j.jetonsGachette.toLocaleString("fr-FR")} jetons`
-                  : `${pointsDeLaPeriode(j)} pts`}
-              </span>
-            </div>
-          ))
+            );
+          })
         )}
       </div>
     </div>
