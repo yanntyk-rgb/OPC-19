@@ -121,7 +121,7 @@ interface ProfilSupabase extends ProfilBureauItem {
   statut: StatutEtenduBureau;
 }
 
-const VERSION_ASSETS = "2026-12-28-1";
+const VERSION_ASSETS = "2026-12-28-2";
 const CAVE_JEUDI_GACHETTE = 5000;
 const CAPITAL_SAISON_GACHETTE = 20000;
 
@@ -141,37 +141,37 @@ const SOURCES_LOGOS: Record<CleMarque, { primary: string; fallback: string; badg
   facebook: {
     primary: "https://cdn.simpleicons.org/facebook/1877F2",
     fallback: "https://www.google.com/s2/favicons?domain=facebook.com&sz=128",
-    badge: "from-blue-600/30 to-sky-500/20 border-sky-300/40",
+    badge: "from-blue-500/45 to-sky-400/35 border-sky-200/60",
   },
   instagram: {
     primary: "https://cdn.simpleicons.org/instagram/E4405F",
     fallback: "https://www.google.com/s2/favicons?domain=instagram.com&sz=128",
-    badge: "from-pink-500/30 via-amber-400/20 to-indigo-500/30 border-pink-300/40",
+    badge: "from-pink-500/45 via-amber-400/35 to-indigo-500/45 border-pink-200/60",
   },
   assoconnect: {
     primary: "https://www.google.com/s2/favicons?domain=assoconnect.com&sz=128",
     fallback: "/opc-badge.png",
-    badge: "from-sky-500/30 to-cyan-400/20 border-cyan-300/40",
+    badge: "from-cyan-400/45 to-blue-600/40 border-cyan-200/60",
   },
   killtilt: {
     primary: "https://www.google.com/s2/favicons?domain=kill-tilt.fr&sz=128",
     fallback: "/opc-badge.png",
-    badge: "from-blue-500/30 to-cyan-500/20 border-sky-300/40",
+    badge: "from-sky-400/45 to-indigo-500/40 border-sky-200/60",
   },
   texapoker: {
     primary: "https://www.google.com/s2/favicons?domain=texapoker.net&sz=128",
     fallback: "/opc-badge.png",
-    badge: "from-amber-400/25 to-blue-600/25 border-amber-300/40",
+    badge: "from-amber-400/45 to-orange-500/40 border-amber-200/60",
   },
   arenapokercamp: {
     primary: "https://www.google.com/s2/favicons?domain=arenapokercamp.com&sz=128",
     fallback: "/opc-badge.png",
-    badge: "from-cyan-500/30 to-blue-600/25 border-cyan-300/40",
+    badge: "from-emerald-400/45 to-sky-500/40 border-emerald-200/60",
   },
   casinopompadour: {
     primary: "https://www.google.com/s2/favicons?domain=casino-pompadour.fr&sz=128",
     fallback: "/opc-badge.png",
-    badge: "from-indigo-500/30 to-sky-400/20 border-indigo-300/40",
+    badge: "from-fuchsia-500/40 to-blue-600/45 border-fuchsia-200/60",
   },
 };
 
@@ -251,14 +251,14 @@ const TEXTES_EPREUVES: Record<Exclude<FiltreAgenda, "tous">, { titre: string; te
       "Capital saisonnier de 20 000 jetons : chaque jeudi, le départ est plafonné à 5 000 jetons. En fin de partie, le calcul se fait en positif ou en négatif par rapport à la cave de 5 000 (ex. 0 jeton = -5 000, 2 000 = -3 000, 8 500 = +3 500).",
   },
   interclub: {
-    titre: "Déroulement — Interclub (Pré-inscription)",
+    titre: "Sous-dossier Interclub — Pré-inscriptions",
     texte:
-      "Rencontres entre clubs partenaires sur plusieurs étapes. La pré-inscription permet au Bureau de connaître les joueurs disponibles et motivés, mais c'est le Bureau qui compose et valide la sélection finale de l'équipe.",
+      "Rencontres entre clubs partenaires sur plusieurs étapes. Les pré-inscriptions apparaissent sous chaque épreuve en attente de validation par le Bureau.",
   },
   main_event: {
-    titre: "Déroulement — Main Event OPC (Pré-inscription)",
+    titre: "Sous-dossier Main Event — Pré-inscriptions",
     texte:
-      "Grand tournoi de la saison ouvert selon les modalités du club. Dépose ta pré-inscription depuis l'onglet « Tous » : ta place sera confirmée après validation du Bureau.",
+      "Grand tournoi de la saison. Les pré-inscriptions apparaissent sous l'épreuve en attente de validation par le Bureau.",
   },
 };
 
@@ -269,33 +269,33 @@ const META_CATEGORIE: Record<
   discussion: {
     label: "Discussion",
     emoji: "💬",
-    badgeClass: "border-sky-300/40 bg-sky-500/20 text-sky-100",
+    badgeClass: "border-sky-200/60 bg-sky-400/30 text-white",
   },
   tournoi_voisin: {
     label: "Tournoi voisin",
     emoji: "🃏",
-    badgeClass: "border-amber-300/45 bg-amber-400/20 text-amber-100",
+    badgeClass: "border-amber-200/70 bg-amber-400/35 text-amber-100",
   },
   bon_plan: {
     label: "Bon plan / Covoit",
     emoji: "🚗",
-    badgeClass: "border-cyan-300/45 bg-cyan-400/20 text-cyan-100",
+    badgeClass: "border-emerald-200/70 bg-emerald-400/35 text-emerald-100",
   },
 };
 
 const FOND_PAR_ONGLET: Record<Onglet, string> = {
   accueil:
-    "radial-gradient(ellipse 90% 70% at 50% 10%, rgba(37,130,255,0.46) 0%, rgba(11,53,115,0.78) 55%, rgba(8,29,66,0.92) 100%), url('/fond-connexion-opc.jpg')",
+    "radial-gradient(ellipse 90% 70% at 50% 10%, rgba(56,189,248,0.52) 0%, rgba(14,90,195,0.8) 55%, rgba(9,35,82,0.92) 100%), url('/fond-connexion-opc.jpg')",
   calendrier:
-    "radial-gradient(ellipse 90% 70% at 50% 12%, rgba(14,165,233,0.48) 0%, rgba(12,66,130,0.78) 58%, rgba(8,31,69,0.92) 100%), url('/fond-connexion-opc.jpg')",
+    "radial-gradient(ellipse 90% 70% at 50% 12%, rgba(14,165,233,0.52) 0%, rgba(12,76,158,0.8) 58%, rgba(8,36,84,0.92) 100%), url('/fond-connexion-opc.jpg')",
   classements:
-    "radial-gradient(ellipse 90% 70% at 50% 12%, rgba(56,189,248,0.44) 0%, rgba(20,66,145,0.8) 58%, rgba(10,27,64,0.92) 100%), url('/fond-connexion-opc.jpg')",
+    "radial-gradient(ellipse 90% 70% at 50% 12%, rgba(56,189,248,0.5) 0%, rgba(24,84,182,0.8) 58%, rgba(11,32,78,0.92) 100%), url('/fond-connexion-opc.jpg')",
   club:
-    "radial-gradient(ellipse 85% 70% at 50% 16%, #2589FF 0%, #0E56B8 46%, #1B3B6F 80%, #DCE8F7 100%)",
+    "radial-gradient(ellipse 85% 70% at 50% 16%, #38BDF8 0%, #1D75F2 44%, #0E56B8 78%, #CFE4FF 100%)",
   profil:
-    "radial-gradient(ellipse 90% 70% at 50% 12%, rgba(59,130,246,0.48) 0%, rgba(15,56,125,0.8) 58%, rgba(8,25,58,0.92) 100%), url('/fond-connexion-opc.jpg')",
+    "radial-gradient(ellipse 90% 70% at 50% 12%, rgba(59,130,246,0.52) 0%, rgba(16,68,154,0.8) 58%, rgba(9,30,72,0.92) 100%), url('/fond-connexion-opc.jpg')",
   bureau:
-    "radial-gradient(ellipse 85% 70% at 50% 18%, #1D75F2 0%, #0C489E 50%, #19386B 84%, #DCE8F7 100%)",
+    "radial-gradient(ellipse 85% 70% at 50% 18%, #2589FF 0%, #0E56B8 50%, #1A4280 84%, #CFE4FF 100%)",
 };
 
 const PROFIL_SELECT =
@@ -307,7 +307,7 @@ function formaterDeltaJetons(delta: number): string {
 }
 
 function IconeClubModerne({ cle }: { cle: SousClub }) {
-  const common = "h-5 w-5 stroke-[2]";
+  const common = "h-5 w-5 stroke-[2.2]";
   switch (cle) {
     case "discussions":
       return (
@@ -371,7 +371,7 @@ function LogoMarque({ cle, nom }: { cle: CleMarque; nom: string }) {
 
   return (
     <div
-      className={`flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl border bg-gradient-to-br ${cfg.badge} p-2 shadow-[inset_0_1px_0_rgba(255,255,255,0.28)] backdrop-blur-sm`}
+      className={`flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl border bg-gradient-to-br ${cfg.badge} p-2 shadow-[inset_0_1px_0_rgba(255,255,255,0.35)] backdrop-blur-sm`}
       aria-label={nom}
       title={nom}
     >
@@ -460,8 +460,8 @@ function HorlogeAccueilCompacte() {
   );
 
   return (
-    <div className="inline-flex shrink-0 items-center gap-1.5 rounded-full border border-sky-300/40 bg-[#0A2444]/85 px-2.5 py-1 text-[11px] text-sky-100 shadow-inner">
-      <span className="h-1.5 w-1.5 rounded-full bg-cyan-300" />
+    <div className="inline-flex shrink-0 items-center gap-1.5 rounded-full border border-sky-200/50 bg-[#0A2444]/90 px-3 py-1 text-[11px] text-sky-100 shadow-inner">
+      <span className="h-1.5 w-1.5 rounded-full bg-emerald-300" />
       <span className="font-semibold capitalize">{jourParis}</span>
       <span className="font-mono font-bold text-white">{heureParis}</span>
     </div>
@@ -1363,6 +1363,33 @@ export default function App() {
     return map;
   }, [evenements, inscriptionsAgendaDb]);
 
+  const validerPreinscriptionBureau = async (
+    evId: string,
+    userId: string,
+    pseudo: string,
+    valider: boolean,
+  ) => {
+    if (!estBureau) return;
+    const nextStatut = valider ? "inscrit" : "sorti";
+    setInscriptionsAgendaDb((prev) =>
+      prev.map((r) =>
+        r.evenement_id === evId && r.user_id === userId ? { ...r, statut: nextStatut } : r,
+      ),
+    );
+    const res = await upsertInscriptionAgendaDb({
+      evenementId: evId,
+      userId,
+      pseudo,
+      statut: nextStatut,
+    });
+    if (!res.ok && res.message) {
+      notifier(`Validation impossible : ${res.message}`);
+    } else {
+      notifier(valider ? `${pseudo} validé.` : `Pré-inscription de ${pseudo} retirée.`);
+    }
+    await chargerAgendaDb();
+  };
+
   const integrerMembreTournoi = async (p: ProfilBureauItem) => {
     if (!estBureau || !tournoiCibleBureau) return;
     const ev = evenements.find((e) => e.id === tournoiCibleBureau);
@@ -1933,17 +1960,17 @@ export default function App() {
 
         {aAccesClub && onglet === "accueil" && prochaine && (
           <section className="space-y-4 rounded-2xl border border-sky-300/35 bg-[#0F3A73]/88 p-4 shadow-[0_18px_40px_rgba(3,16,38,0.55)] ring-1 ring-inset ring-white/10 backdrop-blur-md">
-            <div className="flex items-start justify-between gap-2">
-              <div>
-                <p className="text-xs font-bold uppercase tracking-wide text-sky-200">
-                  ♠️ Prochaine épreuve — {dateProchainJeudiFormatee()}
-                </p>
-                <h1 className="mt-0.5 text-lg font-extrabold text-white drop-shadow-[0_2px_6px_rgba(0,0,0,0.7)]">
-                  {prochaine.titre}
-                </h1>
-                <p className="text-xs text-sky-100">{prochaine.lieu}</p>
+            <div className="flex flex-col items-center text-center">
+              <p className="text-xs font-bold uppercase tracking-wider text-sky-200">
+                ♠️ Prochaine épreuve — {dateProchainJeudiFormatee()}
+              </p>
+              <h1 className="mt-1 text-xl font-extrabold text-white drop-shadow-[0_2px_6px_rgba(0,0,0,0.7)]">
+                {prochaine.titre}
+              </h1>
+              <p className="text-xs text-sky-100">{prochaine.lieu}</p>
+              <div className="mt-2">
+                <HorlogeAccueilCompacte />
               </div>
-              <HorlogeAccueilCompacte />
             </div>
 
             {!inscriptionsOuvertes ? (
@@ -2112,8 +2139,17 @@ export default function App() {
               const estInscrit = inscritsEv.includes(acteurId);
               const estJeudiLie = ev.type === "regulier" && estDejaInscritJeudi;
               const estGachette = estEvenementGachette(ev);
+              const estSousDossierValidation =
+                ev.type === "interclub" || ev.type === "main_event";
               const stackApercu = Math.max(0, Number(stackSortieInput) || 0);
               const deltaApercu = stackApercu - CAVE_JEUDI_GACHETTE;
+
+              const preinscritsEv = inscriptionsAgendaDb.filter(
+                (r) => r.evenement_id === ev.id && r.statut === "preinscrit",
+              );
+              const validesEv = inscriptionsAgendaDb.filter(
+                (r) => r.evenement_id === ev.id && r.statut === "inscrit",
+              );
 
               return (
                 <div
@@ -2131,86 +2167,157 @@ export default function App() {
                       <p className="mt-1 text-[11px] text-amber-200">
                         {inscritsEv.length} participant(s) / pré-inscrit(s)
                         {ev.placesMax ? ` • max ${ev.placesMax}` : ""}
-                        {estGachette ? ` • Cave jeudi : ${CAVE_JEUDI_GACHETTE.toLocaleString("fr-FR")} / 20 000` : ""}
+                        {estGachette
+                          ? ` • Cave jeudi : ${CAVE_JEUDI_GACHETTE.toLocaleString("fr-FR")} / 20 000`
+                          : ""}
                       </p>
                     </div>
 
-                    {filtre === "tous" && (
-                      <div className="flex flex-col items-end gap-1.5">
-                        {ev.type === "regulier" && (
-                          <button
-                            type="button"
-                            onClick={inscrireMoiJeudi}
-                            disabled={!inscriptionsOuvertes}
-                            className={`rounded-lg px-3 py-1.5 text-xs font-bold transition active:scale-[0.98] disabled:opacity-50 ${
-                              estJeudiLie
-                                ? "border border-emerald-300/40 bg-emerald-500/25 text-emerald-100"
-                                : "bg-sky-300 text-slate-950"
-                            }`}
-                          >
-                            {!inscriptionsOuvertes
-                              ? "Clôturé"
-                              : estJeudiLie
-                              ? "Inscrit (Jeudi)"
-                              : "S'inscrire"}
-                          </button>
-                        )}
+                    <div className="flex flex-col items-end gap-1.5">
+                      {ev.type === "regulier" && (
+                        <button
+                          type="button"
+                          onClick={inscrireMoiJeudi}
+                          disabled={!inscriptionsOuvertes}
+                          className={`rounded-lg px-3 py-1.5 text-xs font-bold transition active:scale-[0.98] disabled:opacity-50 ${
+                            estJeudiLie
+                              ? "border border-emerald-300/40 bg-emerald-500/25 text-emerald-100"
+                              : "bg-sky-300 text-slate-950"
+                          }`}
+                        >
+                          {!inscriptionsOuvertes
+                            ? "Clôturé"
+                            : estJeudiLie
+                            ? "Inscrit (Jeudi)"
+                            : "S'inscrire"}
+                        </button>
+                      )}
 
-                        {ev.type !== "regulier" && estGachette && (
-                          <div className="flex gap-1.5">
-                            {!estInscrit ? (
-                              <button
-                                type="button"
-                                onClick={() => toggleInscriptionTournoi(ev.id)}
-                                className="rounded-lg bg-sky-300 px-3 py-1.5 text-xs font-bold text-slate-950 transition active:scale-[0.98]"
-                              >
-                                S'inscrire
-                              </button>
-                            ) : (
-                              <button
-                                type="button"
-                                onClick={() => setGachetteSortieOuverte((v) => !v)}
-                                className="rounded-lg bg-amber-300 px-3 py-1.5 text-xs font-bold text-slate-950 transition active:scale-[0.98]"
-                              >
-                                Sortir
-                              </button>
-                            )}
-                          </div>
-                        )}
-
-                        {ev.type !== "regulier" &&
-                          !estGachette &&
-                          (ev.type === "interclub" || ev.type === "main_event") && (
-                            <button
-                              type="button"
-                              onClick={() => toggleInscriptionTournoi(ev.id, true)}
-                              className={`rounded-lg px-3 py-1.5 text-xs font-bold transition active:scale-[0.98] ${
-                                estInscrit
-                                  ? "border border-amber-300/45 bg-amber-300/20 text-amber-100"
-                                  : "bg-sky-300 text-slate-950"
-                              }`}
-                            >
-                              {estInscrit ? "Pré-inscrit" : "Pré-inscription"}
-                            </button>
-                          )}
-
-                        {ev.type !== "regulier" &&
-                          !estGachette &&
-                          ev.type !== "interclub" &&
-                          ev.type !== "main_event" && (
+                      {ev.type !== "regulier" && estGachette && (
+                        <div className="flex gap-1.5">
+                          {!estInscrit ? (
                             <button
                               type="button"
                               onClick={() => toggleInscriptionTournoi(ev.id)}
                               className="rounded-lg bg-sky-300 px-3 py-1.5 text-xs font-bold text-slate-950 transition active:scale-[0.98]"
                             >
-                              {estInscrit ? "Inscrit" : "S'inscrire"}
+                              S'inscrire
+                            </button>
+                          ) : (
+                            <button
+                              type="button"
+                              onClick={() => setGachetteSortieOuverte((v) => !v)}
+                              className="rounded-lg bg-amber-300 px-3 py-1.5 text-xs font-bold text-slate-950 transition active:scale-[0.98]"
+                            >
+                              Sortir
                             </button>
                           )}
-                      </div>
-                    )}
+                        </div>
+                      )}
+
+                      {ev.type !== "regulier" && !estGachette && estSousDossierValidation && (
+                        <button
+                          type="button"
+                          onClick={() => toggleInscriptionTournoi(ev.id, true)}
+                          className={`rounded-lg px-3 py-1.5 text-xs font-bold transition active:scale-[0.98] ${
+                            estInscrit
+                              ? "border border-amber-300/45 bg-amber-300/20 text-amber-100"
+                              : "bg-sky-300 text-slate-950"
+                          }`}
+                        >
+                          {estInscrit ? "Pré-inscrit" : "Pré-inscription"}
+                        </button>
+                      )}
+
+                      {ev.type !== "regulier" && !estGachette && !estSousDossierValidation && (
+                        <button
+                          type="button"
+                          onClick={() => toggleInscriptionTournoi(ev.id)}
+                          className="rounded-lg bg-sky-300 px-3 py-1.5 text-xs font-bold text-slate-950 transition active:scale-[0.98]"
+                        >
+                          {estInscrit ? "Inscrit" : "S'inscrire"}
+                        </button>
+                      )}
+                    </div>
                   </div>
 
-                  {filtre === "tous" && estGachette && gachetteSortieOuverte && estInscrit && (
+                  {estSousDossierValidation && (
+                    <div className="space-y-2 rounded-xl border border-amber-300/35 bg-[#09244A]/90 p-3 text-xs">
+                      <div className="flex items-center justify-between">
+                        <span className="font-extrabold text-amber-200">
+                          📁 Pré-inscriptions en attente de validation Bureau ({preinscritsEv.length})
+                        </span>
+                        {validesEv.length > 0 && (
+                          <span className="text-[11px] font-bold text-emerald-300">
+                            {validesEv.length} validé(s)
+                          </span>
+                        )}
+                      </div>
+
+                      {preinscritsEv.length === 0 ? (
+                        <p className="text-[11px] text-sky-200/80">
+                          Aucune pré-inscription en attente pour cette épreuve.
+                        </p>
+                      ) : (
+                        <div className="space-y-1.5">
+                          {preinscritsEv.map((p) => (
+                            <div
+                              key={`${p.evenement_id}-${p.user_id}`}
+                              className="flex items-center justify-between gap-2 rounded-lg border border-sky-300/20 bg-[#0F3A73]/80 px-2.5 py-1.5"
+                            >
+                              <span className="font-semibold text-white">
+                                ⏳ {p.pseudo || p.user_id}
+                              </span>
+                              {estBureau ? (
+                                <div className="flex gap-1.5">
+                                  <button
+                                    type="button"
+                                    onClick={() =>
+                                      validerPreinscriptionBureau(
+                                        ev.id,
+                                        p.user_id,
+                                        p.pseudo || "Membre",
+                                        true,
+                                      )
+                                    }
+                                    className="rounded bg-emerald-400 px-2 py-0.5 text-[10px] font-black text-slate-950 hover:bg-emerald-300"
+                                  >
+                                    Valider
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={() =>
+                                      validerPreinscriptionBureau(
+                                        ev.id,
+                                        p.user_id,
+                                        p.pseudo || "Membre",
+                                        false,
+                                      )
+                                    }
+                                    className="rounded bg-rose-500/85 px-2 py-0.5 text-[10px] font-bold text-white hover:bg-rose-500"
+                                  >
+                                    Refuser
+                                  </button>
+                                </div>
+                              ) : (
+                                <span className="rounded bg-amber-300/20 px-2 py-0.5 text-[10px] font-bold text-amber-200">
+                                  En attente
+                                </span>
+                              )}
+                            </div>
+                          ))}
+                        </div>
+                      )}
+
+                      {validesEv.length > 0 && (
+                        <p className="text-[11px] text-emerald-200">
+                          ✓ Validés : {validesEv.map((v) => v.pseudo || v.user_id).join(", ")}
+                        </p>
+                      )}
+                    </div>
+                  )}
+
+                  {estGachette && gachetteSortieOuverte && estInscrit && (
                     <div className="space-y-2 rounded-xl border border-amber-300/40 bg-[#09244A]/95 p-3 text-xs">
                       <p className="font-bold text-amber-200">
                         Sortie La Gachette — Base départ jeudi : 5 000 jetons
@@ -2260,12 +2367,12 @@ export default function App() {
             <div className="grid grid-cols-3 gap-2">
               {(
                 [
-                  ["discussions", "Salon", "from-sky-500/35 to-blue-600/35 border-sky-200/45"],
-                  ["programme", "Programme", "from-blue-500/35 to-indigo-500/35 border-blue-200/45"],
-                  ["esprit", "Esprit club", "from-cyan-500/35 to-sky-600/35 border-cyan-200/45"],
-                  ["reglement", "Règlement", "from-indigo-500/35 to-blue-600/35 border-indigo-200/45"],
-                  ["boutique", "Boutique O.P.C", "from-amber-400/30 to-blue-600/35 border-amber-200/45"],
-                  ["medias", "Médias", "from-sky-400/35 to-cyan-500/35 border-sky-200/45"],
+                  ["discussions", "Salon", "from-cyan-400/50 to-blue-600/55 border-cyan-200/65"],
+                  ["programme", "Programme", "from-sky-400/55 to-indigo-600/55 border-sky-200/65"],
+                  ["esprit", "Esprit club", "from-emerald-400/50 to-teal-600/55 border-emerald-200/65"],
+                  ["reglement", "Règlement", "from-fuchsia-500/45 to-blue-600/55 border-fuchsia-200/65"],
+                  ["boutique", "Boutique O.P.C", "from-amber-400/55 to-orange-500/50 border-amber-200/70"],
+                  ["medias", "Médias", "from-pink-500/45 to-sky-500/55 border-pink-200/65"],
                 ] as const
               ).map(([k, label, grad]) => {
                 const actif = sousClub === k;
@@ -2274,10 +2381,10 @@ export default function App() {
                     key={k}
                     type="button"
                     onClick={() => setSousClub(k)}
-                    className={`flex flex-col items-center justify-center gap-1.5 rounded-2xl border bg-gradient-to-br px-2 py-3 text-xs font-extrabold shadow-[0_8px_20px_rgba(3,16,38,0.35)] ring-1 ring-inset ring-white/15 transition active:scale-[0.98] ${grad} ${
+                    className={`flex flex-col items-center justify-center gap-1.5 rounded-2xl border bg-gradient-to-br px-2 py-3 text-xs font-extrabold shadow-[0_8px_22px_rgba(3,16,38,0.4)] ring-1 ring-inset ring-white/20 transition active:scale-[0.98] ${grad} ${
                       actif
                         ? "ring-2 ring-amber-300 bg-amber-300 text-slate-950 shadow-lg"
-                        : "text-white hover:brightness-110"
+                        : "text-white hover:brightness-115"
                     }`}
                   >
                     <IconeClubModerne cle={k} />
@@ -2288,10 +2395,10 @@ export default function App() {
               <button
                 type="button"
                 onClick={() => setSousClub("partenaires")}
-                className={`col-span-3 flex items-center justify-center gap-2 rounded-2xl border border-sky-200/45 bg-gradient-to-r from-[#1A67D2]/90 via-[#2589FF]/85 to-[#0EA5E9]/90 py-2.5 text-xs font-extrabold shadow-[0_8px_20px_rgba(3,16,38,0.35)] ring-1 ring-inset ring-white/15 transition active:scale-[0.98] ${
+                className={`col-span-3 flex items-center justify-center gap-2 rounded-2xl border border-amber-200/65 bg-gradient-to-r from-[#0EA5E9]/90 via-[#2589FF]/90 to-[#F59E0B]/85 py-2.5 text-xs font-extrabold shadow-[0_8px_22px_rgba(3,16,38,0.4)] ring-1 ring-inset ring-white/20 transition active:scale-[0.98] ${
                   sousClub === "partenaires"
                     ? "ring-2 ring-amber-300 bg-amber-300 text-slate-950 shadow-lg"
-                    : "text-white hover:brightness-110"
+                    : "text-white hover:brightness-115"
                 }`}
               >
                 <IconeClubModerne cle="partenaires" />
