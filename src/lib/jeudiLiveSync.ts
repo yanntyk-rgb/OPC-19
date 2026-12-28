@@ -32,21 +32,45 @@ export async function inscrireJoueurJeudiDb(
   joueurId: string,
   pseudo: string,
 ): Promise<SyncResult> {
-  const { error } = await supabase.from("jeudi_live_joueurs").upsert(
-    {
-      date_jeudi: dateJeudi,
-      joueur_id: joueurId,
-      pseudo,
-      statut: "actif",
-      ordre_elimination: null,
-    },
-    { onConflict: "date_jeudi,joueur_id" },
-  );
+  const payload = {
+    date_jeudi: dateJeudi,
+    joueur_id: joueurId,
+    pseudo,
+    statut: "actif",
+    ordre_elimination: null,
+  };
 
-  if (error) {
+  const { error } = await supabase
+    .from("jeudi_live_joueurs")
+    .upsert(payload, { onConflict: "date_jeudi,joueur_id" });
+
+  if (!error) {
+    return { ok: true };
+  }
+
+  // Repli si la contrainte ON CONFLICT n'est pas encore reconnue par le cache
+  const { data: existant, error: selectErr } = await supabase
+    .from("jeudi_live_joueurs")
+    .select("joueur_id")
+    .eq("date_jeudi", dateJeudi)
+    .eq("joueur_id", joueurId)
+    .maybeSingle();
+
+  if (selectErr) {
     return { ok: false, message: error.message };
   }
-  return { ok: true };
+
+  if (extant) {
+    const { error: updErr } = await supabase
+      .from("jeudi_live_joueurs")
+      .update({ pseudo, statut: "actif", ordre_elimination: null })
+      .eq("date_jeudi", dateJeudi)
+      .eq("joueur_id", joueurId);
+    return updErr ? { ok: false, message: updErr.message } : { ok: true };
+  }
+
+  const { error: insErr } = await supabase.from("jeudi_live_joueurs").insert(payload);
+  return insErr ? { ok: false, message: insErr.message } : { ok: true };
 }
 
 export async function desinscrireJoueurJeudiDb(
