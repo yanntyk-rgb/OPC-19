@@ -27,6 +27,13 @@ export interface EntreeListeNoireRouge {
   reintegrePar?: string;
 }
 
+export function normaliserPseudoCanonique(pseudo: string): string {
+  const propre = pseudo.trim();
+  const cle = propre.toLowerCase().replace(/[._\s-]/g, "");
+  if (cle === "yohan" || cle === "yoan") return "Yoan";
+  return propre;
+}
+
 export async function verifierEmailRadie(email: string): Promise<{
   estRadie: boolean;
   motif: string;
@@ -62,7 +69,7 @@ export async function chargerJoueursRadiesOpc(): Promise<JoueurRadieOpc[]> {
     const r = raw as Record<string, unknown>;
     return {
       id: String(r.id ?? ""),
-      pseudo: String(r.pseudo || r.prenom || "Membre"),
+      pseudo: normaliserPseudoCanonique(String(r.pseudo || r.prenom || "Membre")),
       prenom: r.prenom ? String(r.prenom) : undefined,
       nom: r.nom ? String(r.nom) : undefined,
       email: r.email ? String(r.email) : undefined,
@@ -93,7 +100,9 @@ export async function radierJoueurOpc(params: {
   return { ok: true };
 }
 
-export async function reintegrerJoueurOpc(profilId: string): Promise<{ ok: boolean; error?: string }> {
+export async function reintegrerJoueurOpc(
+  profilId: string,
+): Promise<{ ok: boolean; error?: string }> {
   const { error } = await supabase
     .from("profils")
     .update({
