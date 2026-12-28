@@ -1,10 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { supabase } from "../lib/supabase";
-import {
-  CAPITAL_INITIAL_GACHETTE,
-  chargerStacksGachetteDb,
-  type StackGachette,
-} from "../lib/gachetteSync";
+import { CAPITAL_INITIAL_GACHETTE } from "../lib/gachetteSync";
 
 interface TopTabProps {
   isBureau: boolean;
@@ -18,14 +14,14 @@ type PeriodeClassement = "general" | "sept" | "oct" | "nov" | "dec";
 interface JoueurClassement {
   id: string;
   pseudo: string;
-  source: "profils" | "jeudi" | "gachette";
+  source: "jeudi" | "gachette" | "profils";
   pointsGeneral: number;
   pointsSept: number;
   pointsOct: number;
   pointsNov: number;
   pointsDec: number;
   jetonsGachette: number;
-  aParticipeGachette: boolean;
+  nbManchesGachette: number;
 }
 
 const PERIODES: { key: PeriodeClassement; label: string }[] = [
@@ -72,71 +68,69 @@ export function TopTab({
   const [periode, setPeriode] = useState<PeriodeClassement>("general");
   const [joueurs, setJoueurs] = useState<JoueurClassement[]>([]);
   const [chargement, setChargement] = useState(true);
-  const [saisieOuverte, setSaisieOuverte] = useState(false);
-  const [cibleId, setCibleId] = useState("");
-  const [deltaPoints, setDeltaPoints] = useState("10");
+
+  // Panneau Bureau : ajout joueur + ajustement points (Jeudi) ou jetons (Gachette)
+  const [panneauOuvert, setPanneauOuvert] = useState(false);
+  const [pseudoSaisie, setPseudoSaisie] = useState("");
+  const [valeurSaisie, setValeurSaisie] = useState("10");
+  const [modeValeur, setModeValeur] = useState<"delta" | "definir">("delta");
   const [message, setMessage] = useState<string | null>(null);
 
   const chargerDonnees = async () => {
     setChargement(true);
     setMessage(null);
 
-    const [profilsRes, jeudiRes, stacksRawRes, agendaRes, stacksFallback] = await Promise.all([
-      supabase.from("profils").select("*"),
+    const [jeudiRes, gachetteRes, agendaRes, profilsRes] = await Promise.all([
       supabase.from("classement_jeudi").select("*"),
-      supabase.from("gachette_stacks").select("joueur_id, pseudo, jetons_restants, updated_at"),
+      supabase.from("gachette_classement").select("*"),
       supabase.from("agenda_inscriptions").select("user_id, pseudo, evenement_id, statut, stack_sortie"),
-      chargerStacksGachetteDb(),
+      supabase.from("profils").select("*"),
     ]);
 
     if (modeVue === "championnat" && jeudiRes.error) {
       setMessage(`Lecture classement_jeudi impossible : ${jeudiRes.error.message}`);
     }
-    if (modeVue === "gachette" && stacksRawRes.error) {
-      setMessage(`Lecture gachette_stacks impossible : ${stacksRawRes.error.message}`);
+    if (modeVue === "gachette" && gachetteRes.error) {
+      setMessage(`Lecture gachette_classement impossible : ${gachetteRes.error.message}`);
     }
 
-    const profilsRows = Array.isArray(profilsRes.data) ? profilsRes.data : [];
     const jeudiRows = Array.isArray(jeudiRes.data) ? jeudiRes.data : [];
-    const hasDbStacks = !stacksRawRes.error && Array.isArray(stacksRawRes.data) && stacksRawRes.data.length > 0;
+    const gachetteRows = Array.isArray(gachetteRes.data) ? gachetteRes.data : [];
+    const profilsRows = Array.isArray(profilsRes.data) ? profilsRes.data : [];
 
-    const stacksActifs: StackGachette[] = hasDbStacks
-      ? stacksRawRes.data.map((row) => ({
-          joueurId: String(row.joueur_id),
-          pseudo: String(row.pseudo || "Membre"),
-          jetonsRestants: Math.max(0, Number(row.jetons_restants) || 0),
-          updatedAt: row.updated_at ? String(row.updated_at) : undefined,
-        }))
-      : [];
+    const mapGachette = new Map<string, { pseudo: string; jetons: number; manches: number }>();
+    for (const row of gachetteRows) {
+      const r = row as Record<string, unknown>;
+      const pseudo = String(r.pseudo ?? "").trim();
+      if (!pseudo) continue;
+      mapGachette.set(normaliserCle(pseudo), {
+        pseudo,
+        jetons: Math.max(0, toNombre(r.jetons_restants)),
+        manches: Math.max(0, toNombre(r.nb_manches)),
+      });
+    }
 
-    // Joueurs ayant au moins une inscription / sortie sur une épreuve Gachette dans agenda_inscriptions
-    const inscritsGachetteCles = new Set<string>();
-    const stacksAgenda = new Map<string, number>();
+    // Inscriptions / sorties Gachette dans l'agenda
+    const agendaGachette = new Map<string, { pseudo: string; stack?: number }>();
     if (Array.isArray(agendaRes.data)) {
       for (const row of agendaRes.data) {
         const evId = String(row.evenement_id ?? "").toLowerCase();
         if (!evId.includes("gachette")) continue;
         const pseudo = String(row.pseudo ?? "").trim();
-        const uid = String(row.user_id ?? "").trim();
-        if (pseudo) inscritsGachetteCles.add(normaliserCle(pseudo));
-        if (uid) inscritsGachetteCles.add(uid);
-        if (typeof row.stack_sortie === "number" && Number.isFinite(row.stack_sortie)) {
-          if (pseudo) stacksAgenda.set(normaliserCle(pseudo), Math.max(0, row.stack_sortie));
-          if (uid) stacksAgenda.set(uid, Math.max(0, row.stack_sortie));
-        }
+        if (!pseudo) continue;
+        const cle = normaliserCle(pseudo);
+        const stackSortie =
+          typeof row.stack_sortie === "number" && Number.isFinite(row.stack_sortie)
+            ? Math.max(0, row.stack_sortie)
+            : undefined;
+        agendaGachette.set(cle, { pseudo, stack: stackSortie });
       }
-    }
-
-    const mapStacks = new Map<string, StackGachette>();
-    for (const s of stacksActifs) {
-      mapStacks.set(String(s.joueurId), s);
-      mapStacks.set(normaliserCle(s.pseudo), s);
     }
 
     const liste: JoueurClassement[] = [];
     const clesVues = new Set<string>();
 
-    // 1. Table principale du championnat (32 joueurs)
+    // 1. Joueurs du championnat Jeudi
     for (const row of jeudiRows) {
       const r = row as Record<string, unknown>;
       const pseudo = String(r.pseudo ?? "").trim();
@@ -145,10 +139,8 @@ export function TopTab({
       if (clesVues.has(cle)) continue;
       clesVues.add(cle);
 
-      const stackMatch = mapStacks.get(cle);
-      const stackFromAgenda = stacksAgenda.get(cle);
-      const aParticipe = Boolean(stackMatch) || inscritsGachetteCles.has(cle) || stackFromAgenda !== undefined;
-
+      const gMatch = mapGachette.get(cle);
+      const aMatch = agendaGachette.get(cle);
       liste.push({
         id: `jeudi-${cle}`,
         pseudo,
@@ -158,35 +150,42 @@ export function TopTab({
         pointsOct: toNombre(r.points_oct),
         pointsNov: toNombre(r.points_nov),
         pointsDec: toNombre(r.points_dec),
-        jetonsGachette: stackFromAgenda ?? stackMatch?.jetonsRestants ?? CAPITAL_INITIAL_GACHETTE,
-        aParticipeGachette: aParticipe,
+        jetonsGachette: gMatch?.jetons ?? aMatch?.stack ?? CAPITAL_INITIAL_GACHETTE,
+        nbManchesGachette: gMatch?.manches ?? (aMatch ? 1 : 0),
       });
     }
 
-    // 2. Comptes de profils non présents dans classement_jeudi
+    // 2. Joueurs actifs de La Gachette (absents de classement_jeudi)
+    for (const [cle, g] of mapGachette.entries()) {
+      if (clesVues.has(cle)) continue;
+      clesVues.add(cle);
+      liste.push({
+        id: `gachette-${cle}`,
+        pseudo: g.pseudo,
+        source: "gachette",
+        pointsGeneral: 0,
+        pointsSept: 0,
+        pointsOct: 0,
+        pointsNov: 0,
+        pointsDec: 0,
+        jetonsGachette: g.jetons,
+        nbManchesGachette: g.manches,
+      });
+    }
+
+    // 3. Profils auth éventuels
     for (const row of profilsRows) {
       const r = row as Record<string, unknown>;
-      const id = String(r.id ?? "");
       const pseudo = String(
-        r.pseudo ||
-          r.prenom ||
-          (typeof r.email === "string" ? r.email.split("@")[0] : "") ||
-          "Membre",
+        r.pseudo || r.prenom || (typeof r.email === "string" ? r.email.split("@")[0] : "") || "",
       ).trim();
+      if (!pseudo) continue;
       const cle = normaliserCle(pseudo);
-      if (!cle || clesVues.has(cle)) continue;
+      if (clesVues.has(cle)) continue;
       clesVues.add(cle);
-
-      const stackMatch = mapStacks.get(id) || mapStacks.get(cle);
-      const stackFromAgenda = stacksAgenda.get(id) ?? stacksAgenda.get(cle);
-      const aParticipe =
-        Boolean(stackMatch) ||
-        inscritsGachetteCles.has(id) ||
-        inscritsGachetteCles.has(cle) ||
-        stackFromAgenda !== undefined;
-
+      const aMatch = agendaGachette.get(cle);
       liste.push({
-        id: `profil-${id}`,
+        id: `profil-${String(r.id ?? cle)}`,
         pseudo,
         source: "profils",
         pointsGeneral: toNombre(r.points_general),
@@ -194,38 +193,12 @@ export function TopTab({
         pointsOct: toNombre(r.points_oct),
         pointsNov: toNombre(r.points_nov),
         pointsDec: toNombre(r.points_dec),
-        jetonsGachette: stackFromAgenda ?? stackMatch?.jetonsRestants ?? CAPITAL_INITIAL_GACHETTE,
-        aParticipeGachette: aParticipe,
+        jetonsGachette: aMatch?.stack ?? CAPITAL_INITIAL_GACHETTE,
+        nbManchesGachette: aMatch ? 1 : 0,
       });
     }
-
-    // 3. Stacks DB restants éventuels
-    for (const s of stacksActifs) {
-      const pseudo = s.pseudo.trim();
-      const cle = normaliserCle(pseudo);
-      if (!cle || clesVues.has(cle)) continue;
-      clesVues.add(cle);
-
-      liste.push({
-        id: `gachette-${cle}`,
-        pseudo,
-        source: "gachette",
-        pointsGeneral: 0,
-        pointsSept: 0,
-        pointsOct: 0,
-        pointsNov: 0,
-        pointsDec: 0,
-        jetonsGachette: s.jetonsRestants,
-        aParticipeGachette: true,
-      });
-    }
-
-    // Note : stacksFallback (Excel) n'est PAS injecté en masse dans liste si aucun stack DB n'existe,
-    // pour respecter la règle : n'afficher que les joueurs inscrits / actifs.
-    void stacksFallback;
 
     setJoueurs(liste);
-    setCibleId((prev) => (prev && liste.some((j) => j.id === prev) ? prev : liste[0]?.id ?? ""));
     setChargement(false);
   };
 
@@ -252,7 +225,7 @@ export function TopTab({
   const classementTrie = useMemo(() => {
     if (modeVue === "gachette") {
       return joueurs
-        .filter((j) => j.aParticipeGachette)
+        .filter((j) => j.source === "gachette" || j.nbManchesGachette > 0)
         .sort((a, b) => b.jetonsGachette - a.jetonsGachette || a.pseudo.localeCompare(b.pseudo));
     }
     return [...joueurs].sort(
@@ -261,43 +234,67 @@ export function TopTab({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [joueurs, modeVue, periode, pointsSoireeJeudi, moisSoireeJeudi]);
 
-  const appliquerPoints = async () => {
-    if (!isBureau || !cibleId) return;
-    const joueur = joueurs.find((j) => j.id === cibleId);
-    if (!joueur || joueur.source === "gachette") {
-      setMessage("Sélectionne un joueur présent dans classement_jeudi ou profils.");
+  const validerAjoutOuAjustement = async () => {
+    if (!isBureau) return;
+    const pseudo = pseudoSaisie.trim();
+    if (!pseudo) {
+      setMessage("Saisis ou sélectionne un pseudo.");
       return;
     }
+    const saisieNum = Number(valeurSaisie) || 0;
+    const existant = joueurs.find((j) => normaliserCle(j.pseudo) === normaliserCle(pseudo));
 
-    const delta = Number(deltaPoints) || 0;
-    const col = colonnePeriode(periode);
-    const nouveauTotal = Math.max(0, pointsDeLaPeriode(joueur) + delta);
-
-    if (joueur.source === "jeudi") {
-      const { error } = await supabase
-        .from("classement_jeudi")
-        .update({ [col]: nouveauTotal, updated_at: new Date().toISOString() })
-        .eq("pseudo", joueur.pseudo);
-
+    if (modeVue === "gachette") {
+      const base = existant ? existant.jetonsGachette : CAPITAL_INITIAL_GACHETTE;
+      const nouveauStack = modeValeur === "definir" ? Math.max(0, saisieNum) : Math.max(0, base + saisieNum);
+      const { error } = await supabase.from("gachette_classement").upsert(
+        {
+          pseudo: existant?.pseudo ?? pseudo,
+          jetons_restants: nouveauStack,
+          nb_manches: (existant?.nbManchesGachette ?? 0) + 1,
+          updated_at: new Date().toISOString(),
+        },
+        { onConflict: "pseudo" },
+      );
       if (error) {
-        setMessage(`Erreur : ${error.message}`);
+        setMessage(`Erreur La Gachette : ${error.message}`);
         return;
       }
+      setMessage(`${pseudo} enregistré (${nouveauStack.toLocaleString("fr-FR")} jetons).`);
     } else {
-      const profilId = joueur.id.replace(/^profil-/, "");
-      const { error } = await supabase
-        .from("profils")
-        .update({ [col]: nouveauTotal })
-        .eq("id", profilId);
+      const col = colonnePeriode(periode);
+      const base = existant ? pointsDeLaPeriode(existant) : 0;
+      const nouveauTotal = modeValeur === "definir" ? Math.max(0, saisieNum) : Math.max(0, base + saisieNum);
 
-      if (error) {
-        setMessage(`Erreur : ${error.message}`);
-        return;
+      if (existant && existant.source === "jeudi") {
+        const { error } = await supabase
+          .from("classement_jeudi")
+          .update({ [col]: nouveauTotal, updated_at: new Date().toISOString() })
+          .eq("pseudo", existant.pseudo);
+        if (error) {
+          setMessage(`Erreur : ${error.message}`);
+          return;
+        }
+      } else {
+        const { error } = await supabase.from("classement_jeudi").upsert(
+          {
+            pseudo: existant?.pseudo ?? pseudo,
+            [col]: nouveauTotal,
+            points_general: periode === "general" ? nouveauTotal : (existant?.pointsGeneral ?? 0) + (modeValeur === "delta" ? saisieNum : 0),
+            updated_at: new Date().toISOString(),
+          },
+          { onConflict: "pseudo" },
+        );
+        if (error) {
+          setMessage(`Erreur : ${error.message}`);
+          return;
+        }
       }
+      setMessage(`${pseudo} mis à jour (${nouveauTotal} pts).`);
     }
 
-    setMessage(`${joueur.pseudo} mis à jour (${nouveauTotal} pts).`);
-    setSaisieOuverte(false);
+    setPseudoSaisie("");
+    setPanneauOuvert(false);
     await chargerDonnees();
   };
 
@@ -315,13 +312,13 @@ export function TopTab({
           </p>
         </div>
 
-        {isBureau && modeVue === "championnat" && (
+        {isBureau && (
           <button
             type="button"
-            onClick={() => setSaisieOuverte((v) => !v)}
+            onClick={() => setPanneauOuvert((v) => !v)}
             className="rounded-xl bg-amber-300 px-3 py-1.5 font-black text-slate-950 hover:bg-amber-200"
           >
-            {saisieOuverte ? "Fermer" : "Ajuster points"}
+            {panneauOuvert ? "Fermer" : "+ Joueur / Points"}
           </button>
         )}
       </div>
@@ -351,32 +348,48 @@ export function TopTab({
         </div>
       )}
 
-      {isBureau && saisieOuverte && modeVue === "championnat" && (
-        <div className="flex flex-wrap items-end gap-2 rounded-2xl border border-amber-300/40 bg-[#0A264E] p-3">
-          <select
-            value={cibleId}
-            onChange={(e) => setCibleId(e.target.value)}
-            className="flex-1 rounded-xl border border-sky-300/30 bg-[#103D78] px-3 py-2 text-white"
-          >
-            {joueurs.map((j) => (
-              <option key={j.id} value={j.id}>
-                {j.pseudo}
-              </option>
-            ))}
-          </select>
-          <input
-            type="number"
-            value={deltaPoints}
-            onChange={(e) => setDeltaPoints(e.target.value)}
-            className="w-24 rounded-xl border border-sky-300/30 bg-[#103D78] px-3 py-2 text-white"
-          />
-          <button
-            type="button"
-            onClick={() => void appliquerPoints()}
-            className="rounded-xl bg-emerald-400 px-3.5 py-2 font-black text-slate-950"
-          >
-            Valider
-          </button>
+      {isBureau && panneauOuvert && (
+        <div className="space-y-2.5 rounded-2xl border border-amber-300/40 bg-[#0A264E] p-3">
+          <div className="flex flex-wrap gap-2">
+            <input
+              list="liste-pseudos-opc"
+              placeholder="Pseudo (existant ou nouveau joueur)"
+              value={pseudoSaisie}
+              onChange={(e) => setPseudoSaisie(e.target.value)}
+              className="min-w-[180px] flex-1 rounded-xl border border-sky-300/30 bg-[#103D78] px-3 py-2 text-white"
+            />
+            <datalist id="liste-pseudos-opc">
+              {joueurs.map((j) => (
+                <option key={j.id} value={j.pseudo} />
+              ))}
+            </datalist>
+
+            <select
+              value={modeValeur}
+              onChange={(e) => setModeValeur(e.target.value as "delta" | "definir")}
+              className="rounded-xl border border-sky-300/30 bg-[#103D78] px-3 py-2 text-white"
+            >
+              <option value="delta">Ajouter / retirer (+/-)</option>
+              <option value="definir">Définir le total exact</option>
+            </select>
+          </div>
+
+          <div className="flex items-center gap-2">
+            <input
+              type="number"
+              value={valeurSaisie}
+              onChange={(e) => setValeurSaisie(e.target.value)}
+              placeholder={modeVue === "gachette" ? "Jetons" : "Points"}
+              className="w-36 rounded-xl border border-sky-300/30 bg-[#103D78] px-3 py-2 text-white"
+            />
+            <button
+              type="button"
+              onClick={() => void validerAjoutOuAjustement()}
+              className="flex-1 rounded-xl bg-emerald-400 px-3.5 py-2 font-black text-slate-950"
+            >
+              {modeVue === "gachette" ? "Valider joueur / jetons" : "Valider joueur / points"}
+            </button>
+          </div>
         </div>
       )}
 
@@ -388,7 +401,7 @@ export function TopTab({
         ) : classementTrie.length === 0 ? (
           <div className="rounded-2xl border border-sky-300/25 bg-[#0F3A73]/80 p-4 text-center text-sky-200">
             {modeVue === "gachette"
-              ? "Aucun joueur inscrit ou ayant enregistré un stack sur La Gachette pour le moment."
+              ? "Aucun joueur inscrit ou actif sur La Gachette pour le moment."
               : "Aucun joueur classé."}
           </div>
         ) : (
