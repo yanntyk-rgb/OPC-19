@@ -8,6 +8,9 @@ import {
   type FormEvent,
   type SyntheticEvent,
 } from "react";
+import { BureauSanctionsTab } from "./components/BureauSanctionsTab";
+import { BadgeRadie, SanctionsGate } from "./components/SanctionsGate";
+import { verifierEmailRadie } from "./lib/sanctionsSync";
 import {
   EVENEMENTS_INIT,
   type Evenement,
@@ -64,6 +67,7 @@ import {
 type Onglet = "accueil" | "calendrier" | "classements" | "club" | "profil" | "bureau";
 type ModeSession = "bureau" | "membre" | "inscription";
 type SousTop = "championnat" | "gachette" | "interclub";
+type SousBureauVue = "membres" | "sanctions";
 type SousClub =
   | "discussions"
   | "programme"
@@ -135,6 +139,7 @@ interface AlertesPersistantes {
 interface ProfilSupabase extends ProfilBureauItem {
   role: "bureau" | "membre";
   statut: StatutEtenduBureau;
+  motif_radiation?: string | null;
 }
 
 const VERSION_ASSETS = "2026-12-28-3";
@@ -315,7 +320,7 @@ const FOND_PAR_ONGLET: Record<Onglet, string> = {
 };
 
 const PROFIL_SELECT =
-  "id, email, role, statut, sanction, asso_connect_ok, photo_url, prenom, nom, pseudo, telephone, age, sexe";
+  "id, email, role, statut, sanction, asso_connect_ok, photo_url, prenom, nom, pseudo, telephone, age, sexe, motif_radiation";
 
 function formaterDeltaJetons(delta: number): string {
   const signe = delta > 0 ? "+" : delta < 0 ? "-" : "";
@@ -537,8 +542,16 @@ function EcranConnexionDirect({
     setInfo(null);
     setChargement(true);
 
+    const emailPropre = email.trim();
+    const statutRadie = await verifierEmailRadie(emailPropre);
+    if (statutRadie.estRadie) {
+      setChargement(false);
+      setErreur(`Compte radié : connexion refusée. Motif : ${statutRadie.motif}`);
+      return;
+    }
+
     const { error } = await supabase.auth.signInWithPassword({
-      email: email.trim(),
+      email: emailPropre,
       password,
     });
 
@@ -735,6 +748,7 @@ export default function App() {
     sexe: "Homme" as Sexe,
   });
 
+  const [sousBureauVue, setSousBureauVue] = useState<SousBureauVue>("membres");
   const [sousBureau, setSousBureau] = useState<SousBureau>("en_attente");
   const [afficherStatutsBureau, setAfficherStatutsBureau] = useState(false);
   const [rechercheMembre, setRechercheMembre] = useState("");
@@ -891,6 +905,7 @@ export default function App() {
         telephone: row.telephone ?? null,
         age: typeof row.age === "number" ? row.age : null,
         sexe: row.sexe ?? null,
+        motif_radiation: row.motif_radiation ?? null,
       }));
       setProfilsBureau(liste);
       const nbAttente = liste.filter((p) => p.statut === "en_attente").length;
@@ -933,6 +948,7 @@ export default function App() {
         telephone: data?.telephone ?? null,
         age: typeof data?.age === "number" ? data.age : null,
         sexe: data?.sexe ?? null,
+        motif_radiation: data?.motif_radiation ?? null,
       };
 
       setProfilDb(p);
@@ -981,8 +997,11 @@ export default function App() {
   const estConnecte = Boolean(profilAuth);
   const estBureau = profilAuth?.role === "bureau";
   const statutReel: StatutEtenduBureau = profilDb?.statut ?? "en_attente";
+  const estRadieCompte =
+    !estBureau && (statutReel === "radie" || profilDb?.sanction === "exclusion_definitive");
   const estValideParBureau =
-    estBureau || statutReel === "actif" || (statutReel as StatutAdherent) === "membre_honneur";
+    !estRadieCompte &&
+    (estBureau || statutReel === "actif" || (statutReel as StatutAdherent) === "membre_honneur");
   const aAccesClub = estConnecte && estValideParBureau && modeSession !== "inscription";
 
   const debutDecompteJeudiTs = useMemo(() => heureJeudiParisMs(dateJeudiActif, 12, 0), [dateJeudiActif]);
@@ -1207,6 +1226,7 @@ export default function App() {
   };
 
   const changerOnglet = (cible: Onglet) => {
+    if (estRadieCompte) return;
     if (modeSession === "inscription") setModeSession("membre");
     setOnglet(cible);
     const maintenant = new Date().toISOString();
@@ -1243,6 +1263,7 @@ export default function App() {
   };
 
   const handleEnregistrerInterclub = async (row: ResultatInterclub): Promise<boolean> => {
+    if (!estBureau) return false;
     const res = await enregistrerResultatInterclubDb(row);
     if (!res.ok) {
       notifier(`Erreur Interclub : ${res.message || "impossible d'enregistrer"}`);
@@ -1255,6 +1276,7 @@ export default function App() {
   };
 
   const handleSupprimerInterclub = async (dateEpreuve: string, joueurId: string) => {
+    if (!estBureau) return;
     const res = await supprimerResultatInterclubDb(dateEpreuve, joueurId);
     if (!res.ok) {
       notifier(`Suppression impossible : ${res.message || "erreur"}`);
@@ -1266,6 +1288,7 @@ export default function App() {
   };
 
   const ajouterLigneBoutique = () => {
+    if (estRadieCompte) return;
     const qte = Math.max(1, Number(brouillonCmd.quantite) || 1);
     setLignesCommande((prev) => [
       ...prev,
@@ -1281,6 +1304,7 @@ export default function App() {
   };
 
   const supprimerLigneBoutique = (id: string) => {
+    if (estRadieCompte) return;
     setLignesCommande((prev) => prev.filter((l) => l.id !== id));
   };
 
@@ -1302,7 +1326,7 @@ export default function App() {
 
   const publierMessageClub = async (e: SyntheticEvent<HTMLFormElement>) => {
     e.preventDefault();
-    if (!profilAuth) return notifier("Connecte-toi pour publier dans le salon.");
+    if (!aAccesClub || !profilAuth) return notifier("Accès refusé pour publier dans le salon.");
     if (!nouveauMsgClub.contenu.trim()) return notifier("Écris un petit message avant de publier.");
     const lienPropre = nouveauMsgClub.lien.trim();
     const { error } = await supabase.from("club_discussions").insert({
@@ -1322,6 +1346,7 @@ export default function App() {
   };
 
   const likerMessageClub = async (msg: MessageClub) => {
+    if (!aAccesClub) return;
     const nouveauxLikes = msg.likes + 1;
     setMessagesClub((prev) => prev.map((x) => (x.id === msg.id ? { ...x, likes: nouveauxLikes } : x)));
     const { error } = await supabase
@@ -1335,6 +1360,7 @@ export default function App() {
   };
 
   const supprimerMessageClub = async (id: string) => {
+    if (!aAccesClub) return;
     const { error } = await supabase.from("club_discussions").delete().eq("id", id);
     if (error) return notifier(`Erreur suppression : ${error.message}`);
     setMessagesClub((prev) => prev.filter((x) => x.id !== id));
@@ -1343,7 +1369,7 @@ export default function App() {
 
   const enregistrerProfilSupabase = async (e: SyntheticEvent<HTMLFormElement>) => {
     e.preventDefault();
-    if (!profilAuth) return notifier("Connecte-toi d'abord avec ton compte Supabase.");
+    if (!profilAuth || estRadieCompte) return notifier("Action impossible.");
     setSauvegardeEnCours(true);
     const ageNum = formProfil.age.trim() ? Number(formProfil.age) : null;
     const payload = {
@@ -1375,6 +1401,7 @@ export default function App() {
 
   const soumettreInscription = async (e: SyntheticEvent<HTMLFormElement>) => {
     e.preventDefault();
+    if (estRadieCompte) return notifier("Compte radié : inscription bloquée.");
     const ageNum = Number(form.age);
     if (!form.nom.trim() || !form.prenom.trim() || !form.pseudo.trim() || !form.email.trim()) {
       return notifier("Merci de remplir nom, prénom, pseudo et e-mail.");
@@ -1717,7 +1744,7 @@ export default function App() {
   };
 
   const enregistrerSortieGachette = async (evId: string) => {
-    if (!profilAuth) return;
+    if (!aAccesClub || !profilAuth) return;
     const stackVal = Math.max(0, Number(stackSortieInput) || 0);
     const caveEngagee = caveAutoriseeGachette;
     const deltaJetons = stackVal - caveEngagee;
@@ -1899,1427 +1926,1468 @@ export default function App() {
   }
 
   return (
-    <div
-      className="min-h-screen bg-cover bg-center bg-fixed pb-24 text-slate-100 transition-[background-image] duration-500"
-      style={{ backgroundImage: fondActuel }}
+    <SanctionsGate
+      estRadie={estRadieCompte}
+      pseudo={pseudoAffiche}
+      motifRadiation={profilDb?.motif_radiation}
     >
-      <header className="sticky top-0 z-30 flex items-center justify-between border-b border-sky-300/30 bg-[#0C3469]/92 px-4 py-3 shadow-[0_10px_28px_rgba(3,16,38,0.55)] backdrop-blur-md">
-        <div className="flex items-center gap-3">
-          <div className="relative">
-            <img
-              src="/opc-badge.png"
-              alt="Logo OPC 19"
-              className="h-10 w-10 rounded-full border border-sky-200/60 object-cover shadow-md"
-            />
-            {totalAlertes > 0 && (
-              <span className="absolute -right-1.5 -top-1.5 flex h-5 min-w-5 items-center justify-center rounded-full border-2 border-[#0C3469] bg-amber-400 px-1 text-[10px] font-black text-slate-950 shadow">
-                {totalAlertes > 99 ? "99+" : totalAlertes}
-              </span>
-            )}
-          </div>
-          <div>
-            <p className="text-sm font-black tracking-wide drop-shadow-[0_2px_4px_rgba(0,0,0,0.7)]">
-              OPC 19 • TEAM GOLLUM
-            </p>
-            <p className="text-[11px] text-sky-200">
-              {pseudoAffiche} ({statutReel})
-            </p>
-          </div>
-        </div>
-        <div className="flex items-center gap-2">
-          {profilAuth ? (
-            <>
-              <span
-                className={`rounded-full border px-3 py-1 text-xs font-semibold ${
-                  estBureau
-                    ? "border-amber-300/50 bg-amber-300/20 text-amber-100"
-                    : "border-sky-200/40 bg-sky-400/20 text-sky-100"
-                }`}
-              >
-                {estBureau ? "Bureau" : "Membre"}
-              </span>
-              <button
-                type="button"
-                onClick={() => supabase.auth.signOut()}
-                className="rounded-lg border border-sky-200/30 bg-[#184C91]/85 px-3 py-1.5 text-xs font-medium text-white shadow transition hover:bg-[#1E5EB3]"
-              >
-                Sortir
-              </button>
-            </>
-          ) : (
-            <button
-              type="button"
-              onClick={() => ouvrirAuth("connexion")}
-              className="rounded-lg bg-amber-300 px-3 py-1.5 text-xs font-semibold text-slate-950 hover:bg-amber-200"
-            >
-              Connexion
-            </button>
-          )}
-        </div>
-      </header>
-
-      {message && (
-        <div
-          role="status"
-          className="fixed left-1/2 top-16 z-50 -translate-x-1/2 rounded-full bg-sky-200 px-4 py-2 text-xs font-bold text-slate-950 shadow-lg"
-        >
-          {message}
-        </div>
-      )}
-
-      <main className="mx-auto max-w-xl space-y-4 px-4 pt-4">
-        {modeSession === "inscription" && (
-          <div className="space-y-3">
-            <BandeauOfficielPokerClub />
-            <form
-              onSubmit={soumettreInscription}
-              className="space-y-3 rounded-2xl border border-sky-300/35 bg-[#0F3970]/90 p-4 shadow-[0_16px_36px_rgba(3,16,38,0.5)] ring-1 ring-inset ring-white/10 backdrop-blur-md"
-            >
-              <h1 className="text-lg font-extrabold text-sky-100 drop-shadow-[0_2px_4px_rgba(0,0,0,0.6)]">
-                Fiche d’inscription — OPC 19
-              </h1>
-              <div className="grid grid-cols-2 gap-2">
-                <input
-                  required
-                  placeholder="Nom *"
-                  value={form.nom}
-                  onChange={(e) => setForm({ ...form, nom: e.target.value })}
-                  className="rounded-xl border border-sky-300/25 bg-[#09244A] px-3 py-2 text-sm"
-                />
-                <input
-                  required
-                  placeholder="Prénom *"
-                  value={form.prenom}
-                  onChange={(e) => setForm({ ...form, prenom: e.target.value })}
-                  className="rounded-xl border border-sky-300/25 bg-[#09244A] px-3 py-2 text-sm"
-                />
-                <input
-                  required
-                  placeholder="Pseudo *"
-                  value={form.pseudo}
-                  onChange={(e) => setForm({ ...form, pseudo: e.target.value })}
-                  className="rounded-xl border border-sky-300/25 bg-[#09244A] px-3 py-2 text-sm"
-                />
-                <input
-                  required
-                  type="number"
-                  min={16}
-                  max={110}
-                  placeholder="Âge *"
-                  value={form.age}
-                  onChange={(e) => setForm({ ...form, age: e.target.value })}
-                  className="rounded-xl border border-sky-300/25 bg-[#09244A] px-3 py-2 text-sm"
-                />
-                <select
-                  value={form.sexe}
-                  onChange={(e) => setForm({ ...form, sexe: e.target.value as Sexe })}
-                  className="rounded-xl border border-sky-300/25 bg-[#09244A] px-3 py-2 text-sm"
-                >
-                  <option value="Homme">Homme</option>
-                  <option value="Femme">Femme</option>
-                  <option value="Autre / Non précisé">Autre / Non précisé</option>
-                </select>
-                <input
-                  type="tel"
-                  placeholder="Téléphone"
-                  value={form.telephone}
-                  onChange={(e) => setForm({ ...form, telephone: e.target.value })}
-                  className="rounded-xl border border-sky-300/25 bg-[#09244A] px-3 py-2 text-sm"
-                />
-              </div>
-              <input
-                required
-                type="email"
-                placeholder="Adresse e-mail *"
-                value={form.email}
-                onChange={(e) => setForm({ ...form, email: e.target.value })}
-                className="w-full rounded-xl border border-sky-300/25 bg-[#09244A] px-3 py-2 text-sm"
+      <div
+        className="min-h-screen bg-cover bg-center bg-fixed pb-24 text-slate-100 transition-[background-image] duration-500"
+        style={{ backgroundImage: fondActuel }}
+      >
+        <header className="sticky top-0 z-30 flex items-center justify-between border-b border-sky-300/30 bg-[#0C3469]/92 px-4 py-3 shadow-[0_10px_28px_rgba(3,16,38,0.55)] backdrop-blur-md">
+          <div className="flex items-center gap-3">
+            <div className="relative">
+              <img
+                src="/opc-badge.png"
+                alt="Logo OPC 19"
+                className="h-10 w-10 rounded-full border border-sky-200/60 object-cover shadow-md"
               />
-              <label className="block text-xs text-sky-100">
-                Photo (optionnelle)
-                <input
-                  type="file"
-                  accept="image/*"
-                  onChange={handlePhotoChange}
-                  className="mt-1 block w-full text-xs text-sky-200"
-                />
-              </label>
-              <label className="flex items-center gap-2 text-xs text-sky-100">
-                <input
-                  type="checkbox"
-                  checked={form.assoConnectOk}
-                  onChange={(e) => setForm({ ...form, assoConnectOk: e.target.checked })}
-                />
-                J’ai effectué ma démarche sur AssoConnect
-              </label>
-              <button
-                type="submit"
-                disabled={sauvegardeEnCours}
-                className="w-full rounded-xl bg-amber-300 py-3 text-sm font-extrabold text-slate-950 disabled:opacity-60"
-              >
-                {sauvegardeEnCours ? "Envoi..." : "Envoyer ma demande au Bureau"}
-              </button>
-            </form>
-          </div>
-        )}
-
-        {modeSession !== "inscription" && !aAccesClub && (
-          <section className="space-y-3 rounded-2xl border border-amber-300/40 bg-[#0F3970]/90 p-4 shadow-[0_16px_36px_rgba(3,16,38,0.5)] backdrop-blur-md">
-            <h1 className="text-base font-extrabold text-amber-200">Accès en attente de validation</h1>
-            <p className="text-xs text-sky-100">
-              Statut actuel : <strong>{statutReel}</strong>. Validation du Bureau requise.
-            </p>
-            <div className="flex gap-2">
-              <button
-                type="button"
-                onClick={() => setModeSession("inscription")}
-                className="rounded-xl border border-sky-200/40 bg-sky-400/20 px-3 py-2 text-xs font-bold text-white"
-              >
-                Compléter ma fiche
-              </button>
-              <button
-                type="button"
-                onClick={() => setOnglet("profil")}
-                className="rounded-xl bg-[#184D92] px-3 py-2 text-xs font-bold text-white"
-              >
-                Voir mon profil
-              </button>
-            </div>
-          </section>
-        )}
-
-        {aAccesClub && onglet === "accueil" && prochaine && (
-          <section className="space-y-4 rounded-2xl border border-sky-300/35 bg-[#0F3A73]/88 p-4 shadow-[0_18px_40px_rgba(3,16,38,0.55)] ring-1 ring-inset ring-white/10 backdrop-blur-md">
-            <div className="flex flex-col items-center text-center">
-              <p className="text-xs font-bold uppercase tracking-wider text-sky-200">
-                ♠️ Prochaine épreuve — {dateProchainJeudiFormatee()}
-              </p>
-              <h1 className="mt-1 text-xl font-extrabold text-white drop-shadow-[0_2px_6px_rgba(0,0,0,0.7)]">
-                {prochaine.titre}
-              </h1>
-              <p className="text-xs text-sky-100">{prochaine.lieu}</p>
-              <div className="mt-2">
-                <HorlogeAccueilCompacte />
-              </div>
-            </div>
-
-            {!inscriptionsOuvertes ? (
-              <div className="rounded-2xl border border-rose-400/35 bg-rose-950/40 px-3.5 py-2.5 text-center text-xs font-bold text-rose-200">
-                Inscriptions clôturées pour ce jeudi (19h30 dépassé)
-              </div>
-            ) : afficherDecompte ? (
-              <div
-                className={`rounded-2xl border p-3.5 text-center ${
-                  estDernieresHeures
-                    ? "border-amber-300/55 bg-amber-950/30"
-                    : "border-sky-300/35 bg-[#09264E]/80"
-                }`}
-              >
-                <p className="text-[11px] font-bold uppercase tracking-wider text-sky-100">
-                  ⏳ Dernière ligne droite — Clôture à 19h30
-                </p>
-                <div className="mt-2 grid grid-cols-3 gap-2">
-                  {[
-                    [heuresR, "H"],
-                    [minutesR, "MIN"],
-                    [secondesR, "SEC"],
-                  ].map(([val, label]) => (
-                    <div
-                      key={String(label)}
-                      className={`rounded-xl border py-2 ${
-                        estDernieresHeures
-                          ? "border-amber-300/40 bg-amber-300/15 text-amber-200"
-                          : "border-sky-300/30 bg-[#0F3A73] text-sky-100"
-                      }`}
-                    >
-                      <p className="text-lg font-black leading-none tabular-nums">
-                        {String(val).padStart(2, "0")}
-                      </p>
-                      <p className="mt-1 text-[9px] font-bold tracking-widest text-sky-300">
-                        {label}
-                      </p>
-                    </div>
-                  ))}
-                </div>
-              </div>
-            ) : (
-              <div className="flex items-center justify-between rounded-2xl border border-sky-300/25 bg-[#09264E]/75 px-3.5 py-2.5 text-xs text-sky-100">
-                <span>🟢 Inscriptions ouvertes</span>
-                <span className="font-semibold text-sky-200">Clôture jeudi à 19h30</span>
-              </div>
-            )}
-
-            {!inscriptionsOuvertes ? (
-              <div className="rounded-xl border border-rose-400/35 bg-rose-500/15 py-3 text-center text-xs font-extrabold text-rose-200">
-                Les inscriptions et désinscriptions sont fermées pour ce jeudi.
-              </div>
-            ) : !estDejaInscritJeudi ? (
-              <button
-                type="button"
-                onClick={inscrireMoiJeudi}
-                className="w-full rounded-xl bg-amber-300 py-3 text-sm font-extrabold text-slate-950 shadow-md shadow-amber-400/20 transition hover:bg-amber-200 active:scale-[0.99]"
-              >
-                S'inscrire au tournoi du jeudi
-              </button>
-            ) : (
-              <div className="grid grid-cols-2 gap-2">
-                <div className="flex items-center justify-center rounded-xl border border-emerald-300/40 bg-emerald-500/20 py-3 text-xs font-extrabold text-emerald-100">
-                  ✓ Inscrit pour ce jeudi
-                </div>
-                <button
-                  type="button"
-                  onClick={desinscrireMoiJeudi}
-                  className="rounded-xl border border-rose-400/45 bg-rose-500/20 py-3 text-xs font-extrabold text-rose-100 transition hover:bg-rose-500/30"
-                >
-                  Se désinscrire
-                </button>
-              </div>
-            )}
-
-            <div className="space-y-2 border-t border-sky-300/25 pt-3">
-              <div className="flex items-center justify-between">
-                <p className="text-xs font-bold uppercase text-amber-200">
-                  🏆 Classement du jour ({classementJour.length})
-                </p>
-                <span className="text-[11px] text-sky-200">{nbActifsJour} en jeu</span>
-              </div>
-              {classementJour.length === 0 ? (
-                <p className="text-xs text-sky-200/80">Aucun joueur inscrit pour le moment.</p>
-              ) : (
-                classementJour.map((j, idx) => {
-                  const estVainqueur = j.statut === "actif" && nbActifsJour === 1;
-                  return (
-                    <div
-                      key={j.id}
-                      className={`flex items-center justify-between rounded-xl border px-3 py-2 text-xs ${
-                        estVainqueur
-                          ? "border-amber-300/75 bg-amber-300/20"
-                          : j.statut === "elimine"
-                          ? "border-sky-900/60 bg-[#092244]/70 text-sky-300/70"
-                          : "border-sky-300/25 bg-[#09264E]/80"
-                      }`}
-                    >
-                      <div className="flex items-center gap-2">
-                        <span className="w-6 font-bold text-amber-200">#{idx + 1}</span>
-                        <span className="font-semibold">{j.pseudo}</span>
-                        {estVainqueur && (
-                          <span className="rounded bg-amber-300 px-1.5 py-0.5 text-[10px] font-bold text-slate-950">
-                            Vainqueur
-                          </span>
-                        )}
-                      </div>
-                      {estBureau && (
-                        <button
-                          type="button"
-                          onClick={() =>
-                            j.statut === "actif" ? eliminerJoueurJeudi(j.id) : reintegrerJoueurJeudi(j.id)
-                          }
-                          className={`rounded-lg px-2.5 py-1 text-[11px] font-bold ${
-                            j.statut === "actif" ? "bg-rose-500/90 text-white" : "bg-[#1A529B] text-white"
-                          }`}
-                        >
-                          {j.statut === "actif" ? "Éliminer" : "Réintégrer"}
-                        </button>
-                      )}
-                    </div>
-                  );
-                })
+              {totalAlertes > 0 && (
+                <span className="absolute -right-1.5 -top-1.5 flex h-5 min-w-5 items-center justify-center rounded-full border-2 border-[#0C3469] bg-amber-400 px-1 text-[10px] font-black text-slate-950 shadow">
+                  {totalAlertes > 99 ? "99+" : totalAlertes}
+                </span>
               )}
             </div>
-          </section>
-        )}
-
-        {aAccesClub && onglet === "calendrier" && (
-          <section className="space-y-3">
-            <div className="flex gap-1.5 overflow-x-auto pb-1">
-              {[
-                ["tous", "Tous"],
-                ["regulier", "Jeudi"],
-                ["gachette", "La Gachette"],
-                ["interclub", "Interclub"],
-                ["main_event", "Main Event"],
-              ].map(([k, l]) => (
-                <button
-                  key={k}
-                  type="button"
-                  onClick={() => {
-                    setFiltre(k as FiltreAgenda);
-                    setGachetteSortieOuverte(false);
-                  }}
-                  className={`whitespace-nowrap rounded-full px-3 py-1.5 text-xs font-bold transition active:scale-[0.98] ${
-                    filtre === k
-                      ? "bg-amber-300 text-slate-950 shadow"
-                      : "border border-sky-300/30 bg-[#0F3A73]/85 text-sky-100 backdrop-blur-md"
+            <div>
+              <p className="text-sm font-black tracking-wide drop-shadow-[0_2px_4px_rgba(0,0,0,0.7)]">
+                OPC 19 • TEAM GOLLUM
+              </p>
+              <div className="flex items-center text-[11px] text-sky-200">
+                <span>
+                  {pseudoAffiche} ({statutReel})
+                </span>
+                <BadgeRadie estRadie={estRadieCompte} />
+              </div>
+            </div>
+          </div>
+          <div className="flex items-center gap-2">
+            {profilAuth ? (
+              <>
+                <span
+                  className={`rounded-full border px-3 py-1 text-xs font-semibold ${
+                    estBureau
+                      ? "border-amber-300/50 bg-amber-300/20 text-amber-100"
+                      : "border-sky-200/40 bg-sky-400/20 text-sky-100"
                   }`}
                 >
-                  {l}
-                </button>
-              ))}
-            </div>
-
-            {filtre !== "tous" && (
-              <div className="space-y-1.5 rounded-2xl border border-sky-300/35 bg-[#0F3A73]/90 p-4 text-xs text-sky-100 shadow-[0_14px_30px_rgba(3,16,38,0.45)] ring-1 ring-inset ring-white/10 backdrop-blur-md">
-                <p className="font-extrabold text-amber-200">{TEXTES_EPREUVES[filtre].titre}</p>
-                <p className="leading-relaxed">{TEXTES_EPREUVES[filtre].texte}</p>
-              </div>
-            )}
-
-            {evenementsFiltres.map((ev) => {
-              const inscritsEv = inscritsParEvenement.get(ev.id) ?? ev.inscrits;
-              const estInscrit = inscritsEv.includes(acteurId);
-              const estJeudiLie = ev.type === "regulier" && estDejaInscritJeudi;
-              const estGachette = estEvenementGachette(ev);
-              const estSousDossierValidation =
-                ev.type === "interclub" || ev.type === "main_event";
-              const stackApercu = Math.max(0, Number(stackSortieInput) || 0);
-              const deltaApercu = stackApercu - caveAutoriseeGachette;
-
-              const preinscritsEv = inscriptionsAgendaDb.filter(
-                (r) => r.evenement_id === ev.id && r.statut === "preinscrit",
-              );
-              const validesEv = inscriptionsAgendaDb.filter(
-                (r) => r.evenement_id === ev.id && r.statut === "inscrit",
-              );
-
-              return (
-                <div
-                  key={ev.id}
-                  className="space-y-2.5 rounded-2xl border border-sky-300/30 bg-[#0F3A73]/88 p-4 shadow-[0_14px_30px_rgba(3,16,38,0.45)] ring-1 ring-inset ring-white/10 backdrop-blur-md"
+                  {estBureau ? "Bureau" : "Membre"}
+                </span>
+                <button
+                  type="button"
+                  onClick={() => supabase.auth.signOut()}
+                  className="rounded-lg border border-sky-200/30 bg-[#184C91]/85 px-3 py-1.5 text-xs font-medium text-white shadow transition hover:bg-[#1E5EB3]"
                 >
-                  <div className="flex items-start justify-between gap-3">
-                    <div>
-                      <p className="text-sm font-bold text-white drop-shadow-[0_1px_4px_rgba(0,0,0,0.6)]">
-                        {ev.titre}
-                      </p>
-                      <p className="text-xs text-sky-100">
-                        {ev.dateIso.replace("T", " • ")} — {ev.lieu}
-                      </p>
-                      <p className="mt-1 text-[11px] text-amber-200">
-                        {inscritsEv.length} participant(s) / pré-inscrit(s)
-                        {ev.placesMax ? ` • max ${ev.placesMax}` : ""}
-                        {estGachette
-                          ? ` • Ton stack restant : ${stackGachetteActuel.toLocaleString("fr-FR")} jetons`
-                          : ""}
-                      </p>
-                    </div>
+                  Sortir
+                </button>
+              </>
+            ) : (
+              <button
+                type="button"
+                onClick={() => ouvrirAuth("connexion")}
+                className="rounded-lg bg-amber-300 px-3 py-1.5 text-xs font-semibold text-slate-950 hover:bg-amber-200"
+              >
+                Connexion
+              </button>
+            )}
+          </div>
+        </header>
 
-                    <div className="flex flex-col items-end gap-1.5">
-                      {ev.type === "regulier" && (
-                        <button
-                          type="button"
-                          onClick={inscrireMoiJeudi}
-                          disabled={!inscriptionsOuvertes}
-                          className={`rounded-lg px-3 py-1.5 text-xs font-bold transition active:scale-[0.98] disabled:opacity-50 ${
-                            estJeudiLie
-                              ? "border border-emerald-300/40 bg-emerald-500/25 text-emerald-100"
-                              : "bg-sky-300 text-slate-950"
-                          }`}
-                        >
-                          {!inscriptionsOuvertes
-                            ? "Clôturé"
-                            : estJeudiLie
-                            ? "Inscrit (Jeudi)"
-                            : "S'inscrire"}
-                        </button>
-                      )}
+        {message && (
+          <div
+            role="status"
+            className="fixed left-1/2 top-16 z-50 -translate-x-1/2 rounded-full bg-sky-200 px-4 py-2 text-xs font-bold text-slate-950 shadow-lg"
+          >
+            {message}
+          </div>
+        )}
 
-                      {ev.type !== "regulier" && estGachette && (
-                        <div className="flex gap-1.5">
-                          {!estInscrit ? (
-                            <button
-                              type="button"
-                              disabled={caveAutoriseeGachette === 0}
-                              onClick={() => toggleInscriptionTournoi(ev.id)}
-                              className={`rounded-lg px-3 py-1.5 text-xs font-bold transition active:scale-[0.98] ${
-                                caveAutoriseeGachette === 0
-                                  ? "cursor-not-allowed bg-rose-900/60 text-rose-200"
-                                  : "bg-sky-300 text-slate-950"
-                              }`}
-                            >
-                              {caveAutoriseeGachette === 0
-                                ? "Éliminé (0)"
-                                : `S'inscrire (cave ${caveAutoriseeGachette.toLocaleString("fr-FR")})`}
-                            </button>
-                          ) : (
-                            <button
-                              type="button"
-                              onClick={() => {
-                                setStackSortieInput(String(caveAutoriseeGachette));
-                                setGachetteSortieOuverte((v) => !v);
-                              }}
-                              className="rounded-lg bg-amber-300 px-3 py-1.5 text-xs font-bold text-slate-950 transition active:scale-[0.98]"
-                            >
-                              Sortir
-                            </button>
+        <main className="mx-auto max-w-xl space-y-4 px-4 pt-4">
+          {modeSession === "inscription" && (
+            <div className="space-y-3">
+              <BandeauOfficielPokerClub />
+              <form
+                onSubmit={soumettreInscription}
+                className="space-y-3 rounded-2xl border border-sky-300/35 bg-[#0F3970]/90 p-4 shadow-[0_16px_36px_rgba(3,16,38,0.5)] ring-1 ring-inset ring-white/10 backdrop-blur-md"
+              >
+                <h1 className="text-lg font-extrabold text-sky-100 drop-shadow-[0_2px_4px_rgba(0,0,0,0.6)]">
+                  Fiche d’inscription — OPC 19
+                </h1>
+                <div className="grid grid-cols-2 gap-2">
+                  <input
+                    required
+                    placeholder="Nom *"
+                    value={form.nom}
+                    onChange={(e) => setForm({ ...form, nom: e.target.value })}
+                    className="rounded-xl border border-sky-300/25 bg-[#09244A] px-3 py-2 text-sm"
+                  />
+                  <input
+                    required
+                    placeholder="Prénom *"
+                    value={form.prenom}
+                    onChange={(e) => setForm({ ...form, prenom: e.target.value })}
+                    className="rounded-xl border border-sky-300/25 bg-[#09244A] px-3 py-2 text-sm"
+                  />
+                  <input
+                    required
+                    placeholder="Pseudo *"
+                    value={form.pseudo}
+                    onChange={(e) => setForm({ ...form, pseudo: e.target.value })}
+                    className="rounded-xl border border-sky-300/25 bg-[#09244A] px-3 py-2 text-sm"
+                  />
+                  <input
+                    required
+                    type="number"
+                    min={16}
+                    max={110}
+                    placeholder="Âge *"
+                    value={form.age}
+                    onChange={(e) => setForm({ ...form, age: e.target.value })}
+                    className="rounded-xl border border-sky-300/25 bg-[#09244A] px-3 py-2 text-sm"
+                  />
+                  <select
+                    value={form.sexe}
+                    onChange={(e) => setForm({ ...form, sexe: e.target.value as Sexe })}
+                    className="rounded-xl border border-sky-300/25 bg-[#09244A] px-3 py-2 text-sm"
+                  >
+                    <option value="Homme">Homme</option>
+                    <option value="Femme">Femme</option>
+                    <option value="Autre / Non précisé">Autre / Non précisé</option>
+                  </select>
+                  <input
+                    type="tel"
+                    placeholder="Téléphone"
+                    value={form.telephone}
+                    onChange={(e) => setForm({ ...form, telephone: e.target.value })}
+                    className="rounded-xl border border-sky-300/25 bg-[#09244A] px-3 py-2 text-sm"
+                  />
+                </div>
+                <input
+                  required
+                  type="email"
+                  placeholder="Adresse e-mail *"
+                  value={form.email}
+                  onChange={(e) => setForm({ ...form, email: e.target.value })}
+                  className="w-full rounded-xl border border-sky-300/25 bg-[#09244A] px-3 py-2 text-sm"
+                />
+                <label className="block text-xs text-sky-100">
+                  Photo (optionnelle)
+                  <input
+                    type="file"
+                    accept="image/*"
+                    onChange={handlePhotoChange}
+                    className="mt-1 block w-full text-xs text-sky-200"
+                  />
+                </label>
+                <label className="flex items-center gap-2 text-xs text-sky-100">
+                  <input
+                    type="checkbox"
+                    checked={form.assoConnectOk}
+                    onChange={(e) => setForm({ ...form, assoConnectOk: e.target.checked })}
+                  />
+                  J’ai effectué ma démarche sur AssoConnect
+                </label>
+                <button
+                  type="submit"
+                  disabled={sauvegardeEnCours}
+                  className="w-full rounded-xl bg-amber-300 py-3 text-sm font-extrabold text-slate-950 disabled:opacity-60"
+                >
+                  {sauvegardeEnCours ? "Envoi..." : "Envoyer ma demande au Bureau"}
+                </button>
+              </form>
+            </div>
+          )}
+
+          {modeSession !== "inscription" && !aAccesClub && (
+            <section className="space-y-3 rounded-2xl border border-amber-300/40 bg-[#0F3970]/90 p-4 shadow-[0_16px_36px_rgba(3,16,38,0.5)] backdrop-blur-md">
+              <h1 className="text-base font-extrabold text-amber-200">Accès en attente de validation</h1>
+              <p className="text-xs text-sky-100">
+                Statut actuel : <strong>{statutReel}</strong>. Validation du Bureau requise.
+              </p>
+              <div className="flex gap-2">
+                <button
+                  type="button"
+                  onClick={() => setModeSession("inscription")}
+                  className="rounded-xl border border-sky-200/40 bg-sky-400/20 px-3 py-2 text-xs font-bold text-white"
+                >
+                  Compléter ma fiche
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setOnglet("profil")}
+                  className="rounded-xl bg-[#184D92] px-3 py-2 text-xs font-bold text-white"
+                >
+                  Voir mon profil
+                </button>
+              </div>
+            </section>
+          )}
+
+          {aAccesClub && onglet === "accueil" && prochaine && (
+            <section className="space-y-4 rounded-2xl border border-sky-300/35 bg-[#0F3A73]/88 p-4 shadow-[0_18px_40px_rgba(3,16,38,0.55)] ring-1 ring-inset ring-white/10 backdrop-blur-md">
+              <div className="flex flex-col items-center text-center">
+                <p className="text-xs font-bold uppercase tracking-wider text-sky-200">
+                  ♠️ Prochaine épreuve — {dateProchainJeudiFormatee()}
+                </p>
+                <h1 className="mt-1 text-xl font-extrabold text-white drop-shadow-[0_2px_6px_rgba(0,0,0,0.7)]">
+                  {prochaine.titre}
+                </h1>
+                <p className="text-xs text-sky-100">{prochaine.lieu}</p>
+                <div className="mt-2">
+                  <HorlogeAccueilCompacte />
+                </div>
+              </div>
+
+              {!inscriptionsOuvertes ? (
+                <div className="rounded-2xl border border-rose-400/35 bg-rose-950/40 px-3.5 py-2.5 text-center text-xs font-bold text-rose-200">
+                  Inscriptions clôturées pour ce jeudi (19h30 dépassé)
+                </div>
+              ) : afficherDecompte ? (
+                <div
+                  className={`rounded-2xl border p-3.5 text-center ${
+                    estDernieresHeures
+                      ? "border-amber-300/55 bg-amber-950/30"
+                      : "border-sky-300/35 bg-[#09264E]/80"
+                  }`}
+                >
+                  <p className="text-[11px] font-bold uppercase tracking-wider text-sky-100">
+                    ⏳ Dernière ligne droite — Clôture à 19h30
+                  </p>
+                  <div className="mt-2 grid grid-cols-3 gap-2">
+                    {[
+                      [heuresR, "H"],
+                      [minutesR, "MIN"],
+                      [secondesR, "SEC"],
+                    ].map(([val, label]) => (
+                      <div
+                        key={String(label)}
+                        className={`rounded-xl border py-2 ${
+                          estDernieresHeures
+                            ? "border-amber-300/40 bg-amber-300/15 text-amber-200"
+                            : "border-sky-300/30 bg-[#0F3A73] text-sky-100"
+                        }`}
+                      >
+                        <p className="text-lg font-black leading-none tabular-nums">
+                          {String(val).padStart(2, "0")}
+                        </p>
+                        <p className="mt-1 text-[9px] font-bold tracking-widest text-sky-300">
+                          {label}
+                        </p>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              ) : (
+                <div className="flex items-center justify-between rounded-2xl border border-sky-300/25 bg-[#09264E]/75 px-3.5 py-2.5 text-xs text-sky-100">
+                  <span>🟢 Inscriptions ouvertes</span>
+                  <span className="font-semibold text-sky-200">Clôture jeudi à 19h30</span>
+                </div>
+              )}
+
+              {!inscriptionsOuvertes ? (
+                <div className="rounded-xl border border-rose-400/35 bg-rose-500/15 py-3 text-center text-xs font-extrabold text-rose-200">
+                  Les inscriptions et désinscriptions sont fermées pour ce jeudi.
+                </div>
+              ) : !estDejaInscritJeudi ? (
+                <button
+                  type="button"
+                  onClick={inscrireMoiJeudi}
+                  className="w-full rounded-xl bg-amber-300 py-3 text-sm font-extrabold text-slate-950 shadow-md shadow-amber-400/20 transition hover:bg-amber-200 active:scale-[0.99]"
+                >
+                  S'inscrire au tournoi du jeudi
+                </button>
+              ) : (
+                <div className="grid grid-cols-2 gap-2">
+                  <div className="flex items-center justify-center rounded-xl border border-emerald-300/40 bg-emerald-500/20 py-3 text-xs font-extrabold text-emerald-100">
+                    ✓ Inscrit pour ce jeudi
+                  </div>
+                  <button
+                    type="button"
+                    onClick={desinscrireMoiJeudi}
+                    className="rounded-xl border border-rose-400/45 bg-rose-500/20 py-3 text-xs font-extrabold text-rose-100 transition hover:bg-rose-500/30"
+                  >
+                    Se désinscrire
+                  </button>
+                </div>
+              )}
+
+              <div className="space-y-2 border-t border-sky-300/25 pt-3">
+                <div className="flex items-center justify-between">
+                  <p className="text-xs font-bold uppercase text-amber-200">
+                    🏆 Classement du jour ({classementJour.length})
+                  </p>
+                  <span className="text-[11px] text-sky-200">{nbActifsJour} en jeu</span>
+                </div>
+                {classementJour.length === 0 ? (
+                  <p className="text-xs text-sky-200/80">Aucun joueur inscrit pour le moment.</p>
+                ) : (
+                  classementJour.map((j, idx) => {
+                    const estVainqueur = j.statut === "actif" && nbActifsJour === 1;
+                    return (
+                      <div
+                        key={j.id}
+                        className={`flex items-center justify-between rounded-xl border px-3 py-2 text-xs ${
+                          estVainqueur
+                            ? "border-amber-300/75 bg-amber-300/20"
+                            : j.statut === "elimine"
+                            ? "border-sky-900/60 bg-[#092244]/70 text-sky-300/70"
+                            : "border-sky-300/25 bg-[#09264E]/80"
+                        }`}
+                      >
+                        <div className="flex items-center gap-2">
+                          <span className="w-6 font-bold text-amber-200">#{idx + 1}</span>
+                          <span className="font-semibold">{j.pseudo}</span>
+                          {estVainqueur && (
+                            <span className="rounded bg-amber-300 px-1.5 py-0.5 text-[10px] font-bold text-slate-950">
+                              Vainqueur
+                            </span>
                           )}
                         </div>
-                      )}
-
-                      {ev.type !== "regulier" && !estGachette && estSousDossierValidation && (
-                        <button
-                          type="button"
-                          onClick={() => toggleInscriptionTournoi(ev.id, true)}
-                          className={`rounded-lg px-3 py-1.5 text-xs font-bold transition active:scale-[0.98] ${
-                            estInscrit
-                              ? "border border-amber-300/45 bg-amber-300/20 text-amber-100"
-                              : "bg-sky-300 text-slate-950"
-                          }`}
-                        >
-                          {estInscrit ? "Pré-inscrit" : "Pré-inscription"}
-                        </button>
-                      )}
-
-                      {ev.type !== "regulier" && !estGachette && !estSousDossierValidation && (
-                        <button
-                          type="button"
-                          onClick={() => toggleInscriptionTournoi(ev.id)}
-                          className="rounded-lg bg-sky-300 px-3 py-1.5 text-xs font-bold text-slate-950 transition active:scale-[0.98]"
-                        >
-                          {estInscrit ? "Inscrit" : "S'inscrire"}
-                        </button>
-                      )}
-                    </div>
-                  </div>
-
-                  {estSousDossierValidation && (
-                    <div className="space-y-2 rounded-xl border border-amber-300/35 bg-[#09244A]/90 p-3 text-xs">
-                      <div className="flex items-center justify-between">
-                        <span className="font-extrabold text-amber-200">
-                          📁 Pré-inscriptions en attente de validation Bureau ({preinscritsEv.length})
-                        </span>
-                        {validesEv.length > 0 && (
-                          <span className="text-[11px] font-bold text-emerald-300">
-                            {validesEv.length} validé(s)
-                          </span>
-                        )}
-                      </div>
-
-                      {preinscritsEv.length === 0 ? (
-                        <p className="text-[11px] text-sky-200/80">
-                          Aucune pré-inscription en attente pour cette épreuve.
-                        </p>
-                      ) : (
-                        <div className="space-y-1.5">
-                          {preinscritsEv.map((p) => (
-                            <div
-                              key={`${p.evenement_id}-${p.user_id}`}
-                              className="flex items-center justify-between gap-2 rounded-lg border border-sky-300/20 bg-[#0F3A73]/80 px-2.5 py-1.5"
-                            >
-                              <span className="font-semibold text-white">
-                                ⏳ {p.pseudo || p.user_id}
-                              </span>
-                              {estBureau ? (
-                                <div className="flex gap-1.5">
-                                  <button
-                                    type="button"
-                                    onClick={() =>
-                                      validerPreinscriptionBureau(
-                                        ev.id,
-                                        p.user_id,
-                                        p.pseudo || "Membre",
-                                        true,
-                                      )
-                                    }
-                                    className="rounded bg-emerald-400 px-2 py-0.5 text-[10px] font-black text-slate-950 hover:bg-emerald-300"
-                                  >
-                                    Valider
-                                  </button>
-                                  <button
-                                    type="button"
-                                    onClick={() =>
-                                      validerPreinscriptionBureau(
-                                        ev.id,
-                                        p.user_id,
-                                        p.pseudo || "Membre",
-                                        false,
-                                      )
-                                    }
-                                    className="rounded bg-rose-500/85 px-2 py-0.5 text-[10px] font-bold text-white hover:bg-rose-500"
-                                  >
-                                    Refuser
-                                  </button>
-                                </div>
-                              ) : (
-                                <span className="rounded bg-amber-300/20 px-2 py-0.5 text-[10px] font-bold text-amber-200">
-                                  En attente
-                                </span>
-                              )}
-                            </div>
-                          ))}
-                        </div>
-                      )}
-
-                      {validesEv.length > 0 && (
-                        <p className="text-[11px] text-emerald-200">
-                          ✓ Validés : {validesEv.map((v) => v.pseudo || v.user_id).join(", ")}
-                        </p>
-                      )}
-                    </div>
-                  )}
-
-                  {estGachette && gachetteSortieOuverte && estInscrit && (
-                    <div className="space-y-2 rounded-xl border border-amber-300/40 bg-[#09244A]/95 p-3 text-xs">
-                      <p className="font-bold text-amber-200">
-                        Sortie La Gachette — Cave engagée :{" "}
-                        {caveAutoriseeGachette.toLocaleString("fr-FR")} jetons
-                      </p>
-                      <div className="flex gap-2">
-                        <input
-                          type="number"
-                          min={0}
-                          step={100}
-                          value={stackSortieInput}
-                          onChange={(e) => setStackSortieInput(e.target.value)}
-                          className="flex-1 rounded-lg border border-sky-300/30 bg-[#0F3A73] px-3 py-2 text-sm text-white"
-                          placeholder="Stack fin de partie (ex. 0, 2500, 8000)"
-                        />
-                        <button
-                          type="button"
-                          onClick={() => enregistrerSortieGachette(ev.id)}
-                          className="rounded-lg bg-emerald-400 px-3 py-2 font-bold text-slate-950 transition active:scale-[0.98]"
-                        >
-                          Valider
-                        </button>
-                      </div>
-                      <p className="text-[11px] text-sky-200">
-                        Variation du soir :{" "}
-                        <strong className={deltaApercu < 0 ? "text-rose-300" : "text-emerald-300"}>
-                          {formaterDeltaJetons(deltaApercu)} jetons
-                        </strong>
-                      </p>
-                    </div>
-                  )}
-                </div>
-              );
-            })}
-          </section>
-        )}
-
-        {aAccesClub && onglet === "classements" && (
-          <section className="space-y-3">
-            <div className="grid grid-cols-3 gap-2">
-              <button
-                type="button"
-                onClick={() => setSousTop("championnat")}
-                className={`rounded-2xl py-3 text-xs font-extrabold transition ${
-                  sousTop === "championnat"
-                    ? "bg-amber-300 text-slate-950 shadow"
-                    : "border border-sky-300/30 bg-[#0F3A73]/90 text-sky-100"
-                }`}
-              >
-                🏆 Jeudi
-              </button>
-              <button
-                type="button"
-                onClick={() => setSousTop("gachette")}
-                className={`rounded-2xl py-3 text-xs font-extrabold transition ${
-                  sousTop === "gachette"
-                    ? "bg-amber-300 text-slate-950 shadow"
-                    : "border border-sky-300/30 bg-[#0F3A73]/90 text-sky-100"
-                }`}
-              >
-                🎯 La Gachette
-              </button>
-              <button
-                type="button"
-                onClick={() => setSousTop("interclub")}
-                className={`rounded-2xl py-3 text-xs font-extrabold transition ${
-                  sousTop === "interclub"
-                    ? "bg-amber-300 text-slate-950 shadow"
-                    : "border border-sky-300/30 bg-[#0F3A73]/90 text-sky-100"
-                }`}
-              >
-                🤝 Interclub
-              </button>
-            </div>
-
-            {sousTop === "championnat" && (
-              <TopTab
-                isBureau={estBureau}
-                pointsSoireeJeudi={pointsSoireeJeudi}
-                moisSoireeJeudi={moisSoireeJeudi}
-                modeVue="championnat"
-              />
-            )}
-
-            {sousTop === "gachette" && (
-              <TopTab
-                isBureau={estBureau}
-                pointsSoireeJeudi={pointsSoireeJeudi}
-                moisSoireeJeudi={moisSoireeJeudi}
-                modeVue="gachette"
-              />
-            )}
-
-            {sousTop === "interclub" && (
-              <TopInterclubTab
-                isBureau={estBureau}
-                joueursClub={joueursClubOptions}
-                resultats={resultatsInterclub}
-                onEnregistrer={handleEnregistrerInterclub}
-                onSupprimer={handleSupprimerInterclub}
-              />
-            )}
-          </section>
-        )}
-
-        {aAccesClub && onglet === "club" && (
-          <section className="space-y-4">
-            <div className="grid grid-cols-3 gap-2">
-              {(
-                [
-                  ["discussions", "Salon", "from-cyan-400/50 to-blue-600/55 border-cyan-200/65"],
-                  ["programme", "Programme", "from-sky-400/55 to-indigo-600/55 border-sky-200/65"],
-                  ["esprit", "Esprit club", "from-emerald-400/50 to-teal-600/55 border-emerald-200/65"],
-                  ["reglement", "Règlement", "from-fuchsia-500/45 to-blue-600/55 border-fuchsia-200/65"],
-                  ["boutique", "Boutique O.P.C", "from-amber-400/55 to-orange-500/50 border-amber-200/70"],
-                  ["medias", "Médias", "from-pink-500/45 to-sky-500/55 border-pink-200/65"],
-                ] as const
-              ).map(([k, label, grad]) => {
-                const actif = sousClub === k;
-                return (
-                  <button
-                    key={k}
-                    type="button"
-                    onClick={() => setSousClub(k)}
-                    className={`flex flex-col items-center justify-center gap-1.5 rounded-2xl border bg-gradient-to-br px-2 py-3 text-xs font-extrabold shadow-[0_8px_22px_rgba(3,16,38,0.4)] ring-1 ring-inset ring-white/20 transition active:scale-[0.98] ${grad} ${
-                      actif
-                        ? "ring-2 ring-amber-300 bg-amber-300 text-slate-950 shadow-lg"
-                        : "text-white hover:brightness-115"
-                    }`}
-                  >
-                    <IconeClubModerne cle={k} />
-                    <span className="text-[11px] tracking-wide">{label}</span>
-                  </button>
-                );
-              })}
-              <button
-                type="button"
-                onClick={() => setSousClub("partenaires")}
-                className={`col-span-3 flex items-center justify-center gap-2 rounded-2xl border border-amber-200/65 bg-gradient-to-r from-[#0EA5E9]/90 via-[#2589FF]/90 to-[#F59E0B]/85 py-2.5 text-xs font-extrabold shadow-[0_8px_22px_rgba(3,16,38,0.4)] ring-1 ring-inset ring-white/20 transition active:scale-[0.98] ${
-                  sousClub === "partenaires"
-                    ? "ring-2 ring-amber-300 bg-amber-300 text-slate-950 shadow-lg"
-                    : "text-white hover:brightness-115"
-                }`}
-              >
-                <IconeClubModerne cle="partenaires" />
-                <span>Partenaires officiels</span>
-              </button>
-            </div>
-
-            {sousClub === "discussions" && (
-              <div className="space-y-3">
-                <form
-                  onSubmit={publierMessageClub}
-                  className="space-y-2.5 rounded-2xl border border-sky-200/35 bg-[#103D78]/90 p-4 shadow-[0_14px_30px_rgba(3,16,38,0.45)] ring-1 ring-inset ring-white/10 backdrop-blur-md"
-                >
-                  <div className="flex flex-wrap gap-1.5">
-                    {(["discussion", "tournoi_voisin", "bon_plan"] as CategorieDiscussion[]).map(
-                      (cat) => {
-                        const meta = META_CATEGORIE[cat];
-                        const actif = nouveauMsgClub.categorie === cat;
-                        return (
+                        {estBureau && (
                           <button
-                            key={cat}
                             type="button"
-                            onClick={() => setNouveauMsgClub((p) => ({ ...p, categorie: cat }))}
-                            className={`rounded-full border px-2.5 py-1 text-[11px] font-bold transition ${
-                              actif
-                                ? meta.badgeClass
-                                : "border-sky-300/25 bg-[#0A264E]/75 text-sky-200 hover:text-white"
+                            onClick={() =>
+                              j.statut === "actif" ? eliminerJoueurJeudi(j.id) : reintegrerJoueurJeudi(j.id)
+                            }
+                            className={`rounded-lg px-2.5 py-1 text-[11px] font-bold ${
+                              j.statut === "actif" ? "bg-rose-500/90 text-white" : "bg-[#1A529B] text-white"
                             }`}
                           >
-                            {meta.emoji} {meta.label}
+                            {j.statut === "actif" ? "Éliminer" : "Réintégrer"}
                           </button>
-                        );
-                      },
-                    )}
-                  </div>
-
-                  <input
-                    placeholder="Titre (optionnel) — ex : Covoit pour jeudi"
-                    value={nouveauMsgClub.titre}
-                    onChange={(e) => setNouveauMsgClub((p) => ({ ...p, titre: e.target.value }))}
-                    className="w-full rounded-xl border border-sky-300/30 bg-[#0A264E]/90 px-3 py-2 text-xs text-white placeholder:text-sky-300/60"
-                  />
-
-                  <textarea
-                    rows={3}
-                    placeholder="Partage une info, une main sympa ou une idée de sortie..."
-                    value={nouveauMsgClub.contenu}
-                    onChange={(e) => setNouveauMsgClub((p) => ({ ...p, contenu: e.target.value }))}
-                    className="w-full rounded-xl border border-sky-300/30 bg-[#0A264E]/90 px-3 py-2 text-xs text-white placeholder:text-sky-300/60"
-                  />
-
-                  <div className="flex items-center justify-between gap-2">
-                    <input
-                      placeholder="Lieu / date (optionnel)"
-                      value={nouveauMsgClub.dateLieu}
-                      onChange={(e) =>
-                        setNouveauMsgClub((p) => ({ ...p, dateLieu: e.target.value }))
-                      }
-                      className="flex-1 rounded-xl border border-sky-300/30 bg-[#0A264E]/90 px-3 py-1.5 text-[11px] text-white placeholder:text-sky-300/60"
-                    />
-                    <button
-                      type="submit"
-                      className="rounded-xl bg-amber-300 px-4 py-2 text-xs font-extrabold text-slate-950 shadow-sm transition hover:bg-amber-200 active:scale-[0.98]"
-                    >
-                      Publier
-                    </button>
-                  </div>
-                </form>
-
-                {chargementDiscussions && messagesClub.length === 0 ? (
-                  <p className="py-4 text-center text-xs text-sky-100">Chargement du salon...</p>
-                ) : messagesClub.length === 0 ? (
-                  <div className="rounded-2xl border border-dashed border-sky-200/40 bg-[#103D78]/70 p-6 text-center text-xs text-sky-100">
-                    Le salon est tout calme — lance la première discussion !
-                  </div>
-                ) : (
-                  messagesClub.map((m) => {
-                    const meta = META_CATEGORIE[m.categorie] ?? META_CATEGORIE.discussion;
-                    return (
-                      <article
-                        key={m.id}
-                        className="space-y-2 rounded-2xl border border-sky-200/30 bg-[#103D78]/90 p-4 text-xs shadow-md ring-1 ring-inset ring-white/10 backdrop-blur-md"
-                      >
-                        <div className="flex flex-wrap items-center justify-between gap-2">
-                          <div className="flex items-center gap-2">
-                            <span className="font-extrabold text-white">{m.auteur}</span>
-                            <span
-                              className={`rounded-full border px-2 py-0.5 text-[10px] font-bold ${meta.badgeClass}`}
-                            >
-                              {meta.emoji} {meta.label}
-                            </span>
-                          </div>
-                          <span className="text-[11px] text-sky-200">{m.creeLe}</span>
-                        </div>
-
-                        {m.titre && <p className="text-sm font-bold text-amber-200">{m.titre}</p>}
-
-                        <p className="whitespace-pre-wrap leading-relaxed text-sky-50">
-                          {m.contenu}
-                        </p>
-
-                        {(m.dateLieu || m.lien) && (
-                          <div className="flex flex-wrap items-center gap-2 pt-0.5 text-[11px] text-sky-100">
-                            {m.dateLieu && (
-                              <span className="rounded-lg bg-[#0A264E]/90 px-2 py-0.5">
-                                📍 {m.dateLieu}
-                              </span>
-                            )}
-                            {m.lien && (
-                              <a
-                                href={m.lien}
-                                target="_blank"
-                                rel="noopener noreferrer"
-                                className="rounded-lg bg-sky-400/25 px-2 py-0.5 font-semibold text-white hover:underline"
-                              >
-                                Voir le lien →
-                              </a>
-                            )}
-                          </div>
                         )}
-
-                        <div className="flex items-center justify-end gap-2 pt-1">
-                          {(estBureau || m.auteurId === acteurId) && (
-                            <button
-                              type="button"
-                              onClick={() => supprimerMessageClub(m.id)}
-                              className="rounded-lg bg-rose-500/25 px-2.5 py-1 text-[11px] font-semibold text-rose-100 transition hover:bg-rose-500/35"
-                            >
-                              Suppr.
-                            </button>
-                          )}
-                          <button
-                            type="button"
-                            onClick={() => likerMessageClub(m)}
-                            className="rounded-lg border border-amber-300/35 bg-amber-300/15 px-2.5 py-1 text-[11px] font-bold text-amber-200 transition hover:bg-amber-300/25 active:scale-[0.96]"
-                          >
-                            ♥ {m.likes}
-                          </button>
-                        </div>
-                      </article>
+                      </div>
                     );
                   })
                 )}
               </div>
-            )}
+            </section>
+          )}
 
-            {sousClub === "programme" && (
-              <div className="space-y-3 rounded-2xl border border-sky-200/35 bg-[#103D78]/92 p-4 text-xs text-sky-50 shadow-xl backdrop-blur-md">
-                <div className="overflow-hidden rounded-2xl border border-sky-300/35 bg-[#0A264E]">
-                  <ImageClub
-                    src={LIENS_CLUB.programmeImg}
-                    alt="Programme sportif de l'association OPC — Saison 2026/2027"
-                    label="Programme"
-                  />
-                </div>
-
-                <div className="space-y-1.5">
-                  <p className="text-sm font-extrabold text-amber-200">
-                    Dates clés — Saison 2026/2027
-                  </p>
-                  <div className="divide-y divide-sky-300/20 rounded-xl border border-sky-300/30 bg-[#0A264E]/85">
-                    {PROGRAMME_SPORTIF_26_27.map((item) => (
-                      <div
-                        key={item.titre}
-                        className="flex flex-wrap items-center justify-between gap-2 px-3 py-2"
-                      >
-                        <span className="font-semibold text-white">{item.titre}</span>
-                        <span className="text-sky-200">{item.date}</span>
-                      </div>
-                    ))}
-                  </div>
-                </div>
-
-                <div className="space-y-1.5 rounded-xl border border-amber-300/35 bg-amber-400/15 p-3">
-                  <p className="font-extrabold text-amber-200">Primes & surprises</p>
-                  <p>• 50 € de gains au gagnant de chaque fin de mois (minimum 3 jeudis / mois).</p>
-                  <p>• Un jeudi surprise par mois selon les événements.</p>
-                </div>
-
-                <div className="space-y-1.5 rounded-xl border border-sky-300/35 bg-sky-400/15 p-3">
-                  <p className="font-extrabold text-sky-100">Championnat Inter-Club (4 manches)</p>
-                  <p className="text-sky-200">Meyssac, Les Lotois, Brive et OPC :</p>
-                  <ul className="space-y-0.5 text-white">
-                    {INTERCLUB_MANCHES.map((m) => (
-                      <li key={m}>• {m}</li>
-                    ))}
-                  </ul>
-                </div>
-              </div>
-            )}
-
-            {sousClub === "esprit" && (
-              <div className="overflow-hidden rounded-3xl border-2 border-sky-200/50 bg-[#11448A]/95 shadow-2xl">
-                <ImageClub
-                  src={LIENS_CLUB.espritImg}
-                  alt="L'esprit Team Gollum — Officiel Poker Club"
-                  label="Esprit club"
-                />
-              </div>
-            )}
-
-            {sousClub === "reglement" && (
-              <div className="space-y-3 rounded-2xl border border-sky-200/35 bg-[#103D78]/92 p-4 text-xs text-sky-50 backdrop-blur-md">
-                <div className="flex items-center justify-between gap-2">
-                  <div>
-                    <p className="text-sm font-extrabold text-amber-200">
-                      Règlement intérieur — OPC Larche La Feuillade
-                    </p>
-                    <p className="text-[11px] text-sky-200">
-                      Consultation directe du PDF officiel
-                    </p>
-                  </div>
-                  <a
-                    href={LIENS_CLUB.reglementPdf}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="rounded-xl bg-amber-300 px-3 py-2 font-extrabold text-slate-950 hover:bg-amber-200"
+          {aAccesClub && onglet === "calendrier" && (
+            <section className="space-y-3">
+              <div className="flex gap-1.5 overflow-x-auto pb-1">
+                {[
+                  ["tous", "Tous"],
+                  ["regulier", "Jeudi"],
+                  ["gachette", "La Gachette"],
+                  ["interclub", "Interclub"],
+                  ["main_event", "Main Event"],
+                ].map(([k, l]) => (
+                  <button
+                    key={k}
+                    type="button"
+                    onClick={() => {
+                      setFiltre(k as FiltreAgenda);
+                      setGachetteSortieOuverte(false);
+                    }}
+                    className={`whitespace-nowrap rounded-full px-3 py-1.5 text-xs font-bold transition active:scale-[0.98] ${
+                      filtre === k
+                        ? "bg-amber-300 text-slate-950 shadow"
+                        : "border border-sky-300/30 bg-[#0F3A73]/85 text-sky-100 backdrop-blur-md"
+                    }`}
                   >
-                    Ouvrir le PDF →
-                  </a>
-                </div>
-                <iframe
-                  src={LIENS_CLUB.reglementPdf}
-                  title="Règlement intérieur OPC 19"
-                  className="h-[420px] w-full rounded-xl border border-sky-300/35 bg-white"
-                />
-                <div className="space-y-1.5 rounded-xl border border-sky-300/30 bg-[#0A264E]/85 p-3 leading-relaxed text-sky-100">
-                  <p className="font-bold text-amber-200">Points clés à retenir</p>
-                  <p>
-                    • Adhésion : majeurs non interdits de maison de jeu, validée par le Bureau
-                    (journée découverte possible jusqu’à la trêve de Noël).
-                  </p>
-                  <p>• Dons AssoConnect : montant libre, définitivement acquis.</p>
-                  <p>
-                    • Règles de police : interdiction de fumer, aucune mise en argent, pas de verres
-                    sur les tables, fair-play et respect du jeu.
-                  </p>
-                  <p>
-                    • Championnat CIM : jeudis à partir de 20h (annulé sans membre du Bureau),
-                    points selon formule FFPP.
-                  </p>
-                </div>
+                    {l}
+                  </button>
+                ))}
               </div>
-            )}
 
-            {sousClub === "boutique" && (
-              <div className="space-y-4 rounded-2xl border border-sky-200/35 bg-[#103D78]/92 p-4 text-xs text-sky-50 shadow-xl backdrop-blur-md">
-                <div className="overflow-hidden rounded-2xl border border-sky-300/35 bg-[#0A264E]">
+              {filtre !== "tous" && (
+                <div className="space-y-1.5 rounded-2xl border border-sky-300/35 bg-[#0F3A73]/90 p-4 text-xs text-sky-100 shadow-[0_14px_30px_rgba(3,16,38,0.45)] ring-1 ring-inset ring-white/10 backdrop-blur-md">
+                  <p className="font-extrabold text-amber-200">{TEXTES_EPREUVES[filtre].titre}</p>
+                  <p className="leading-relaxed">{TEXTES_EPREUVES[filtre].texte}</p>
+                </div>
+              )}
+
+              {evenementsFiltres.map((ev) => {
+                const inscritsEv = inscritsParEvenement.get(ev.id) ?? ev.inscrits;
+                const estInscrit = inscritsEv.includes(acteurId);
+                const estJeudiLie = ev.type === "regulier" && estDejaInscritJeudi;
+                const estGachette = estEvenementGachette(ev);
+                const estSousDossierValidation =
+                  ev.type === "interclub" || ev.type === "main_event";
+                const stackApercu = Math.max(0, Number(stackSortieInput) || 0);
+                const deltaApercu = stackApercu - caveAutoriseeGachette;
+
+                const preinscritsEv = inscriptionsAgendaDb.filter(
+                  (r) => r.evenement_id === ev.id && r.statut === "preinscrit",
+                );
+                const validesEv = inscriptionsAgendaDb.filter(
+                  (r) => r.evenement_id === ev.id && r.statut === "inscrit",
+                );
+
+                return (
+                  <div
+                    key={ev.id}
+                    className="space-y-2.5 rounded-2xl border border-sky-300/30 bg-[#0F3A73]/88 p-4 shadow-[0_14px_30px_rgba(3,16,38,0.45)] ring-1 ring-inset ring-white/10 backdrop-blur-md"
+                  >
+                    <div className="flex items-start justify-between gap-3">
+                      <div>
+                        <p className="text-sm font-bold text-white drop-shadow-[0_1px_4px_rgba(0,0,0,0.6)]">
+                          {ev.titre}
+                        </p>
+                        <p className="text-xs text-sky-100">
+                          {ev.dateIso.replace("T", " • ")} — {ev.lieu}
+                        </p>
+                        <p className="mt-1 text-[11px] text-amber-200">
+                          {inscritsEv.length} participant(s) / pré-inscrit(s)
+                          {ev.placesMax ? ` • max ${ev.placesMax}` : ""}
+                          {estGachette
+                            ? ` • Ton stack restant : ${stackGachetteActuel.toLocaleString("fr-FR")} jetons`
+                            : ""}
+                        </p>
+                      </div>
+
+                      <div className="flex flex-col items-end gap-1.5">
+                        {ev.type === "regulier" && (
+                          <button
+                            type="button"
+                            onClick={inscrireMoiJeudi}
+                            disabled={!inscriptionsOuvertes}
+                            className={`rounded-lg px-3 py-1.5 text-xs font-bold transition active:scale-[0.98] disabled:opacity-50 ${
+                              estJeudiLie
+                                ? "border border-emerald-300/40 bg-emerald-500/25 text-emerald-100"
+                                : "bg-sky-300 text-slate-950"
+                            }`}
+                          >
+                            {!inscriptionsOuvertes
+                              ? "Clôturé"
+                              : estJeudiLie
+                              ? "Inscrit (Jeudi)"
+                              : "S'inscrire"}
+                          </button>
+                        )}
+
+                        {ev.type !== "regulier" && estGachette && (
+                          <div className="flex gap-1.5">
+                            {!estInscrit ? (
+                              <button
+                                type="button"
+                                disabled={caveAutoriseeGachette === 0}
+                                onClick={() => toggleInscriptionTournoi(ev.id)}
+                                className={`rounded-lg px-3 py-1.5 text-xs font-bold transition active:scale-[0.98] ${
+                                  caveAutoriseeGachette === 0
+                                    ? "cursor-not-allowed bg-rose-900/60 text-rose-200"
+                                    : "bg-sky-300 text-slate-950"
+                                }`}
+                              >
+                                {caveAutoriseeGachette === 0
+                                  ? "Éliminé (0)"
+                                  : `S'inscrire (cave ${caveAutoriseeGachette.toLocaleString("fr-FR")})`}
+                              </button>
+                            ) : (
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setStackSortieInput(String(caveAutoriseeGachette));
+                                  setGachetteSortieOuverte((v) => !v);
+                                }}
+                                className="rounded-lg bg-amber-300 px-3 py-1.5 text-xs font-bold text-slate-950 transition active:scale-[0.98]"
+                              >
+                                Sortir
+                              </button>
+                            )}
+                          </div>
+                        )}
+
+                        {ev.type !== "regulier" && !estGachette && estSousDossierValidation && (
+                          <button
+                            type="button"
+                            onClick={() => toggleInscriptionTournoi(ev.id, true)}
+                            className={`rounded-lg px-3 py-1.5 text-xs font-bold transition active:scale-[0.98] ${
+                              estInscrit
+                                ? "border border-amber-300/45 bg-amber-300/20 text-amber-100"
+                                : "bg-sky-300 text-slate-950"
+                            }`}
+                          >
+                            {estInscrit ? "Pré-inscrit" : "Pré-inscription"}
+                          </button>
+                        )}
+
+                        {ev.type !== "regulier" && !estGachette && !estSousDossierValidation && (
+                          <button
+                            type="button"
+                            onClick={() => toggleInscriptionTournoi(ev.id)}
+                            className="rounded-lg bg-sky-300 px-3 py-1.5 text-xs font-bold text-slate-950 transition active:scale-[0.98]"
+                          >
+                            {estInscrit ? "Inscrit" : "S'inscrire"}
+                          </button>
+                        )}
+                      </div>
+                    </div>
+
+                    {estSousDossierValidation && (
+                      <div className="space-y-2 rounded-xl border border-amber-300/35 bg-[#09244A]/90 p-3 text-xs">
+                        <div className="flex items-center justify-between">
+                          <span className="font-extrabold text-amber-200">
+                            📁 Pré-inscriptions en attente de validation Bureau ({preinscritsEv.length})
+                          </span>
+                          {validesEv.length > 0 && (
+                            <span className="text-[11px] font-bold text-emerald-300">
+                              {validesEv.length} validé(s)
+                            </span>
+                          )}
+                        </div>
+
+                        {preinscritsEv.length === 0 ? (
+                          <p className="text-[11px] text-sky-200/80">
+                            Aucune pré-inscription en attente pour cette épreuve.
+                          </p>
+                        ) : (
+                          <div className="space-y-1.5">
+                            {preinscritsEv.map((p) => (
+                              <div
+                                key={`${p.evenement_id}-${p.user_id}`}
+                                className="flex items-center justify-between gap-2 rounded-lg border border-sky-300/20 bg-[#0F3A73]/80 px-2.5 py-1.5"
+                              >
+                                <span className="font-semibold text-white">
+                                  ⏳ {p.pseudo || p.user_id}
+                                </span>
+                                {estBureau ? (
+                                  <div className="flex gap-1.5">
+                                    <button
+                                      type="button"
+                                      onClick={() =>
+                                        validerPreinscriptionBureau(
+                                          ev.id,
+                                          p.user_id,
+                                          p.pseudo || "Membre",
+                                          true,
+                                        )
+                                      }
+                                      className="rounded bg-emerald-400 px-2 py-0.5 text-[10px] font-black text-slate-950 hover:bg-emerald-300"
+                                    >
+                                      Valider
+                                    </button>
+                                    <button
+                                      type="button"
+                                      onClick={() =>
+                                        validerPreinscriptionBureau(
+                                          ev.id,
+                                          p.user_id,
+                                          p.pseudo || "Membre",
+                                          false,
+                                        )
+                                      }
+                                      className="rounded bg-rose-500/85 px-2 py-0.5 text-[10px] font-bold text-white hover:bg-rose-500"
+                                    >
+                                      Refuser
+                                    </button>
+                                  </div>
+                                ) : (
+                                  <span className="rounded bg-amber-300/20 px-2 py-0.5 text-[10px] font-bold text-amber-200">
+                                    En attente
+                                  </span>
+                                )}
+                              </div>
+                            ))}
+                          </div>
+                        )}
+
+                        {validesEv.length > 0 && (
+                          <p className="text-[11px] text-emerald-200">
+                            ✓ Validés : {validesEv.map((v) => v.pseudo || v.user_id).join(", ")}
+                          </p>
+                        )}
+                      </div>
+                    )}
+
+                    {estGachette && gachetteSortieOuverte && estInscrit && (
+                      <div className="space-y-2 rounded-xl border border-amber-300/40 bg-[#09244A]/95 p-3 text-xs">
+                        <p className="font-bold text-amber-200">
+                          Sortie La Gachette — Cave engagée :{" "}
+                          {caveAutoriseeGachette.toLocaleString("fr-FR")} jetons
+                        </p>
+                        <div className="flex gap-2">
+                          <input
+                            type="number"
+                            min={0}
+                            step={100}
+                            value={stackSortieInput}
+                            onChange={(e) => setStackSortieInput(e.target.value)}
+                            className="flex-1 rounded-lg border border-sky-300/30 bg-[#0F3A73] px-3 py-2 text-sm text-white"
+                            placeholder="Stack fin de partie (ex. 0, 2500, 8000)"
+                          />
+                          <button
+                            type="button"
+                            onClick={() => enregistrerSortieGachette(ev.id)}
+                            className="rounded-lg bg-emerald-400 px-3 py-2 font-bold text-slate-950 transition active:scale-[0.98]"
+                          >
+                            Valider
+                          </button>
+                        </div>
+                        <p className="text-[11px] text-sky-200">
+                          Variation du soir :{" "}
+                          <strong className={deltaApercu < 0 ? "text-rose-300" : "text-emerald-300"}>
+                            {formaterDeltaJetons(deltaApercu)} jetons
+                          </strong>
+                        </p>
+                      </div>
+                    )}
+                  </div>
+                );
+              })}
+            </section>
+          )}
+
+          {aAccesClub && onglet === "classements" && (
+            <section className="space-y-3">
+              <div className="grid grid-cols-3 gap-2">
+                <button
+                  type="button"
+                  onClick={() => setSousTop("championnat")}
+                  className={`rounded-2xl py-3 text-xs font-extrabold transition ${
+                    sousTop === "championnat"
+                      ? "bg-amber-300 text-slate-950 shadow"
+                      : "border border-sky-300/30 bg-[#0F3A73]/90 text-sky-100"
+                  }`}
+                >
+                  🏆 Jeudi
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setSousTop("gachette")}
+                  className={`rounded-2xl py-3 text-xs font-extrabold transition ${
+                    sousTop === "gachette"
+                      ? "bg-amber-300 text-slate-950 shadow"
+                      : "border border-sky-300/30 bg-[#0F3A73]/90 text-sky-100"
+                  }`}
+                >
+                  🎯 La Gachette
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setSousTop("interclub")}
+                  className={`rounded-2xl py-3 text-xs font-extrabold transition ${
+                    sousTop === "interclub"
+                      ? "bg-amber-300 text-slate-950 shadow"
+                      : "border border-sky-300/30 bg-[#0F3A73]/90 text-sky-100"
+                  }`}
+                >
+                  🤝 Interclub
+                </button>
+              </div>
+
+              {sousTop === "championnat" && (
+                <TopTab
+                  isBureau={estBureau}
+                  pointsSoireeJeudi={pointsSoireeJeudi}
+                  moisSoireeJeudi={moisSoireeJeudi}
+                  modeVue="championnat"
+                />
+              )}
+
+              {sousTop === "gachette" && (
+                <TopTab
+                  isBureau={estBureau}
+                  pointsSoireeJeudi={pointsSoireeJeudi}
+                  moisSoireeJeudi={moisSoireeJeudi}
+                  modeVue="gachette"
+                />
+              )}
+
+              {sousTop === "interclub" && (
+                <TopInterclubTab
+                  isBureau={estBureau}
+                  joueursClub={joueursClubOptions}
+                  resultats={resultatsInterclub}
+                  onEnregistrer={handleEnregistrerInterclub}
+                  onSupprimer={handleSupprimerInterclub}
+                />
+              )}
+            </section>
+          )}
+
+          {aAccesClub && onglet === "club" && (
+            <section className="space-y-4">
+              <div className="grid grid-cols-3 gap-2">
+                {(
+                  [
+                    ["discussions", "Salon", "from-cyan-400/50 to-blue-600/55 border-cyan-200/65"],
+                    ["programme", "Programme", "from-sky-400/55 to-indigo-600/55 border-sky-200/65"],
+                    ["esprit", "Esprit club", "from-emerald-400/50 to-teal-600/55 border-emerald-200/65"],
+                    ["reglement", "Règlement", "from-fuchsia-500/45 to-blue-600/55 border-fuchsia-200/65"],
+                    ["boutique", "Boutique O.P.C", "from-amber-400/55 to-orange-500/50 border-amber-200/70"],
+                    ["medias", "Médias", "from-pink-500/45 to-sky-500/55 border-pink-200/65"],
+                  ] as const
+                ).map(([k, label, grad]) => {
+                  const actif = sousClub === k;
+                  return (
+                    <button
+                      key={k}
+                      type="button"
+                      onClick={() => setSousClub(k)}
+                      className={`flex flex-col items-center justify-center gap-1.5 rounded-2xl border bg-gradient-to-br px-2 py-3 text-xs font-extrabold shadow-[0_8px_22px_rgba(3,16,38,0.4)] ring-1 ring-inset ring-white/20 transition active:scale-[0.98] ${grad} ${
+                        actif
+                          ? "ring-2 ring-amber-300 bg-amber-300 text-slate-950 shadow-lg"
+                          : "text-white hover:brightness-115"
+                      }`}
+                    >
+                      <IconeClubModerne cle={k} />
+                      <span className="text-[11px] tracking-wide">{label}</span>
+                    </button>
+                  );
+                })}
+                <button
+                  type="button"
+                  onClick={() => setSousClub("partenaires")}
+                  className={`col-span-3 flex items-center justify-center gap-2 rounded-2xl border border-amber-200/65 bg-gradient-to-r from-[#0EA5E9]/90 via-[#2589FF]/90 to-[#F59E0B]/85 py-2.5 text-xs font-extrabold shadow-[0_8px_22px_rgba(3,16,38,0.4)] ring-1 ring-inset ring-white/20 transition active:scale-[0.98] ${
+                    sousClub === "partenaires"
+                      ? "ring-2 ring-amber-300 bg-amber-300 text-slate-950 shadow-lg"
+                      : "text-white hover:brightness-115"
+                  }`}
+                >
+                  <IconeClubModerne cle="partenaires" />
+                  <span>Partenaires officiels</span>
+                </button>
+              </div>
+
+              {sousClub === "discussions" && (
+                <div className="space-y-3">
+                  <form
+                    onSubmit={publierMessageClub}
+                    className="space-y-2.5 rounded-2xl border border-sky-200/35 bg-[#103D78]/90 p-4 shadow-[0_14px_30px_rgba(3,16,38,0.45)] ring-1 ring-inset ring-white/10 backdrop-blur-md"
+                  >
+                    <div className="flex flex-wrap gap-1.5">
+                      {(["discussion", "tournoi_voisin", "bon_plan"] as CategorieDiscussion[]).map(
+                        (cat) => {
+                          const meta = META_CATEGORIE[cat];
+                          const actif = nouveauMsgClub.categorie === cat;
+                          return (
+                            <button
+                              key={cat}
+                              type="button"
+                              onClick={() => setNouveauMsgClub((p) => ({ ...p, categorie: cat }))}
+                              className={`rounded-full border px-2.5 py-1 text-[11px] font-bold transition ${
+                                actif
+                                  ? meta.badgeClass
+                                  : "border-sky-300/25 bg-[#0A264E]/75 text-sky-200 hover:text-white"
+                              }`}
+                            >
+                              {meta.emoji} {meta.label}
+                            </button>
+                          );
+                        },
+                      )}
+                    </div>
+
+                    <input
+                      placeholder="Titre (optionnel) — ex : Covoit pour jeudi"
+                      value={nouveauMsgClub.titre}
+                      onChange={(e) => setNouveauMsgClub((p) => ({ ...p, titre: e.target.value }))}
+                      className="w-full rounded-xl border border-sky-300/30 bg-[#0A264E]/90 px-3 py-2 text-xs text-white placeholder:text-sky-300/60"
+                    />
+
+                    <textarea
+                      rows={3}
+                      placeholder="Partage une info, une main sympa ou une idée de sortie..."
+                      value={nouveauMsgClub.contenu}
+                      onChange={(e) => setNouveauMsgClub((p) => ({ ...p, contenu: e.target.value }))}
+                      className="w-full rounded-xl border border-sky-300/30 bg-[#0A264E]/90 px-3 py-2 text-xs text-white placeholder:text-sky-300/60"
+                    />
+
+                    <div className="flex items-center justify-between gap-2">
+                      <input
+                        placeholder="Lieu / date (optionnel)"
+                        value={nouveauMsgClub.dateLieu}
+                        onChange={(e) =>
+                          setNouveauMsgClub((p) => ({ ...p, dateLieu: e.target.value }))
+                        }
+                        className="flex-1 rounded-xl border border-sky-300/30 bg-[#0A264E]/90 px-3 py-1.5 text-[11px] text-white placeholder:text-sky-300/60"
+                      />
+                      <button
+                        type="submit"
+                        className="rounded-xl bg-amber-300 px-4 py-2 text-xs font-extrabold text-slate-950 shadow-sm transition hover:bg-amber-200 active:scale-[0.98]"
+                      >
+                        Publier
+                      </button>
+                    </div>
+                  </form>
+
+                  {chargementDiscussions && messagesClub.length === 0 ? (
+                    <p className="py-4 text-center text-xs text-sky-100">Chargement du salon...</p>
+                  ) : messagesClub.length === 0 ? (
+                    <div className="rounded-2xl border border-dashed border-sky-200/40 bg-[#103D78]/70 p-6 text-center text-xs text-sky-100">
+                      Le salon est tout calme — lance la première discussion !
+                    </div>
+                  ) : (
+                    messagesClub.map((m) => {
+                      const meta = META_CATEGORIE[m.categorie] ?? META_CATEGORIE.discussion;
+                      return (
+                        <article
+                          key={m.id}
+                          className="space-y-2 rounded-2xl border border-sky-200/30 bg-[#103D78]/90 p-4 text-xs shadow-md ring-1 ring-inset ring-white/10 backdrop-blur-md"
+                        >
+                          <div className="flex flex-wrap items-center justify-between gap-2">
+                            <div className="flex items-center gap-2">
+                              <span className="font-extrabold text-white">{m.auteur}</span>
+                              <span
+                                className={`rounded-full border px-2 py-0.5 text-[10px] font-bold ${meta.badgeClass}`}
+                              >
+                                {meta.emoji} {meta.label}
+                              </span>
+                            </div>
+                            <span className="text-[11px] text-sky-200">{m.creeLe}</span>
+                          </div>
+
+                          {m.titre && <p className="text-sm font-bold text-amber-200">{m.titre}</p>}
+
+                          <p className="whitespace-pre-wrap leading-relaxed text-sky-50">
+                            {m.contenu}
+                          </p>
+
+                          {(m.dateLieu || m.lien) && (
+                            <div className="flex flex-wrap items-center gap-2 pt-0.5 text-[11px] text-sky-100">
+                              {m.dateLieu && (
+                                <span className="rounded-lg bg-[#0A264E]/90 px-2 py-0.5">
+                                  📍 {m.dateLieu}
+                                </span>
+                              )}
+                              {m.lien && (
+                                <a
+                                  href={m.lien}
+                                  target="_blank"
+                                  rel="noopener noreferrer"
+                                  className="rounded-lg bg-sky-400/25 px-2 py-0.5 font-semibold text-white hover:underline"
+                                >
+                                  Voir le lien →
+                                </a>
+                              )}
+                            </div>
+                          )}
+
+                          <div className="flex items-center justify-end gap-2 pt-1">
+                            {(estBureau || m.auteurId === acteurId) && (
+                              <button
+                                type="button"
+                                onClick={() => supprimerMessageClub(m.id)}
+                                className="rounded-lg bg-rose-500/25 px-2.5 py-1 text-[11px] font-semibold text-rose-100 transition hover:bg-rose-500/35"
+                              >
+                                Suppr.
+                              </button>
+                            )}
+                            <button
+                              type="button"
+                              onClick={() => likerMessageClub(m)}
+                              className="rounded-lg border border-amber-300/35 bg-amber-300/15 px-2.5 py-1 text-[11px] font-bold text-amber-200 transition hover:bg-amber-300/25 active:scale-[0.96]"
+                            >
+                              ♥ {m.likes}
+                            </button>
+                          </div>
+                        </article>
+                      );
+                    })
+                  )}
+                </div>
+              )}
+
+              {sousClub === "programme" && (
+                <div className="space-y-3 rounded-2xl border border-sky-200/35 bg-[#103D78]/92 p-4 text-xs text-sky-50 shadow-xl backdrop-blur-md">
+                  <div className="overflow-hidden rounded-2xl border border-sky-300/35 bg-[#0A264E]">
+                    <ImageClub
+                      src={LIENS_CLUB.programmeImg}
+                      alt="Programme sportif de l'association OPC — Saison 2026/2027"
+                      label="Programme"
+                    />
+                  </div>
+
+                  <div className="space-y-1.5">
+                    <p className="text-sm font-extrabold text-amber-200">
+                      Dates clés — Saison 2026/2027
+                    </p>
+                    <div className="divide-y divide-sky-300/20 rounded-xl border border-sky-300/30 bg-[#0A264E]/85">
+                      {PROGRAMME_SPORTIF_26_27.map((item) => (
+                        <div
+                          key={item.titre}
+                          className="flex flex-wrap items-center justify-between gap-2 px-3 py-2"
+                        >
+                          <span className="font-semibold text-white">{item.titre}</span>
+                          <span className="text-sky-200">{item.date}</span>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+
+                  <div className="space-y-1.5 rounded-xl border border-amber-300/35 bg-amber-400/15 p-3">
+                    <p className="font-extrabold text-amber-200">Primes & surprises</p>
+                    <p>• 50 € de gains au gagnant de chaque fin de mois (minimum 3 jeudis / mois).</p>
+                    <p>• Un jeudi surprise par mois selon les événements.</p>
+                  </div>
+
+                  <div className="space-y-1.5 rounded-xl border border-sky-300/35 bg-sky-400/15 p-3">
+                    <p className="font-extrabold text-sky-100">Championnat Inter-Club (4 manches)</p>
+                    <p className="text-sky-200">Meyssac, Les Lotois, Brive et OPC :</p>
+                    <ul className="space-y-0.5 text-white">
+                      {INTERCLUB_MANCHES.map((m) => (
+                        <li key={m}>• {m}</li>
+                      ))}
+                    </ul>
+                  </div>
+                </div>
+              )}
+
+              {sousClub === "esprit" && (
+                <div className="overflow-hidden rounded-3xl border-2 border-sky-200/50 bg-[#11448A]/95 shadow-2xl">
                   <ImageClub
-                    src={LIENS_CLUB.boutiqueImg}
-                    alt="Boutique O.P.C — Collection Officielle Team Gollum"
-                    label="Boutique O.P.C"
+                    src={LIENS_CLUB.espritImg}
+                    alt="L'esprit Team Gollum — Officiel Poker Club"
+                    label="Esprit club"
                   />
                 </div>
+              )}
 
-                <div className="space-y-2.5">
-                  <div className="flex items-center justify-between">
-                    <p className="text-sm font-extrabold text-amber-200">
-                      Bon de commande Boutique O.P.C
+              {sousClub === "reglement" && (
+                <div className="space-y-3 rounded-2xl border border-sky-200/35 bg-[#103D78]/92 p-4 text-xs text-sky-50 backdrop-blur-md">
+                  <div className="flex items-center justify-between gap-2">
+                    <div>
+                      <p className="text-sm font-extrabold text-amber-200">
+                        Règlement intérieur — OPC Larche La Feuillade
+                      </p>
+                      <p className="text-[11px] text-sky-200">
+                        Consultation directe du PDF officiel
+                      </p>
+                    </div>
+                    <a
+                      href={LIENS_CLUB.reglementPdf}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="rounded-xl bg-amber-300 px-3 py-2 font-extrabold text-slate-950 hover:bg-amber-200"
+                    >
+                      Ouvrir le PDF →
+                    </a>
+                  </div>
+                  <iframe
+                    src={LIENS_CLUB.reglementPdf}
+                    title="Règlement intérieur OPC 19"
+                    className="h-[420px] w-full rounded-xl border border-sky-300/35 bg-white"
+                  />
+                  <div className="space-y-1.5 rounded-xl border border-sky-300/30 bg-[#0A264E]/85 p-3 leading-relaxed text-sky-100">
+                    <p className="font-bold text-amber-200">Points clés à retenir</p>
+                    <p>
+                      • Adhésion : majeurs non interdits de maison de jeu, validée par le Bureau
+                      (journée découverte possible jusqu’à la trêve de Noël).
                     </p>
-                    <button
-                      type="button"
-                      onClick={copierCommandeBoutique}
-                      className="rounded-lg border border-sky-200/45 bg-sky-400/20 px-3 py-1.5 text-[11px] font-bold text-white hover:bg-sky-400/30"
-                    >
-                      Copier le récap
-                    </button>
+                    <p>• Dons AssoConnect : montant libre, définitivement acquis.</p>
+                    <p>
+                      • Règles de police : interdiction de fumer, aucune mise en argent, pas de verres
+                      sur les tables, fair-play et respect du jeu.
+                    </p>
+                    <p>
+                      • Championnat CIM : jeudis à partir de 20h (annulé sans membre du Bureau),
+                      points selon formule FFPP.
+                    </p>
                   </div>
+                </div>
+              )}
 
-                  <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
-                    <select
-                      value={brouillonCmd.produit}
-                      onChange={(e) =>
-                        setBrouillonCmd((p) => ({ ...p, produit: e.target.value }))
-                      }
-                      className="col-span-2 rounded-xl border border-sky-300/30 bg-[#0A264E] px-2.5 py-2 text-xs text-white"
-                    >
-                      {PRODUITS_BOUTIQUE.map((prod) => (
-                        <option key={prod} value={prod}>
-                          {prod}
-                        </option>
-                      ))}
-                    </select>
-                    <select
-                      value={brouillonCmd.sexe}
-                      onChange={(e) =>
-                        setBrouillonCmd((p) => ({ ...p, sexe: e.target.value as SexeCommande }))
-                      }
-                      className="rounded-xl border border-sky-300/30 bg-[#0A264E] px-2.5 py-2 text-xs text-white"
-                    >
-                      <option value="Homme">Homme</option>
-                      <option value="Femme">Femme</option>
-                      <option value="Unisexe">Unisexe</option>
-                    </select>
-                    <select
-                      value={brouillonCmd.taille}
-                      onChange={(e) =>
-                        setBrouillonCmd((p) => ({
-                          ...p,
-                          taille: e.target.value as TailleCommande,
-                        }))
-                      }
-                      className="rounded-xl border border-sky-300/30 bg-[#0A264E] px-2.5 py-2 text-xs text-white"
-                    >
-                      {["XS", "S", "M", "L", "XL", "XXL", "Taille unique"].map((t) => (
-                        <option key={t} value={t}>
-                          {t}
-                        </option>
-                      ))}
-                    </select>
-                  </div>
-
-                  <div className="flex items-center gap-2">
-                    <input
-                      type="number"
-                      min={1}
-                      max={50}
-                      value={brouillonCmd.quantite}
-                      onChange={(e) =>
-                        setBrouillonCmd((p) => ({
-                          ...p,
-                          quantite: Math.max(1, Number(e.target.value) || 1),
-                        }))
-                      }
-                      className="w-24 rounded-xl border border-sky-300/30 bg-[#0A264E] px-3 py-2 text-xs text-white"
-                      placeholder="Qté"
+              {sousClub === "boutique" && (
+                <div className="space-y-4 rounded-2xl border border-sky-200/35 bg-[#103D78]/92 p-4 text-xs text-sky-50 shadow-xl backdrop-blur-md">
+                  <div className="overflow-hidden rounded-2xl border border-sky-300/35 bg-[#0A264E]">
+                    <ImageClub
+                      src={LIENS_CLUB.boutiqueImg}
+                      alt="Boutique O.P.C — Collection Officielle Team Gollum"
+                      label="Boutique O.P.C"
                     />
-                    <button
-                      type="button"
-                      onClick={ajouterLigneBoutique}
-                      className="flex-1 rounded-xl bg-amber-300 py-2 font-extrabold text-slate-950 hover:bg-amber-200"
-                    >
-                      + Ajouter à la commande
-                    </button>
                   </div>
 
-                  <div className="overflow-x-auto rounded-xl border border-sky-300/30">
-                    <table className="w-full text-left text-xs">
-                      <thead className="bg-[#0A264E] text-sky-200">
-                        <tr>
-                          <th className="px-3 py-2">Produit</th>
-                          <th className="px-2 py-2">Sexe</th>
-                          <th className="px-2 py-2">Taille</th>
-                          <th className="px-2 py-2 text-center">Qté</th>
-                          <th className="px-2 py-2 text-right">Action</th>
-                        </tr>
-                      </thead>
-                      <tbody className="divide-y divide-sky-300/15 bg-[#0D3366]/85">
-                        {lignesCommande.length === 0 ? (
+                  <div className="space-y-2.5">
+                    <div className="flex items-center justify-between">
+                      <p className="text-sm font-extrabold text-amber-200">
+                        Bon de commande Boutique O.P.C
+                      </p>
+                      <button
+                        type="button"
+                        onClick={copierCommandeBoutique}
+                        className="rounded-lg border border-sky-200/45 bg-sky-400/20 px-3 py-1.5 text-[11px] font-bold text-white hover:bg-sky-400/30"
+                      >
+                        Copier le récap
+                      </button>
+                    </div>
+
+                    <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+                      <select
+                        value={brouillonCmd.produit}
+                        onChange={(e) =>
+                          setBrouillonCmd((p) => ({ ...p, produit: e.target.value }))
+                        }
+                        className="col-span-2 rounded-xl border border-sky-300/30 bg-[#0A264E] px-2.5 py-2 text-xs text-white"
+                      >
+                        {PRODUITS_BOUTIQUE.map((prod) => (
+                          <option key={prod} value={prod}>
+                            {prod}
+                          </option>
+                        ))}
+                      </select>
+                      <select
+                        value={brouillonCmd.sexe}
+                        onChange={(e) =>
+                          setBrouillonCmd((p) => ({ ...p, sexe: e.target.value as SexeCommande }))
+                        }
+                        className="rounded-xl border border-sky-300/30 bg-[#0A264E] px-2.5 py-2 text-xs text-white"
+                      >
+                        <option value="Homme">Homme</option>
+                        <option value="Femme">Femme</option>
+                        <option value="Unisexe">Unisexe</option>
+                      </select>
+                      <select
+                        value={brouillonCmd.taille}
+                        onChange={(e) =>
+                          setBrouillonCmd((p) => ({
+                            ...p,
+                            taille: e.target.value as TailleCommande,
+                          }))
+                        }
+                        className="rounded-xl border border-sky-300/30 bg-[#0A264E] px-2.5 py-2 text-xs text-white"
+                      >
+                        {["XS", "S", "M", "L", "XL", "XXL", "Taille unique"].map((t) => (
+                          <option key={t} value={t}>
+                            {t}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+
+                    <div className="flex items-center gap-2">
+                      <input
+                        type="number"
+                        min={1}
+                        max={50}
+                        value={brouillonCmd.quantite}
+                        onChange={(e) =>
+                          setBrouillonCmd((p) => ({
+                            ...p,
+                            quantite: Math.max(1, Number(e.target.value) || 1),
+                          }))
+                        }
+                        className="w-24 rounded-xl border border-sky-300/30 bg-[#0A264E] px-3 py-2 text-xs text-white"
+                        placeholder="Qté"
+                      />
+                      <button
+                        type="button"
+                        onClick={ajouterLigneBoutique}
+                        className="flex-1 rounded-xl bg-amber-300 py-2 font-extrabold text-slate-950 hover:bg-amber-200"
+                      >
+                        + Ajouter à la commande
+                      </button>
+                    </div>
+
+                    <div className="overflow-x-auto rounded-xl border border-sky-300/30">
+                      <table className="w-full text-left text-xs">
+                        <thead className="bg-[#0A264E] text-sky-200">
                           <tr>
-                            <td colSpan={5} className="px-3 py-4 text-center text-sky-200">
-                              Aucun article sélectionné.
-                            </td>
+                            <th className="px-3 py-2">Produit</th>
+                            <th className="px-2 py-2">Sexe</th>
+                            <th className="px-2 py-2">Taille</th>
+                            <th className="px-2 py-2 text-center">Qté</th>
+                            <th className="px-2 py-2 text-right">Action</th>
                           </tr>
-                        ) : (
-                          lignesCommande.map((l) => (
-                            <tr key={l.id}>
-                              <td className="px-3 py-2 font-semibold text-white">{l.produit}</td>
-                              <td className="px-2 py-2 text-sky-100">{l.sexe}</td>
-                              <td className="px-2 py-2 text-amber-200">{l.taille}</td>
-                              <td className="px-2 py-2 text-center font-bold text-white">
-                                {l.quantite}
-                              </td>
-                              <td className="px-2 py-2 text-right">
-                                <button
-                                  type="button"
-                                  onClick={() => supprimerLigneBoutique(l.id)}
-                                  className="rounded bg-rose-500/30 px-2 py-1 text-[11px] font-bold text-rose-100 hover:bg-rose-500/40"
-                                >
-                                  Retirer
-                                </button>
+                        </thead>
+                        <tbody className="divide-y divide-sky-300/15 bg-[#0D3366]/85">
+                          {lignesCommande.length === 0 ? (
+                            <tr>
+                              <td colSpan={5} className="px-3 py-4 text-center text-sky-200">
+                                Aucun article sélectionné.
                               </td>
                             </tr>
-                          ))
-                        )}
-                      </tbody>
-                    </table>
+                          ) : (
+                            lignesCommande.map((l) => (
+                              <tr key={l.id}>
+                                <td className="px-3 py-2 font-semibold text-white">{l.produit}</td>
+                                <td className="px-2 py-2 text-sky-100">{l.sexe}</td>
+                                <td className="px-2 py-2 text-amber-200">{l.taille}</td>
+                                <td className="px-2 py-2 text-center font-bold text-white">
+                                  {l.quantite}
+                                </td>
+                                <td className="px-2 py-2 text-right">
+                                  <button
+                                    type="button"
+                                    onClick={() => supprimerLigneBoutique(l.id)}
+                                    className="rounded bg-rose-500/30 px-2 py-1 text-[11px] font-bold text-rose-100 hover:bg-rose-500/40"
+                                  >
+                                    Retirer
+                                  </button>
+                                </td>
+                              </tr>
+                            ))
+                          )}
+                        </tbody>
+                      </table>
+                    </div>
                   </div>
                 </div>
-              </div>
-            )}
+              )}
 
-            {sousClub === "medias" && (
-              <div className="space-y-3 text-xs">
-                {[
-                  {
-                    cle: "facebook" as CleMarque,
-                    nom: "Facebook",
-                    sousTitre: "Officiel Poker Club (since 2009)",
-                    desc: "Actualités, photos des tournois du jeudi, annonces de manches et souvenirs de la Team Gollum.",
-                    url: LIENS_CLUB.facebook,
-                    cta: "Ouvrir le fil",
-                  },
-                  {
-                    cle: "instagram" as CleMarque,
-                    nom: "Instagram",
-                    sousTitre: "@opcteamgollum",
-                    desc: "Formats courts, ambiances de table, sorties casino et coulisses du club.",
-                    url: LIENS_CLUB.instagram,
-                    cta: "Voir les posts",
-                  },
-                  {
-                    cle: "assoconnect" as CleMarque,
-                    nom: "AssoConnect",
-                    sousTitre: "Adhésion saison 2026-2027",
-                    desc: "Formulaire officiel d'adhésion et suivi administratif du club OPC 19.",
-                    url: LIENS_CLUB.assoconnect,
-                    cta: "Accéder à l'adhésion",
-                  },
-                ].map((item) => (
+              {sousClub === "medias" && (
+                <div className="space-y-3 text-xs">
+                  {[
+                    {
+                      cle: "facebook" as CleMarque,
+                      nom: "Facebook",
+                      sousTitre: "Officiel Poker Club (since 2009)",
+                      desc: "Actualités, photos des tournois du jeudi, annonces de manches et souvenirs de la Team Gollum.",
+                      url: LIENS_CLUB.facebook,
+                      cta: "Ouvrir le fil",
+                    },
+                    {
+                      cle: "instagram" as CleMarque,
+                      nom: "Instagram",
+                      sousTitre: "@opcteamgollum",
+                      desc: "Formats courts, ambiances de table, sorties casino et coulisses du club.",
+                      url: LIENS_CLUB.instagram,
+                      cta: "Voir les posts",
+                    },
+                    {
+                      cle: "assoconnect" as CleMarque,
+                      nom: "AssoConnect",
+                      sousTitre: "Adhésion saison 2026-2027",
+                      desc: "Formulaire officiel d'adhésion et suivi administratif du club OPC 19.",
+                      url: LIENS_CLUB.assoconnect,
+                      cta: "Accéder à l'adhésion",
+                    },
+                  ].map((item) => (
+                    <a
+                      key={item.nom}
+                      href={item.url}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="flex items-start gap-3.5 rounded-2xl border border-sky-200/35 bg-[#103D78]/90 p-4 shadow-lg ring-1 ring-inset ring-white/10 backdrop-blur-md transition hover:border-amber-300/60 hover:brightness-105"
+                    >
+                      <LogoMarque cle={item.cle} nom={item.nom} />
+                      <div className="min-w-0 flex-1 space-y-1">
+                        <div className="flex items-center justify-between gap-2">
+                          <p className="text-sm font-black text-white">{item.nom}</p>
+                          <span className="rounded-full bg-amber-300/20 px-2.5 py-0.5 text-[10px] font-bold text-amber-200">
+                            {item.cta} →
+                          </span>
+                        </div>
+                        <p className="text-[11px] font-semibold text-sky-200">{item.sousTitre}</p>
+                        <p className="leading-relaxed text-sky-50">{item.desc}</p>
+                      </div>
+                    </a>
+                  ))}
+
+                  <div className="space-y-1.5 rounded-2xl border border-sky-200/30 bg-[#103D78]/88 p-4 backdrop-blur-md">
+                    <p className="text-sm font-extrabold text-amber-200">Articles & revues de presse</p>
+                    <p className="text-sky-100">
+                      Les liens d’articles locaux (presse régionale, interclubs, reportages) pourront
+                      être ajoutés ici au fil de la saison.
+                    </p>
+                  </div>
+                </div>
+              )}
+
+              {sousClub === "partenaires" &&
+                PARTENAIRES_CLUB.map((p) => (
                   <a
-                    key={item.nom}
-                    href={item.url}
+                    key={p.nom}
+                    href={p.url}
                     target="_blank"
                     rel="noopener noreferrer"
-                    className="flex items-start gap-3.5 rounded-2xl border border-sky-200/35 bg-[#103D78]/90 p-4 shadow-lg ring-1 ring-inset ring-white/10 backdrop-blur-md transition hover:border-amber-300/60 hover:brightness-105"
+                    className="flex items-start gap-3.5 rounded-2xl border border-sky-200/35 bg-[#103D78]/90 p-4 text-xs shadow-lg ring-1 ring-inset ring-white/10 backdrop-blur-md transition hover:border-amber-300/60 hover:brightness-105"
                   >
-                    <LogoMarque cle={item.cle} nom={item.nom} />
-                    <div className="min-w-0 flex-1 space-y-1">
-                      <div className="flex items-center justify-between gap-2">
-                        <p className="text-sm font-black text-white">{item.nom}</p>
-                        <span className="rounded-full bg-amber-300/20 px-2.5 py-0.5 text-[10px] font-bold text-amber-200">
-                          {item.cta} →
+                    <LogoMarque cle={p.cle} nom={p.nom} />
+                    <div className="min-w-0 flex-1 space-y-1.5">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <h2 className="text-sm font-black text-white">{p.nom}</h2>
+                        <span className="rounded-full bg-sky-400/20 px-2.5 py-0.5 text-[10px] font-bold text-amber-200">
+                          {p.role}
                         </span>
                       </div>
-                      <p className="text-[11px] font-semibold text-sky-200">{item.sousTitre}</p>
-                      <p className="leading-relaxed text-sky-50">{item.desc}</p>
-                    </div>
-                  </a>
-                ))}
-
-                <div className="space-y-1.5 rounded-2xl border border-sky-200/30 bg-[#103D78]/88 p-4 backdrop-blur-md">
-                  <p className="text-sm font-extrabold text-amber-200">Articles & revues de presse</p>
-                  <p className="text-sky-100">
-                    Les liens d’articles locaux (presse régionale, interclubs, reportages) pourront
-                    être ajoutés ici au fil de la saison.
-                  </p>
-                </div>
-              </div>
-            )}
-
-            {sousClub === "partenaires" &&
-              PARTENAIRES_CLUB.map((p) => (
-                <a
-                  key={p.nom}
-                  href={p.url}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="flex items-start gap-3.5 rounded-2xl border border-sky-200/35 bg-[#103D78]/90 p-4 text-xs shadow-lg ring-1 ring-inset ring-white/10 backdrop-blur-md transition hover:border-amber-300/60 hover:brightness-105"
-                >
-                  <LogoMarque cle={p.cle} nom={p.nom} />
-                  <div className="min-w-0 flex-1 space-y-1.5">
-                    <div className="flex flex-wrap items-center justify-between gap-2">
-                      <h2 className="text-sm font-black text-white">{p.nom}</h2>
-                      <span className="rounded-full bg-sky-400/20 px-2.5 py-0.5 text-[10px] font-bold text-amber-200">
-                        {p.role}
+                      <p className="leading-relaxed text-sky-50">{p.description}</p>
+                      <span className="inline-block pt-0.5 font-extrabold text-amber-200">
+                        {p.cta} →
                       </span>
                     </div>
-                    <p className="leading-relaxed text-sky-50">{p.description}</p>
-                    <span className="inline-block pt-0.5 font-extrabold text-amber-200">
-                      {p.cta} →
-                    </span>
-                  </div>
-                </a>
-              ))}
-          </section>
-        )}
+                  </a>
+                ))}
+            </section>
+          )}
 
-        {modeSession !== "inscription" && onglet === "profil" && profilAuth && (
-          <div className="space-y-3">
-            <section className="space-y-3 rounded-2xl border border-sky-200/30 bg-[#103D78]/90 p-4 text-xs text-sky-50 shadow-[0_14px_30px_rgba(3,16,38,0.45)] ring-1 ring-inset ring-white/10 backdrop-blur-md">
-              <div className="flex items-center justify-between">
-                <h1 className="text-base font-extrabold text-white drop-shadow-[0_2px_4px_rgba(0,0,0,0.6)]">
-                  Mon profil
-                </h1>
-                {!editionProfil && (
-                  <button
-                    type="button"
-                    onClick={() => setEditionProfil(true)}
-                    className="rounded-lg bg-amber-300 px-3 py-1.5 font-bold text-slate-950"
-                  >
-                    Modifier
-                  </button>
-                )}
-              </div>
-              {editionProfil ? (
-                <form onSubmit={enregistrerProfilSupabase} className="space-y-2">
-                  <div className="grid grid-cols-2 gap-2">
-                    <input
-                      placeholder="Prénom"
-                      value={formProfil.prenom}
-                      onChange={(e) => setFormProfil({ ...formProfil, prenom: e.target.value })}
-                      className="rounded-xl border border-sky-300/30 bg-[#0A264E] px-3 py-2 text-sm text-white"
-                    />
-                    <input
-                      placeholder="Nom"
-                      value={formProfil.nom}
-                      onChange={(e) => setFormProfil({ ...formProfil, nom: e.target.value })}
-                      className="rounded-xl border border-sky-300/30 bg-[#0A264E] px-3 py-2 text-sm text-white"
-                    />
-                    <input
-                      placeholder="Pseudo"
-                      value={formProfil.pseudo}
-                      onChange={(e) => setFormProfil({ ...formProfil, pseudo: e.target.value })}
-                      className="rounded-xl border border-sky-300/30 bg-[#0A264E] px-3 py-2 text-sm text-white"
-                    />
-                    <input
-                      placeholder="Téléphone"
-                      value={formProfil.telephone}
-                      onChange={(e) => setFormProfil({ ...formProfil, telephone: e.target.value })}
-                      className="rounded-xl border border-sky-300/30 bg-[#0A264E] px-3 py-2 text-sm text-white"
-                    />
-                  </div>
-                  <div className="flex gap-2">
-                    <button
-                      type="submit"
-                      disabled={sauvegardeEnCours}
-                      className="flex-1 rounded-xl bg-amber-300 py-2.5 text-sm font-extrabold text-slate-950"
-                    >
-                      Enregistrer
-                    </button>
+          {modeSession !== "inscription" && onglet === "profil" && profilAuth && (
+            <div className="space-y-3">
+              <section className="space-y-3 rounded-2xl border border-sky-200/30 bg-[#103D78]/90 p-4 text-xs text-sky-50 shadow-[0_14px_30px_rgba(3,16,38,0.45)] ring-1 ring-inset ring-white/10 backdrop-blur-md">
+                <div className="flex items-center justify-between">
+                  <h1 className="flex items-center text-base font-extrabold text-white drop-shadow-[0_2px_4px_rgba(0,0,0,0.6)]">
+                    Mon profil
+                    <BadgeRadie estRadie={estRadieCompte} />
+                  </h1>
+                  {!editionProfil && (
                     <button
                       type="button"
-                      onClick={() => setEditionProfil(false)}
-                      className="rounded-xl bg-[#194E94] px-4 py-2.5 text-sm font-bold text-white"
+                      onClick={() => setEditionProfil(true)}
+                      className="rounded-lg bg-amber-300 px-3 py-1.5 font-bold text-slate-950"
                     >
-                      Annuler
+                      Modifier
                     </button>
+                  )}
+                </div>
+                {editionProfil ? (
+                  <form onSubmit={enregistrerProfilSupabase} className="space-y-2">
+                    <div className="grid grid-cols-2 gap-2">
+                      <input
+                        placeholder="Prénom"
+                        value={formProfil.prenom}
+                        onChange={(e) => setFormProfil({ ...formProfil, prenom: e.target.value })}
+                        className="rounded-xl border border-sky-300/30 bg-[#0A264E] px-3 py-2 text-sm text-white"
+                      />
+                      <input
+                        placeholder="Nom"
+                        value={formProfil.nom}
+                        onChange={(e) => setFormProfil({ ...formProfil, nom: e.target.value })}
+                        className="rounded-xl border border-sky-300/30 bg-[#0A264E] px-3 py-2 text-sm text-white"
+                      />
+                      <input
+                        placeholder="Pseudo"
+                        value={formProfil.pseudo}
+                        onChange={(e) => setFormProfil({ ...formProfil, pseudo: e.target.value })}
+                        className="rounded-xl border border-sky-300/30 bg-[#0A264E] px-3 py-2 text-sm text-white"
+                      />
+                      <input
+                        placeholder="Téléphone"
+                        value={formProfil.telephone}
+                        onChange={(e) => setFormProfil({ ...formProfil, telephone: e.target.value })}
+                        className="rounded-xl border border-sky-300/30 bg-[#0A264E] px-3 py-2 text-sm text-white"
+                      />
+                    </div>
+                    <div className="flex gap-2">
+                      <button
+                        type="submit"
+                        disabled={sauvegardeEnCours}
+                        className="flex-1 rounded-xl bg-amber-300 py-2.5 text-sm font-extrabold text-slate-950"
+                      >
+                        Enregistrer
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setEditionProfil(false)}
+                        className="rounded-xl bg-[#194E94] px-4 py-2.5 text-sm font-bold text-white"
+                      >
+                        Annuler
+                      </button>
+                    </div>
+                  </form>
+                ) : (
+                  <div className="space-y-1">
+                    <p>
+                      Identité :{" "}
+                      <strong>{`${profilDb?.prenom ?? ""} ${profilDb?.nom ?? ""}`.trim() || "—"}</strong>{" "}
+                      ({pseudoAffiche})
+                    </p>
+                    <p>E-mail : {profilDb?.email ?? profilAuth.email ?? "—"}</p>
+                    <p>
+                      Rôle : <strong className="text-amber-200">{profilAuth.role}</strong> • Statut :{" "}
+                      <strong>{statutReel}</strong>
+                    </p>
                   </div>
-                </form>
-              ) : (
-                <div className="space-y-1">
-                  <p>
-                    Identité :{" "}
-                    <strong>{`${profilDb?.prenom ?? ""} ${profilDb?.nom ?? ""}`.trim() || "—"}</strong>{" "}
-                    ({pseudoAffiche})
-                  </p>
-                  <p>E-mail : {profilDb?.email ?? profilAuth.email ?? "—"}</p>
-                  <p>
-                    Rôle : <strong className="text-amber-200">{profilAuth.role}</strong> • Statut :{" "}
-                    <strong>{statutReel}</strong>
-                  </p>
-                </div>
-              )}
-            </section>
-
-            <section className="space-y-3 rounded-2xl border border-sky-200/35 bg-[#103D78]/92 p-4 text-xs text-sky-50 shadow-[0_14px_30px_rgba(3,16,38,0.45)] ring-1 ring-inset ring-white/10 backdrop-blur-md">
-              <div className="flex items-center justify-between">
-                <h2 className="text-sm font-extrabold text-amber-200">
-                  📊 Récapitulatif des performances
-                </h2>
-                <span className="text-[11px] text-sky-200">
-                  {recapJoueur.nbEpreuvesEngagees} épreuve(s) active(s)
-                </span>
-              </div>
-
-              <div className="grid grid-cols-3 gap-2 text-center">
-                <div className="rounded-xl border border-sky-300/25 bg-[#0A264E] p-2.5">
-                  <p className="text-[10px] text-sky-300">Rang Jeudi</p>
-                  <p className="mt-0.5 text-sm font-black text-white">
-                    {recapJoueur.rangJeudi ? `#${recapJoueur.rangJeudi}` : "—"}
-                  </p>
-                </div>
-                <div className="rounded-xl border border-sky-300/25 bg-[#0A264E] p-2.5">
-                  <p className="text-[10px] text-sky-300">Pts soirée</p>
-                  <p className="mt-0.5 text-sm font-black text-amber-200">
-                    {recapJoueur.pointsJeudi}
-                  </p>
-                </div>
-                <div className="rounded-xl border border-sky-300/25 bg-[#0A264E] p-2.5">
-                  <p className="text-[10px] text-sky-300">Solde Gachette</p>
-                  <p
-                    className={`mt-0.5 text-sm font-black ${
-                      recapJoueur.deltaCumuleGachette < 0 ? "text-rose-300" : "text-emerald-300"
-                    }`}
-                  >
-                    {formaterDeltaJetons(recapJoueur.deltaCumuleGachette)}
-                  </p>
-                </div>
-              </div>
-
-              <p className="text-[11px] text-sky-200">
-                Stack La Gachette restant :{" "}
-                <strong className="text-white">
-                  {recapJoueur.capitalEstimeGachette.toLocaleString("fr-FR")}
-                </strong>{" "}
-                / {CAPITAL_SAISON_GACHETTE.toLocaleString("fr-FR")} jetons
-              </p>
-
-              <div className="divide-y divide-sky-300/15 rounded-xl border border-sky-300/25 bg-[#0A264E]/85">
-                {recapJoueur.epreuves.map((ep) => (
-                  <div key={ep.id} className="flex items-center justify-between gap-2 px-3 py-2">
-                    <span className="font-semibold text-white">{ep.titre}</span>
-                    <span className="shrink-0 rounded-full bg-[#194E94] px-2.5 py-0.5 text-[11px] text-sky-100">
-                      {ep.etat}
-                    </span>
-                  </div>
-                ))}
-              </div>
-            </section>
-          </div>
-        )}
-
-        {onglet === "bureau" && estBureau && (
-          <div className="space-y-4">
-            <BureauTab
-              demandesEnAttente={demandesEnAttente}
-              membresSaison2026={membresSaison2026}
-              sousBureau={sousBureau}
-              onChangeSousBureau={setSousBureau}
-              rechercheMembre={rechercheMembre}
-              onChangeRechercheMembre={setRechercheMembre}
-              evenements={evenements}
-              tournoiCibleBureau={tournoiCibleBureau}
-              onChangeTournoiCible={setTournoiCibleBureau}
-              membreSelectionneId={membreSelectionneId}
-              onToggleFicheMembre={ouvrirFicheMembreBureau}
-              editionMembreBureau={editionMembreBureau}
-              onSetEditionMembreBureau={setEditionMembreBureau}
-              formMembreBureau={formMembreBureau}
-              onChangeFormMembreBureau={setFormMembreBureau}
-              onEnregistrerMembre={enregistrerMembreBureau}
-              onSupprimerMembre={supprimerMembreBureau}
-              onChangerStatut={changerStatutSupabase}
-              onToggleAssoConnect={toggleAssoConnectSupabase}
-              onSanctionProgressive={sanctionProgressiveSupabase}
-              onIntegrerTournoi={integrerMembreTournoi}
-              onActualiser={chargerListeBureau}
-              onCopierLien={copierLienInscription}
-            />
-
-            <section className="space-y-2.5 rounded-2xl border border-amber-300/35 bg-[#103D78]/92 p-4 text-xs text-sky-50 backdrop-blur-md">
-              <div className="flex items-center justify-between gap-2">
-                <div>
-                  <h2 className="text-sm font-extrabold text-amber-200">
-                    🔒 Statuts officiels (PDF lecture seule)
-                  </h2>
-                  <p className="text-[11px] text-sky-200">
-                    Gestion simplifiée : fichier figé en lecture seule côté Bureau.
-                  </p>
-                </div>
-                <div className="flex gap-2">
-                  <button
-                    type="button"
-                    onClick={() => setAfficherStatutsBureau((v) => !v)}
-                    className="rounded-lg border border-sky-200/35 bg-[#194E94] px-3 py-1.5 font-bold text-white"
-                  >
-                    {afficherStatutsBureau ? "Masquer" : "Aperçu"}
-                  </button>
-                  <a
-                    href={LIENS_CLUB.statutsPdf}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="rounded-lg bg-amber-300 px-3 py-1.5 font-extrabold text-slate-950"
-                  >
-                    Ouvrir PDF
-                  </a>
-                </div>
-              </div>
-              {afficherStatutsBureau && (
-                <iframe
-                  src={LIENS_CLUB.statutsPdf}
-                  title="Statuts OPC 19 (lecture seule)"
-                  className="h-[380px] w-full rounded-xl border border-sky-300/35 bg-white"
-                />
-              )}
-            </section>
-          </div>
-        )}
-      </main>
-
-      <nav className="fixed inset-x-0 bottom-0 z-30 border-t border-sky-300/25 bg-[#0C3469]/95 shadow-[0_-8px_24px_rgba(3,16,38,0.5)] backdrop-blur-md">
-        <div
-          className={`mx-auto grid max-w-xl text-[10px] font-semibold ${
-            estBureau ? "grid-cols-6" : "grid-cols-5"
-          }`}
-        >
-          {[
-            ["accueil", "Accueil", "♠️"],
-            ["calendrier", "Agenda", "📅"],
-            ["classements", "Top", "🏆"],
-            ["club", "Club", "☕"],
-            ["profil", "Profil", "👤"],
-            ...(estBureau ? [["bureau", "Bureau", "🛡️"]] : []),
-          ].map(([k, label, icone]) => {
-            const count = badgesOnglets[k as Onglet] ?? 0;
-            const actif = onglet === k && modeSession !== "inscription";
-            return (
-              <button
-                key={k}
-                type="button"
-                onClick={() => changerOnglet(k as Onglet)}
-                className={`relative flex flex-col items-center justify-center gap-0.5 py-2.5 transition ${
-                  actif ? "text-amber-300" : "text-sky-200/80 hover:text-white"
-                }`}
-              >
-                <span className="text-sm leading-none">{icone}</span>
-                <span>{label}</span>
-                {count > 0 && (
-                  <span
-                    className={`absolute right-2 top-1.5 flex h-4 min-w-4 items-center justify-center rounded-full px-1 text-[9px] font-black text-white ${
-                      k === "bureau" ? "bg-rose-500" : "bg-amber-400 text-slate-950"
-                    }`}
-                  >
-                    {count > 99 ? "99+" : count}
-                  </span>
                 )}
-              </button>
-            );
-          })}
-        </div>
-      </nav>
+              </section>
 
-      {showAuthModal && (
-        <AuthModal
-          initialMode={authInitialMode}
-          onClose={() => setShowAuthModal(false)}
-          onSuccess={(msg) => notifier(msg)}
-        />
-      )}
-    </div>
+              <section className="space-y-3 rounded-2xl border border-sky-200/35 bg-[#103D78]/92 p-4 text-xs text-sky-50 shadow-[0_14px_30px_rgba(3,16,38,0.45)] ring-1 ring-inset ring-white/10 backdrop-blur-md">
+                <div className="flex items-center justify-between">
+                  <h2 className="text-sm font-extrabold text-amber-200">
+                    📊 Récapitulatif des performances
+                  </h2>
+                  <span className="text-[11px] text-sky-200">
+                    {recapJoueur.nbEpreuvesEngagees} épreuve(s) active(s)
+                  </span>
+                </div>
+
+                <div className="grid grid-cols-3 gap-2 text-center">
+                  <div className="rounded-xl border border-sky-300/25 bg-[#0A264E] p-2.5">
+                    <p className="text-[10px] text-sky-300">Rang Jeudi</p>
+                    <p className="mt-0.5 text-sm font-black text-white">
+                      {recapJoueur.rangJeudi ? `#${recapJoueur.rangJeudi}` : "—"}
+                    </p>
+                  </div>
+                  <div className="rounded-xl border border-sky-300/25 bg-[#0A264E] p-2.5">
+                    <p className="text-[10px] text-sky-300">Pts soirée</p>
+                    <p className="mt-0.5 text-sm font-black text-amber-200">
+                      {recapJoueur.pointsJeudi}
+                    </p>
+                  </div>
+                  <div className="rounded-xl border border-sky-300/25 bg-[#0A264E] p-2.5">
+                    <p className="text-[10px] text-sky-300">Solde Gachette</p>
+                    <p
+                      className={`mt-0.5 text-sm font-black ${
+                        recapJoueur.deltaCumuleGachette < 0 ? "text-rose-300" : "text-emerald-300"
+                      }`}
+                    >
+                      {formaterDeltaJetons(recapJoueur.deltaCumuleGachette)}
+                    </p>
+                  </div>
+                </div>
+
+                <p className="text-[11px] text-sky-200">
+                  Stack La Gachette restant :{" "}
+                  <strong className="text-white">
+                    {recapJoueur.capitalEstimeGachette.toLocaleString("fr-FR")}
+                  </strong>{" "}
+                  / {CAPITAL_SAISON_GACHETTE.toLocaleString("fr-FR")} jetons
+                </p>
+
+                <div className="divide-y divide-sky-300/15 rounded-xl border border-sky-300/25 bg-[#0A264E]/85">
+                  {recapJoueur.epreuves.map((ep) => (
+                    <div key={ep.id} className="flex items-center justify-between gap-2 px-3 py-2">
+                      <span className="font-semibold text-white">{ep.titre}</span>
+                      <span className="shrink-0 rounded-full bg-[#194E94] px-2.5 py-0.5 text-[11px] text-sky-100">
+                        {ep.etat}
+                      </span>
+                    </div>
+                  ))}
+                </div>
+              </section>
+            </div>
+          )}
+
+          {onglet === "bureau" && estBureau && (
+            <div className="space-y-4">
+              <div className="grid grid-cols-2 gap-2">
+                <button
+                  type="button"
+                  onClick={() => setSousBureauVue("membres")}
+                  className={`rounded-2xl py-2.5 text-xs font-extrabold transition ${
+                    sousBureauVue === "membres"
+                      ? "bg-amber-300 text-slate-950 shadow"
+                      : "border border-sky-300/30 bg-[#0F3A73]/90 text-sky-100"
+                  }`}
+                >
+                  🛡️ Membres & Bureau
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setSousBureauVue("sanctions")}
+                  className={`rounded-2xl py-2.5 text-xs font-extrabold transition ${
+                    sousBureauVue === "sanctions"
+                      ? "bg-rose-600 text-white shadow"
+                      : "border border-rose-400/40 bg-[#1B0A11]/90 text-rose-200 hover:bg-rose-950/60"
+                  }`}
+                >
+                  🚫 Sanctions (Rouge / Noire)
+                </button>
+              </div>
+
+              {sousBureauVue === "sanctions" ? (
+                <BureauSanctionsTab acteurPseudo={pseudoAffiche} />
+              ) : (
+                <>
+                  <BureauTab
+                    demandesEnAttente={demandesEnAttente}
+                    membresSaison2026={membresSaison2026}
+                    sousBureau={sousBureau}
+                    onChangeSousBureau={setSousBureau}
+                    rechercheMembre={rechercheMembre}
+                    onChangeRechercheMembre={setRechercheMembre}
+                    evenements={evenements}
+                    tournoiCibleBureau={tournoiCibleBureau}
+                    onChangeTournoiCible={setTournoiCibleBureau}
+                    membreSelectionneId={membreSelectionneId}
+                    onToggleFicheMembre={ouvrirFicheMembreBureau}
+                    editionMembreBureau={editionMembreBureau}
+                    onSetEditionMembreBureau={setEditionMembreBureau}
+                    formMembreBureau={formMembreBureau}
+                    onChangeFormMembreBureau={setFormMembreBureau}
+                    onEnregistrerMembre={enregistrerMembreBureau}
+                    onSupprimerMembre={supprimerMembreBureau}
+                    onChangerStatut={changerStatutSupabase}
+                    onToggleAssoConnect={toggleAssoConnectSupabase}
+                    onSanctionProgressive={sanctionProgressiveSupabase}
+                    onIntegrerTournoi={integrerMembreTournoi}
+                    onActualiser={chargerListeBureau}
+                    onCopierLien={copierLienInscription}
+                  />
+
+                  <section className="space-y-2.5 rounded-2xl border border-amber-300/35 bg-[#103D78]/92 p-4 text-xs text-sky-50 backdrop-blur-md">
+                    <div className="flex items-center justify-between gap-2">
+                      <div>
+                        <h2 className="text-sm font-extrabold text-amber-200">
+                          🔒 Statuts officiels (PDF lecture seule)
+                        </h2>
+                        <p className="text-[11px] text-sky-200">
+                          Gestion simplifiée : fichier figé en lecture seule côté Bureau.
+                        </p>
+                      </div>
+                      <div className="flex gap-2">
+                        <button
+                          type="button"
+                          onClick={() => setAfficherStatutsBureau((v) => !v)}
+                          className="rounded-lg border border-sky-200/35 bg-[#194E94] px-3 py-1.5 font-bold text-white"
+                        >
+                          {afficherStatutsBureau ? "Masquer" : "Aperçu"}
+                        </button>
+                        <a
+                          href={LIENS_CLUB.statutsPdf}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="rounded-lg bg-amber-300 px-3 py-1.5 font-extrabold text-slate-950"
+                        >
+                          Ouvrir PDF
+                        </a>
+                      </div>
+                    </div>
+                    {afficherStatutsBureau && (
+                      <iframe
+                        src={LIENS_CLUB.statutsPdf}
+                        title="Statuts OPC 19 (lecture seule)"
+                        className="h-[380px] w-full rounded-xl border border-sky-300/35 bg-white"
+                      />
+                    )}
+                  </section>
+                </>
+              )}
+            </div>
+          )}
+        </main>
+
+        <nav className="fixed inset-x-0 bottom-0 z-30 border-t border-sky-300/25 bg-[#0C3469]/95 shadow-[0_-8px_24px_rgba(3,16,38,0.5)] backdrop-blur-md">
+          <div
+            className={`mx-auto grid max-w-xl text-[10px] font-semibold ${
+              estBureau ? "grid-cols-6" : "grid-cols-5"
+            }`}
+          >
+            {[
+              ["accueil", "Accueil", "♠️"],
+              ["calendrier", "Agenda", "📅"],
+              ["classements", "Top", "🏆"],
+              ["club", "Club", "☕"],
+              ["profil", "Profil", "👤"],
+              ...(estBureau ? [["bureau", "Bureau", "🛡️"]] : []),
+            ].map(([k, label, icone]) => {
+              const count = badgesOnglets[k as Onglet] ?? 0;
+              const actif = onglet === k && modeSession !== "inscription";
+              return (
+                <button
+                  key={k}
+                  type="button"
+                  onClick={() => changerOnglet(k as Onglet)}
+                  className={`relative flex flex-col items-center justify-center gap-0.5 py-2.5 transition ${
+                    actif ? "text-amber-300" : "text-sky-200/80 hover:text-white"
+                  }`}
+                >
+                  <span className="text-sm leading-none">{icone}</span>
+                  <span>{label}</span>
+                  {count > 0 && (
+                    <span
+                      className={`absolute right-2 top-1.5 flex h-4 min-w-4 items-center justify-center rounded-full px-1 text-[9px] font-black text-white ${
+                        k === "bureau" ? "bg-rose-500" : "bg-amber-400 text-slate-950"
+                      }`}
+                    >
+                      {count > 99 ? "99+" : count}
+                    </span>
+                  )}
+                </button>
+              );
+            })}
+          </div>
+        </nav>
+
+        {showAuthModal && (
+          <AuthModal
+            initialMode={authInitialMode}
+            onClose={() => setShowAuthModal(false)}
+            onSuccess={(msg) => notifier(msg)}
+          />
+        )}
+      </div>
+    </SanctionsGate>
   );
 }
