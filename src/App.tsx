@@ -18,6 +18,7 @@ import {
 import { supabase, type ProfilAuth } from "./lib/supabase";
 import { AuthModal } from "./components/AuthModal";
 import { TopTab } from "./components/TopTab";
+import { TopInterclubTab, type JoueurClubOption } from "./components/TopInterclubTab";
 import {
   BureauTab,
   type FormMembreBureau,
@@ -45,6 +46,20 @@ import {
   upsertInscriptionAgendaDb,
   type AgendaInscriptionDb,
 } from "./lib/agendaSync";
+import {
+  chargerResultatsInterclubDb,
+  enregistrerResultatInterclubDb,
+  supprimerResultatInterclubDb,
+  type ResultatInterclub,
+} from "./lib/interclubSync";
+import {
+  CAPITAL_INITIAL_GACHETTE,
+  CAVE_MAX_GACHETTE,
+  calculerCaveAutoriseeGachette,
+  chargerStacksGachetteDb,
+  enregistrerStackGachetteDb,
+  type StackGachette,
+} from "./lib/gachetteSync";
 
 type Onglet = "accueil" | "calendrier" | "classements" | "club" | "profil" | "bureau";
 type ModeSession = "bureau" | "membre" | "inscription";
@@ -122,8 +137,8 @@ interface ProfilSupabase extends ProfilBureauItem {
 }
 
 const VERSION_ASSETS = "2026-12-28-2";
-const CAVE_JEUDI_GACHETTE = 5000;
-const CAPITAL_SAISON_GACHETTE = 20000;
+const CAVE_JEUDI_GACHETTE = CAVE_MAX_GACHETTE;
+const CAPITAL_SAISON_GACHETTE = CAPITAL_INITIAL_GACHETTE;
 
 const LIENS_CLUB = {
   facebook: "https://www.facebook.com/opc.since2009",
@@ -246,9 +261,9 @@ const TEXTES_EPREUVES: Record<Exclude<FiltreAgenda, "tous">, { titre: string; te
       "Tournoi hebdomadaire du club comptant pour le classement général mensuel et annuel. L'inscription est synchronisée avec la page d'Accueil : dès que tu t'inscris ici ou sur l'Accueil, tu apparais dans le tableau du jour. Le Bureau gère les éliminations en direct.",
   },
   gachette: {
-    titre: "Déroulement — La Gachette (Cave 5 000 / jeudi — Capital 20 000)",
+    titre: "Déroulement — La Gachette (Cave max 5 000 / jeudi — Capital 20 000)",
     texte:
-      "Capital saisonnier de 20 000 jetons : chaque jeudi, le départ est plafonné à 5 000 jetons. En fin de partie, le calcul se fait en positif ou en négatif par rapport à la cave de 5 000 (ex. 0 jeton = -5 000, 2 000 = -3 000, 8 500 = +3 500).",
+      "Capital saisonnier de 20 000 jetons : chaque jeudi, tu peux engager 5 000 jetons maximum (ou le reste exact de ton stack si tu as moins de 5 000). Si tu es à 0 jeton, l'inscription est bloquée.",
   },
   interclub: {
     titre: "Sous-dossier Interclub — Pré-inscriptions",
@@ -764,6 +779,10 @@ export default function App() {
   const ongletRef = useRef<Onglet>(onglet);
   ongletRef.current = onglet;
 
+  const [sousTop, setSousTop] = useState<"championnat" | "interclub">("championnat");
+  const [resultatsInterclub, setResultatsInterclub] = useState<ResultatInterclub[]>([]);
+  const [stacksGachette, setStacksGachette] = useState<StackGachette[]>([]);
+
   const [evenements, setEvenements] = useState<Evenement[]>(() =>
     lireStockage("opc-evenements-v2", EVENEMENTS_INIT),
   );
@@ -942,6 +961,8 @@ export default function App() {
         setProfilDb(null);
         setProfilsBureau([]);
         setInscriptionsAgendaDb([]);
+        setResultatsInterclub([]);
+        setStacksGachette([]);
         setEditionProfil(false);
         setVerificationSession(false);
         return;
@@ -1052,6 +1073,54 @@ export default function App() {
     };
   }, [estConnecte, estValideParBureau]);
 
+  // Chargement persistant Interclub + stacks La Gachette
+  useEffect(() => {
+    if (!estConnecte || !estValideParBureau) return;
+    let actif = true;
+
+    const chargerDonneesClassements = async () => {
+      const [resIc, resGach] = await Promise.all([
+        chargerResultatsInterclubDb(),
+        chargerStacksGachetteDb(),
+      ]);
+      if (!actif) return;
+      setResultatsInterclub(resIc);
+      setStacksGachette(resGach);
+    };
+
+    chargerDonneesClassements();
+
+    const canalIc = supabase
+      .channel("interclub-resultats-live")
+      .on(
+        "postgres_changes",
+        { event: "*", schema: "public", table: "interclub_resultats" },
+        async () => {
+          const rows = await chargerResultatsInterclubDb();
+          if (actif) setResultatsInterclub(rows);
+        },
+      )
+      .subscribe();
+
+    const canalGach = supabase
+      .channel("gachette-stacks-live")
+      .on(
+        "postgres_changes",
+        { event: "*", schema: "public", table: "gachette_stacks" },
+        async () => {
+          const rows = await chargerStacksGachetteDb();
+          if (actif) setStacksGachette(rows);
+        },
+      )
+      .subscribe();
+
+    return () => {
+      actif = false;
+      supabase.removeChannel(canalIc);
+      supabase.removeChannel(canalGach);
+    };
+  }, [estConnecte, estValideParBureau]);
+
   const chargerDiscussionsClub = useCallback(async () => {
     setChargementDiscussions(true);
     const { data, error } = await supabase
@@ -1105,6 +1174,28 @@ export default function App() {
   }, [estConnecte, estValideParBureau, chargerDiscussionsClub]);
 
   const pseudoAffiche = (profilDb?.pseudo || profilAuth?.email?.split("@")[0] || "Membre").trim();
+  const acteurId = profilAuth?.id ?? "";
+
+  const stackGachetteActuel = useMemo(() => {
+    const trouve = stacksGachette.find((s) => s.joueurId === acteurId);
+    return trouve ? trouve.jetonsRestants : CAPITAL_SAISON_GACHETTE;
+  }, [stacksGachette, acteurId]);
+
+  const caveAutoriseeGachette = useMemo(
+    () => calculerCaveAutoriseeGachette(stackGachetteActuel),
+    [stackGachetteActuel],
+  );
+
+  const joueursClubOptions = useMemo<JoueurClubOption[]>(() => {
+    if (profilsBureau.length > 0) {
+      return profilsBureau.map((p) => ({
+        id: p.id,
+        pseudo: (p.pseudo || p.prenom || p.email?.split("@")[0] || "Membre").trim(),
+        identite: [p.prenom, p.nom].filter(Boolean).join(" ") || undefined,
+      }));
+    }
+    return acteurId ? [{ id: acteurId, pseudo: pseudoAffiche }] : [];
+  }, [profilsBureau, acteurId, pseudoAffiche]);
 
   const ouvrirAuth = (mode: "connexion" | "inscription") => {
     setAuthInitialMode(mode);
@@ -1145,6 +1236,29 @@ export default function App() {
     calendrier: alertesPersistantes.calendrier,
     club: alertesPersistantes.club,
     bureau: estBureau ? alertesPersistantes.bureau : 0,
+  };
+
+  const handleEnregistrerInterclub = async (row: ResultatInterclub): Promise<boolean> => {
+    const res = await enregistrerResultatInterclubDb(row);
+    if (!res.ok) {
+      notifier(`Erreur Interclub : ${res.message || "impossible d'enregistrer"}`);
+      return false;
+    }
+    const rows = await chargerResultatsInterclubDb();
+    setResultatsInterclub(rows);
+    notifier(`${row.pseudo} enregistré (${row.points} pts).`);
+    return true;
+  };
+
+  const handleSupprimerInterclub = async (dateEpreuve: string, joueurId: string) => {
+    const res = await supprimerResultatInterclubDb(dateEpreuve, joueurId);
+    if (!res.ok) {
+      notifier(`Suppression impossible : ${res.message || "erreur"}`);
+      return;
+    }
+    const rows = await chargerResultatsInterclubDb();
+    setResultatsInterclub(rows);
+    notifier("Saisie Interclub supprimée.");
   };
 
   const ajouterLigneBoutique = () => {
@@ -1476,12 +1590,18 @@ export default function App() {
 
   const toggleInscriptionTournoi = async (evId: string, estPreinscription = false) => {
     if (!aAccesClub || !profilAuth) return;
-    const acteurId = profilAuth.id;
     const ev = evenements.find((e) => e.id === evId);
     if (!ev) return;
 
     const inscritsActuels = inscritsParEvenement.get(evId) ?? ev.inscrits;
     const deja = inscritsActuels.includes(acteurId);
+
+    // Contrôle strict La Gachette avant inscription
+    if (!deja && estEvenementGachette(ev) && caveAutoriseeGachette === 0) {
+      return notifier(
+        "Inscription impossible : tu n'as plus de jetons sur La Gachette (0 jeton).",
+      );
+    }
 
     if (!deja && ev.placesMax && inscritsActuels.length >= ev.placesMax) {
       return notifier("Complet !");
@@ -1537,6 +1657,10 @@ export default function App() {
     });
     if (!res.ok && res.message) {
       notifier(`Synchro agenda impossible : ${res.message}`);
+    } else if (estEvenementGachette(ev)) {
+      notifier(
+        `Inscrit à La Gachette avec une cave de ${caveAutoriseeGachette.toLocaleString("fr-FR")} jetons.`,
+      );
     } else {
       notifier(estPreinscription ? "Pré-inscription enregistrée." : "Inscription enregistrée.");
     }
@@ -1594,7 +1718,9 @@ export default function App() {
   const enregistrerSortieGachette = async (evId: string) => {
     if (!profilAuth) return;
     const stackVal = Math.max(0, Number(stackSortieInput) || 0);
-    const deltaJetons = stackVal - CAVE_JEUDI_GACHETTE;
+    const caveEngagee = caveAutoriseeGachette;
+    const deltaJetons = stackVal - caveEngagee;
+    const nouveauStackTotal = Math.max(0, stackGachetteActuel - caveEngagee + stackVal);
 
     setEvenements((prev) =>
       prev.map((ev) =>
@@ -1617,19 +1743,31 @@ export default function App() {
       ];
     });
     setGachetteSortieOuverte(false);
-    const res = await upsertInscriptionAgendaDb({
-      evenementId: evId,
-      userId: profilAuth.id,
-      pseudo: pseudoAffiche,
-      statut: "sorti",
-      stackSortie: stackVal,
-    });
-    if (!res.ok && res.message) {
-      return notifier(`Synchro sortie impossible : ${res.message}`);
+
+    const [resAgenda, resStack] = await Promise.all([
+      upsertInscriptionAgendaDb({
+        evenementId: evId,
+        userId: profilAuth.id,
+        pseudo: pseudoAffiche,
+        statut: "sorti",
+        stackSortie: stackVal,
+      }),
+      enregistrerStackGachetteDb(profilAuth.id, pseudoAffiche, nouveauStackTotal),
+    ]);
+
+    if (!resAgenda.ok && resAgenda.message) {
+      return notifier(`Synchro sortie impossible : ${resAgenda.message}`);
     }
+    if (!resStack.ok && resStack.message) {
+      notifier(`Stack non sauvegardé : ${resStack.message}`);
+    } else {
+      const stacks = await chargerStacksGachetteDb();
+      setStacksGachette(stacks);
+    }
+
     await chargerAgendaDb();
     notifier(
-      `Sortie enregistrée : ${stackVal.toLocaleString("fr-FR")} jetons (solde jeudi : ${formaterDeltaJetons(deltaJetons)}).`,
+      `Sortie enregistrée : ${stackVal.toLocaleString("fr-FR")} (${formaterDeltaJetons(deltaJetons)}). Nouveau total : ${nouveauStackTotal.toLocaleString("fr-FR")}.`,
     );
   };
 
@@ -1676,7 +1814,6 @@ export default function App() {
     [evenements, filtre],
   );
 
-  const acteurId = profilAuth?.id ?? "";
   const classementJour = trierClassementJour(joueursJeudiLive);
   const nbActifsJour = joueursJeudiLive.filter((j) => j.statut === "actif").length;
   const estDejaInscritJeudi = joueursJeudiLive.some((j) => j.id === acteurId);
@@ -1692,14 +1829,7 @@ export default function App() {
     const rangJeudi = indexJour >= 0 ? indexJour + 1 : null;
     const pointsJeudi = gainsParId[acteurId] ?? 0;
 
-    const sortiesGachette = inscriptionsAgendaDb.filter(
-      (r) => r.user_id === acteurId && r.statut === "sorti",
-    );
-    const deltaCumuleGachette = sortiesGachette.reduce(
-      (sum, r) => sum + ((r.stack_sortie ?? 0) - CAVE_JEUDI_GACHETTE),
-      0,
-    );
-    const capitalEstimeGachette = CAPITAL_SAISON_GACHETTE + deltaCumuleGachette;
+    const deltaCumuleGachette = stackGachetteActuel - CAPITAL_SAISON_GACHETTE;
 
     const epreuves = evenements.map((ev) => {
       const ligneDb = inscriptionsAgendaDb.find(
@@ -1710,8 +1840,7 @@ export default function App() {
       if (ev.type === "regulier" && estDejaInscritJeudi) {
         etat = rangJeudi ? `En lice / #${rangJeudi}` : "Inscrit (Jeudi)";
       } else if (ligneDb?.statut === "sorti") {
-        const delta = (ligneDb.stack_sortie ?? 0) - CAVE_JEUDI_GACHETTE;
-        etat = `Sorti (${(ligneDb.stack_sortie ?? 0).toLocaleString("fr-FR")} • ${formaterDeltaJetons(delta)})`;
+        etat = `Sorti (${(ligneDb.stack_sortie ?? 0).toLocaleString("fr-FR")} jetons)`;
       } else if (estInscrit) {
         etat = ev.type === "interclub" || ev.type === "main_event" ? "Pré-inscrit" : "Inscrit";
       }
@@ -1724,9 +1853,8 @@ export default function App() {
       rangJeudi,
       pointsJeudi,
       nbEpreuvesEngagees,
-      nbSortiesGachette: sortiesGachette.length,
       deltaCumuleGachette,
-      capitalEstimeGachette,
+      capitalEstimeGachette: stackGachetteActuel,
       epreuves,
     };
   }, [
@@ -1737,6 +1865,7 @@ export default function App() {
     inscriptionsAgendaDb,
     inscritsParEvenement,
     estDejaInscritJeudi,
+    stackGachetteActuel,
   ]);
 
   const fondActuel =
@@ -2142,7 +2271,7 @@ export default function App() {
               const estSousDossierValidation =
                 ev.type === "interclub" || ev.type === "main_event";
               const stackApercu = Math.max(0, Number(stackSortieInput) || 0);
-              const deltaApercu = stackApercu - CAVE_JEUDI_GACHETTE;
+              const deltaApercu = stackApercu - caveAutoriseeGachette;
 
               const preinscritsEv = inscriptionsAgendaDb.filter(
                 (r) => r.evenement_id === ev.id && r.statut === "preinscrit",
@@ -2168,7 +2297,7 @@ export default function App() {
                         {inscritsEv.length} participant(s) / pré-inscrit(s)
                         {ev.placesMax ? ` • max ${ev.placesMax}` : ""}
                         {estGachette
-                          ? ` • Cave jeudi : ${CAVE_JEUDI_GACHETTE.toLocaleString("fr-FR")} / 20 000`
+                          ? ` • Ton stack restant : ${stackGachetteActuel.toLocaleString("fr-FR")} jetons`
                           : ""}
                       </p>
                     </div>
@@ -2198,15 +2327,25 @@ export default function App() {
                           {!estInscrit ? (
                             <button
                               type="button"
+                              disabled={caveAutoriseeGachette === 0}
                               onClick={() => toggleInscriptionTournoi(ev.id)}
-                              className="rounded-lg bg-sky-300 px-3 py-1.5 text-xs font-bold text-slate-950 transition active:scale-[0.98]"
+                              className={`rounded-lg px-3 py-1.5 text-xs font-bold transition active:scale-[0.98] ${
+                                caveAutoriseeGachette === 0
+                                  ? "cursor-not-allowed bg-rose-900/60 text-rose-200"
+                                  : "bg-sky-300 text-slate-950"
+                              }`}
                             >
-                              S'inscrire
+                              {caveAutoriseeGachette === 0
+                                ? "Éliminé (0)"
+                                : `S'inscrire (cave ${caveAutoriseeGachette.toLocaleString("fr-FR")})`}
                             </button>
                           ) : (
                             <button
                               type="button"
-                              onClick={() => setGachetteSortieOuverte((v) => !v)}
+                              onClick={() => {
+                                setStackSortieInput(String(caveAutoriseeGachette));
+                                setGachetteSortieOuverte((v) => !v);
+                              }}
                               className="rounded-lg bg-amber-300 px-3 py-1.5 text-xs font-bold text-slate-950 transition active:scale-[0.98]"
                             >
                               Sortir
@@ -2320,7 +2459,8 @@ export default function App() {
                   {estGachette && gachetteSortieOuverte && estInscrit && (
                     <div className="space-y-2 rounded-xl border border-amber-300/40 bg-[#09244A]/95 p-3 text-xs">
                       <p className="font-bold text-amber-200">
-                        Sortie La Gachette — Base départ jeudi : 5 000 jetons
+                        Sortie La Gachette — Cave engagée :{" "}
+                        {caveAutoriseeGachette.toLocaleString("fr-FR")} jetons
                       </p>
                       <div className="flex gap-2">
                         <input
@@ -2341,7 +2481,7 @@ export default function App() {
                         </button>
                       </div>
                       <p className="text-[11px] text-sky-200">
-                        Variation estimée :{" "}
+                        Variation du soir :{" "}
                         <strong className={deltaApercu < 0 ? "text-rose-300" : "text-emerald-300"}>
                           {formaterDeltaJetons(deltaApercu)} jetons
                         </strong>
@@ -2355,11 +2495,48 @@ export default function App() {
         )}
 
         {aAccesClub && onglet === "classements" && (
-          <TopTab
-            isBureau={estBureau}
-            pointsSoireeJeudi={pointsSoireeJeudi}
-            moisSoireeJeudi={moisSoireeJeudi}
-          />
+          <section className="space-y-3">
+            <div className="flex gap-2">
+              <button
+                type="button"
+                onClick={() => setSousTop("championnat")}
+                className={`flex-1 rounded-xl py-2.5 text-xs font-extrabold transition ${
+                  sousTop === "championnat"
+                    ? "bg-amber-300 text-slate-950 shadow"
+                    : "border border-sky-300/30 bg-[#0F3A73]/90 text-sky-100"
+                }`}
+              >
+                🏆 Championnat & Gachette
+              </button>
+              <button
+                type="button"
+                onClick={() => setSousTop("interclub")}
+                className={`flex-1 rounded-xl py-2.5 text-xs font-extrabold transition ${
+                  sousTop === "interclub"
+                    ? "bg-amber-300 text-slate-950 shadow"
+                    : "border border-sky-300/30 bg-[#0F3A73]/90 text-sky-100"
+                }`}
+              >
+                🤝 Interclub
+              </button>
+            </div>
+
+            {sousTop === "championnat" ? (
+              <TopTab
+                isBureau={estBureau}
+                pointsSoireeJeudi={pointsSoireeJeudi}
+                moisSoireeJeudi={moisSoireeJeudi}
+              />
+            ) : (
+              <TopInterclubTab
+                isBureau={estBureau}
+                joueursClub={joueursClubOptions}
+                resultats={resultatsInterclub}
+                onEnregistrer={handleEnregistrerInterclub}
+                onSupprimer={handleSupprimerInterclub}
+              />
+            )}
+          </section>
         )}
 
         {aAccesClub && onglet === "club" && (
@@ -2975,19 +3152,17 @@ export default function App() {
                       recapJoueur.deltaCumuleGachette < 0 ? "text-rose-300" : "text-emerald-300"
                     }`}
                   >
-                    {recapJoueur.nbSortiesGachette > 0
-                      ? formaterDeltaJetons(recapJoueur.deltaCumuleGachette)
-                      : "0"}
+                    {formaterDeltaJetons(recapJoueur.deltaCumuleGachette)}
                   </p>
                 </div>
               </div>
 
               <p className="text-[11px] text-sky-200">
-                Capital saison La Gachette estimé :{" "}
+                Stack La Gachette restant :{" "}
                 <strong className="text-white">
                   {recapJoueur.capitalEstimeGachette.toLocaleString("fr-FR")}
                 </strong>{" "}
-                / {CAPITAL_SAISON_GACHETTE.toLocaleString("fr-FR")} jetons (base 5 000 / jeudi)
+                / {CAPITAL_SAISON_GACHETTE.toLocaleString("fr-FR")} jetons
               </p>
 
               <div className="divide-y divide-sky-300/15 rounded-xl border border-sky-300/25 bg-[#0A264E]/85">
