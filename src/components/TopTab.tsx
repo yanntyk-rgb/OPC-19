@@ -3,6 +3,7 @@ import { supabase } from "../lib/supabase";
 import {
   CAPITAL_INITIAL_GACHETTE,
   chargerStacksGachetteDb,
+  STACKS_EXCEL_GACHETTE,
   type StackGachette,
 } from "../lib/gachetteSync";
 
@@ -18,9 +19,12 @@ type PeriodeClassement = "general" | "sept" | "oct" | "nov" | "dec";
 interface JoueurClassement {
   id: string;
   pseudo: string;
-  points: number;
+  pointsGeneral: number;
+  pointsSept: number;
+  pointsOct: number;
+  pointsNov: number;
+  pointsDec: number;
   jetonsGachette: number;
-  manchesGachette: number;
 }
 
 const PERIODES: { key: PeriodeClassement; label: string }[] = [
@@ -48,69 +52,69 @@ export function TopTab({
 
   const chargerDonnees = async () => {
     setChargement(true);
-    const [{ data: profilsData }, stacksData] = await Promise.all([
-      supabase
-        .from("profils")
-        .select("id, pseudo, prenom, points_general, points_sept, points_oct, points_nov, points_dec")
-        .order("points_general", { ascending: false }),
+
+    const [profilsRes, stacksData] = await Promise.all([
+      supabase.from("profils").select("*"),
       chargerStacksGachetteDb(),
     ]);
 
+    const profilsRows = Array.isArray(profilsRes.data) ? profilsRes.data : [];
+
     const mapStacks = new Map<string, StackGachette>();
     for (const s of stacksData) {
-      mapStacks.set(s.joueurId, s);
+      mapStacks.set(String(s.joueurId), s);
       mapStacks.set(s.pseudo.trim().toLowerCase(), s);
     }
 
-    const liste: JoueurClassement[] = (profilsData ?? []).map((p) => {
-      const pseudo = (p.pseudo || p.prenom || "Membre").trim();
-      const stackMatch =
-        mapStacks.get(String(p.id)) || mapStacks.get(pseudo.toLowerCase());
-      return {
-        id: String(p.id),
-        pseudo,
-        points: Number(p.points_general) || 0,
-        jetonsGachette: stackMatch ? stackMatch.jetonsRestants : CAPITAL_INITIAL_GACHETTE,
-        manchesGachette: 0,
-      };
-    });
+    const liste: JoueurClassement[] = [];
+    const vus = new Set<string>();
 
-    // Ajoute les joueurs présents dans gachette_stacks qui n'auraient pas encore de match exact
-    for (const s of stacksData) {
-      const existe = liste.some(
-        (j) => j.id === s.joueurId || j.pseudo.toLowerCase() === s.pseudo.trim().toLowerCase(),
-      );
-      if (!existe) {
-        liste.push({
-          id: s.joueurId,
-          pseudo: s.pseudo.trim(),
-          points: 0,
-          jetonsGachette: s.jetonsRestants,
-          manchesGachette: 0,
-        });
-      }
+    for (const p of profilsRows) {
+      const id = String(p.id);
+      const pseudo = String(p.pseudo || p.prenom || p.email?.split("@")[0] || "Membre").trim();
+      const cle = pseudo.toLowerCase();
+      vus.add(id);
+      vus.add(cle);
+
+      const stackMatch = mapStacks.get(id) || mapStacks.get(cle);
+      const raw = p as Record<string, unknown>;
+
+      liste.push({
+        id,
+        pseudo,
+        pointsGeneral: Number(raw.points_general ?? raw.points ?? 0) || 0,
+        pointsSept: Number(raw.points_sept ?? 0) || 0,
+        pointsOct: Number(raw.points_oct ?? 0) || 0,
+        pointsNov: Number(raw.points_nov ?? 0) || 0,
+        pointsDec: Number(raw.points_dec ?? 0) || 0,
+        jetonsGachette: stackMatch ? stackMatch.jetonsRestants : CAPITAL_INITIAL_GACHETTE,
+      });
     }
 
-    // Stocke les points par période dans l'état via data attributes simples ou ref local
+    // Ajoute les joueurs Excel / gachette_stacks absents de profils pour garder la liste complète
+    for (const s of [...stacksData, ...STACKS_EXCEL_GACHETTE.map((x, i) => ({
+      joueurId: `excel-${i + 1}`,
+      pseudo: x.pseudo,
+      jetonsRestants: x.jetons,
+    }))]) {
+      const cle = s.pseudo.trim().toLowerCase();
+      if (vus.has(String(s.joueurId)) || vus.has(cle)) continue;
+      vus.add(String(s.joueurId));
+      vus.add(cle);
+      liste.push({
+        id: String(s.joueurId),
+        pseudo: s.pseudo.trim(),
+        pointsGeneral: 0,
+        pointsSept: 0,
+        pointsOct: 0,
+        pointsNov: 0,
+        pointsDec: 0,
+        jetonsGachette: s.jetonsRestants,
+      });
+    }
+
     setStacksDb(stacksData);
-    setJoueurs(
-      liste.map((j) => {
-        const raw = (profilsData ?? []).find((p) => String(p.id) === j.id);
-        const bonusJeudi =
-          periode === moisSoireeJeudi ? Number(pointsSoireeJeudi[j.pseudo] || 0) : 0;
-        const ptsBase =
-          periode === "general"
-            ? Number(raw?.points_general) || 0
-            : periode === "sept"
-            ? Number(raw?.points_sept) || 0
-            : periode === "oct"
-            ? Number(raw?.points_oct) || 0
-            : periode === "nov"
-            ? Number(raw?.points_nov) || 0
-            : Number(raw?.points_dec) || 0;
-        return { ...j, points: ptsBase + bonusJeudi };
-      }),
-    );
+    setJoueurs(liste);
     if (!cibleId && liste[0]) setCibleId(liste[0].id);
     setChargement(false);
   };
@@ -118,7 +122,22 @@ export function TopTab({
   useEffect(() => {
     chargerDonnees();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [periode, moisSoireeJeudi]);
+  }, [modeVue]);
+
+  const pointsDeLaPeriode = (j: JoueurClassement) => {
+    const base =
+      periode === "general"
+        ? j.pointsGeneral
+        : periode === "sept"
+        ? j.pointsSept
+        : periode === "oct"
+        ? j.pointsOct
+        : periode === "nov"
+        ? j.pointsNov
+        : j.pointsDec;
+    const bonusJeudi = periode === moisSoireeJeudi ? Number(pointsSoireeJeudi[j.pseudo] || 0) : 0;
+    return base + bonusJeudi;
+  };
 
   const classementTrie = useMemo(() => {
     if (modeVue === "gachette") {
@@ -126,13 +145,20 @@ export function TopTab({
         (a, b) => b.jetonsGachette - a.jetonsGachette || a.pseudo.localeCompare(b.pseudo),
       );
     }
-    return [...joueurs].sort((a, b) => b.points - a.points || a.pseudo.localeCompare(b.pseudo));
-  }, [joueurs, modeVue]);
+    return [...joueurs].sort(
+      (a, b) => pointsDeLaPeriode(b) - pointsDeLaPeriode(a) || a.pseudo.localeCompare(b.pseudo),
+    );
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [joueurs, modeVue, periode, pointsSoireeJeudi, moisSoireeJeudi]);
 
   const appliquerPoints = async () => {
     if (!isBureau || !cibleId) return;
     const joueur = joueurs.find((j) => j.id === cibleId);
-    if (!joueur) return;
+    if (!joueur || joueur.id.startsWith("excel-")) {
+      setMessage("Sélectionne un membre présent dans Supabase.");
+      return;
+    }
+
     const delta = Number(deltaPoints) || 0;
     const colonne =
       periode === "general"
@@ -144,7 +170,7 @@ export function TopTab({
         : periode === "nov"
         ? "points_nov"
         : "points_dec";
-    const nouveauTotal = Math.max(0, joueur.points + delta);
+    const nouveauTotal = Math.max(0, pointsDeLaPeriode(joueur) + delta);
 
     const { error } = await supabase
       .from("profils")
@@ -165,12 +191,12 @@ export function TopTab({
       <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-sky-200/35 bg-[#103D78]/90 p-3">
         <div>
           <h2 className="text-sm font-extrabold text-amber-200">
-            {modeVue === "gachette" ? "Classement La Gachette" : "Classement Championnat"}
+            {modeVue === "gachette" ? "Classement La Gachette" : "Classement Championnat (Jeudi)"}
           </h2>
           <p className="text-[11px] text-sky-200">
             {modeVue === "gachette"
-              ? `${stacksDb.length} stack(s) synchronisé(s) • base Excel 20 000`
-              : "Points cumulés du club"}
+              ? `${classementTrie.length} joueur(s) • ${stacksDb.length} entrée(s) base`
+              : `${classementTrie.length} joueur(s) classé(s)`}
           </p>
         </div>
 
@@ -257,7 +283,7 @@ export function TopTab({
               <span className="font-black text-emerald-300">
                 {modeVue === "gachette"
                   ? `${j.jetonsGachette.toLocaleString("fr-FR")} jetons`
-                  : `${j.points} pts`}
+                  : `${pointsDeLaPeriode(j)} pts`}
               </span>
             </div>
           ))
