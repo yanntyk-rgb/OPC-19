@@ -269,7 +269,7 @@ const TEXTES_EPREUVES: Record<Exclude<FiltreAgenda, "tous">, { titre: string; te
   gachette: {
     titre: "Déroulement — La Gachette (Cave max 5 000 / jeudi — Capital 20 000)",
     texte:
-      "Capital saisonnier de 20 000 jetons : chaque jeudi, tu peux engager 5 000 jetons maximum (ou le reste exact de ton stack si tu as moins de 5 000). Si tu es à 0 jeton, l'inscription est bloquée.",
+      "Capital saisonnier de 20 000 jetons : chaque jeudi, 5 000 jetons maximum (ou le reste exact de ton stack) sont déduits dès l'inscription. À ta sortie, saisis tes jetons restants (ou 0) : ils sont ajoutés à ton stack total.",
   },
   interclub: {
     titre: "Sous-dossier Interclub — Pré-inscriptions",
@@ -815,6 +815,9 @@ export default function App() {
   const [sousTop, setSousTop] = useState<SousTop>("championnat");
   const [resultatsInterclub, setResultatsInterclub] = useState<ResultatInterclub[]>([]);
   const [stacksGachette, setStacksGachette] = useState<StackGachette[]>([]);
+  const [cavesSessionGachette, setCavesSessionGachette] = useState<Record<string, number>>(() =>
+    lireStockage<Record<string, number>>("opc-gachette-cave-session-v1", {}),
+  );
 
   const [evenements, setEvenements] = useState<Evenement[]>(() =>
     lireStockage("opc-evenements-v2", EVENEMENTS_INIT),
@@ -860,7 +863,7 @@ export default function App() {
     lireStockage("opc-jeudi-live-v1", []),
   );
   const [gachetteSortieOuverte, setGachetteSortieOuverte] = useState(false);
-  const [stackSortieInput, setStackSortieInput] = useState(String(CAVE_JEUDI_GACHETTE));
+  const [stackSortieInput, setStackSortieInput] = useState("0");
 
   const [form, setForm] = useState({
     nom: "",
@@ -887,6 +890,11 @@ export default function App() {
   useEffect(
     () => localStorage.setItem("opc-commande-boutique-v1", JSON.stringify(lignesCommande)),
     [lignesCommande],
+  );
+  useEffect(
+    () =>
+      localStorage.setItem("opc-gachette-cave-session-v1", JSON.stringify(cavesSessionGachette)),
+    [cavesSessionGachette],
   );
 
   const notifier = useCallback((texte: string) => {
@@ -1750,9 +1758,49 @@ export default function App() {
     if (!res.ok && res.message) {
       notifier(`Synchro agenda impossible : ${res.message}`);
     } else if (estEvenementGachette(ev)) {
-      notifier(
-        `Inscrit à La Gachette avec une cave de ${caveAutoriseeGachette.toLocaleString("fr-FR")} jetons.`,
+      const caveEngagee = caveAutoriseeGachette;
+      const stackApresCave = Math.max(0, stackGachetteActuel - caveEngagee);
+      const cleSession = `${ev.id}:${profilAuth.id}`;
+
+      setCavesSessionGachette((prev) => ({ ...prev, [cleSession]: caveEngagee }));
+      setStacksGachette((prev) => {
+        const existe = prev.some(
+          (s) =>
+            s.joueurId === profilAuth.id ||
+            s.pseudo.trim().toLowerCase() === pseudoAffiche.toLowerCase(),
+        );
+        if (existe) {
+          return prev.map((s) =>
+            s.joueurId === profilAuth.id ||
+            s.pseudo.trim().toLowerCase() === pseudoAffiche.toLowerCase()
+              ? { ...s, jetonsRestants: stackApresCave }
+              : s,
+          );
+        }
+        return [
+          ...prev,
+          {
+            joueurId: profilAuth.id,
+            pseudo: pseudoAffiche,
+            jetonsRestants: stackApresCave,
+          },
+        ];
+      });
+
+      const resStack = await enregistrerStackGachetteDb(
+        profilAuth.id,
+        pseudoAffiche,
+        stackApresCave,
       );
+      if (!resStack.ok && resStack.message) {
+        notifier(`Déduction cave non sauvegardée : ${resStack.message}`);
+      } else {
+        const stacks = await chargerStacksGachetteDb();
+        setStacksGachette(stacks);
+        notifier(
+          `Inscrit à La Gachette (-${caveEngagee.toLocaleString("fr-FR")} jetons). Stack restant : ${stackApresCave.toLocaleString("fr-FR")}.`,
+        );
+      }
     } else {
       notifier(estPreinscription ? "Pré-inscription enregistrée." : "Inscription enregistrée.");
     }
@@ -1810,9 +1858,10 @@ export default function App() {
   const enregistrerSortieGachette = async (evId: string) => {
     if (!aAccesClub || !profilAuth) return;
     const stackVal = Math.max(0, Number(stackSortieInput) || 0);
-    const caveEngagee = caveAutoriseeGachette;
+    const cleSession = `${evId}:${profilAuth.id}`;
+    const caveEngagee = cavesSessionGachette[cleSession] ?? CAVE_JEUDI_GACHETTE;
     const deltaJetons = stackVal - caveEngagee;
-    const nouveauStackTotal = Math.max(0, stackGachetteActuel - caveEngagee + stackVal);
+    const nouveauStackTotal = Math.max(0, stackGachetteActuel + stackVal);
 
     setEvenements((prev) =>
       prev.map((ev) =>
@@ -1833,6 +1882,11 @@ export default function App() {
           updated_at: new Date().toISOString(),
         },
       ];
+    });
+    setCavesSessionGachette((prev) => {
+      const copie = { ...prev };
+      delete copie[cleSession];
+      return copie;
     });
     setGachetteSortieOuverte(false);
 
@@ -1859,7 +1913,7 @@ export default function App() {
 
     await chargerAgendaDb();
     notifier(
-      `Sortie enregistrée : ${stackVal.toLocaleString("fr-FR")} (${formaterDeltaJetons(deltaJetons)}). Nouveau total : ${nouveauStackTotal.toLocaleString("fr-FR")}.`,
+      `Sortie enregistrée : +${stackVal.toLocaleString("fr-FR")} ajoutés (${formaterDeltaJetons(deltaJetons)} vs cave). Nouveau total : ${nouveauStackTotal.toLocaleString("fr-FR")}.`,
     );
   };
 
@@ -2382,7 +2436,9 @@ export default function App() {
                 const estSousDossierValidation =
                   ev.type === "interclub" || ev.type === "main_event";
                 const stackApercu = Math.max(0, Number(stackSortieInput) || 0);
-                const deltaApercu = stackApercu - caveAutoriseeGachette;
+                const caveSessionEv =
+                  cavesSessionGachette[`${ev.id}:${acteurId}`] ?? CAVE_JEUDI_GACHETTE;
+                const deltaApercu = stackApercu - caveSessionEv;
 
                 const preinscritsEv = inscriptionsAgendaDb.filter(
                   (r) => r.evenement_id === ev.id && r.statut === "preinscrit",
@@ -2454,7 +2510,7 @@ export default function App() {
                               <button
                                 type="button"
                                 onClick={() => {
-                                  setStackSortieInput(String(caveAutoriseeGachette));
+                                  setStackSortieInput("0");
                                   setGachetteSortieOuverte((v) => !v);
                                 }}
                                 className="rounded-xl border border-amber-100/60 bg-gradient-to-b from-[#FDE073] to-[#D49B1A] px-3 py-1.5 text-xs font-bold text-slate-950 shadow-md transition active:scale-[0.98]"
@@ -2570,8 +2626,8 @@ export default function App() {
                     {estGachette && gachetteSortieOuverte && estInscrit && (
                       <div className="space-y-2 rounded-xl border border-amber-300/45 bg-[#082144]/95 p-3 text-xs shadow-inner">
                         <p className="font-bold text-amber-200">
-                          Sortie La Gachette — Cave engagée :{" "}
-                          {caveAutoriseeGachette.toLocaleString("fr-FR")} jetons
+                          Sortie La Gachette — Cave déjà déduite :{" "}
+                          {caveSessionEv.toLocaleString("fr-FR")} jetons
                         </p>
                         <div className="flex gap-2">
                           <input
@@ -2581,7 +2637,7 @@ export default function App() {
                             value={stackSortieInput}
                             onChange={(e) => setStackSortieInput(e.target.value)}
                             className="flex-1 rounded-lg border border-sky-300/30 bg-[#0F3A73] px-3 py-2 text-sm text-white"
-                            placeholder="Stack fin de partie (ex. 0, 2500, 8000)"
+                            placeholder="0"
                           />
                           <button
                             type="button"
@@ -2592,10 +2648,15 @@ export default function App() {
                           </button>
                         </div>
                         <p className="text-[11px] text-sky-200">
-                          Variation du soir :{" "}
+                          Ajout au stack restant :{" "}
+                          <strong className="text-white">
+                            +{stackApercu.toLocaleString("fr-FR")} jetons
+                          </strong>{" "}
+                          (bilan soirée :{" "}
                           <strong className={deltaApercu < 0 ? "text-rose-300" : "text-emerald-300"}>
-                            {formaterDeltaJetons(deltaApercu)} jetons
+                            {formaterDeltaJetons(deltaApercu)}
                           </strong>
+                          )
                         </p>
                       </div>
                     )}
