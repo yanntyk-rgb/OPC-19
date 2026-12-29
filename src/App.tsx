@@ -18,7 +18,7 @@ import {
   type Sexe,
   type StatutAdherent,
 } from "./data/clubData";
-import { supabase, type ProfilAuth } from "./lib/supabase";
+import { supabase, type ProfilAuth, type RoleCompte } from "./lib/supabase";
 import { AuthModal } from "./components/AuthModal";
 import { TopTab } from "./components/TopTab";
 import { TopInterclubTab, type JoueurClubOption } from "./components/TopInterclubTab";
@@ -137,12 +137,13 @@ interface AlertesPersistantes {
 }
 
 interface ProfilSupabase extends ProfilBureauItem {
-  role: "admin" | "bureau" | "membre";
+  role: RoleCompte;
   statut: StatutEtenduBureau;
   motif_radiation?: string | null;
+  archive_classement?: boolean;
 }
 
-const VERSION_ASSETS = "2026-12-28-3";
+const VERSION_ASSETS = "2026-12-29-1";
 const CAVE_JEUDI_GACHETTE = CAVE_MAX_GACHETTE;
 const CAPITAL_SAISON_GACHETTE = CAPITAL_INITIAL_GACHETTE;
 
@@ -326,7 +327,13 @@ const FOND_PAR_ONGLET: Record<Onglet, string> = {
 };
 
 const PROFIL_SELECT =
-  "id, email, role, statut, sanction, asso_connect_ok, photo_url, prenom, nom, pseudo, telephone, age, sexe, motif_radiation";
+  "id, email, role, statut, sanction, asso_connect_ok, photo_url, prenom, nom, pseudo, telephone, age, sexe, motif_radiation, archive_classement";
+
+function normaliserRole(role: unknown): RoleCompte {
+  if (role === "admin") return "admin";
+  if (role === "bureau") return "bureau";
+  return "membre";
+}
 
 function formaterDeltaJetons(delta: number): string {
   const signe = delta > 0 ? "+" : delta < 0 ? "-" : "";
@@ -892,8 +899,7 @@ export default function App() {
     [lignesCommande],
   );
   useEffect(
-    () =>
-      localStorage.setItem("opc-gachette-cave-session-v1", JSON.stringify(cavesSessionGachette)),
+    () => localStorage.setItem("opc-gachette-cave-session-v1", JSON.stringify(cavesSessionGachette)),
     [cavesSessionGachette],
   );
 
@@ -917,16 +923,10 @@ export default function App() {
       .order("pseudo", { ascending: true });
 
     if (!error && Array.isArray(data)) {
-      const liste = data.map((row) => ({
+      const liste: ProfilSupabase[] = data.map((row) => ({
         id: row.id,
         email: row.email ?? null,
-        role: (
-  row.role === "admin"
-    ? "admin"
-    : row.role === "bureau"
-    ? "bureau"
-    : "membre"
-) as "admin" | "bureau" | "membre",
+        role: normaliserRole(row.role),
         statut: ((row.statut as StatutEtenduBureau) || "en_attente") as StatutEtenduBureau,
         sanction: (row.sanction as NiveauSanction) || "aucun",
         asso_connect_ok: Boolean(row.asso_connect_ok),
@@ -938,9 +938,10 @@ export default function App() {
         age: typeof row.age === "number" ? row.age : null,
         sexe: row.sexe ?? null,
         motif_radiation: row.motif_radiation ?? null,
+        archive_classement: Boolean(row.archive_classement),
       }));
       setProfilsBureau(liste);
-      const nbAttente = liste.filter((p) => p.statut === "en_attente").length;
+      const nbAttente = liste.filter((p) => p.statut === "en_attente" && !p.archive_classement).length;
       setAlertesPersistantes((prev) => ({
         ...prev,
         bureau: ongletRef.current === "bureau" ? 0 : Math.max(prev.bureau, nbAttente),
@@ -960,14 +961,11 @@ export default function App() {
 
       if (!actif) return;
 
-     const roleFinal: "admin" | "bureau" | "membre" =
-  data?.role === "admin"
-    ? "admin"
-    : data?.role === "bureau"
-    ? "bureau"
-    : "membre";
+      const roleFinal: RoleCompte = normaliserRole(data?.role);
       const statutFinal: StatutEtenduBureau =
-        roleFinal === "bureau" ? "actif" : (data?.statut as StatutEtenduBureau) || "en_attente";
+        roleFinal === "admin" || roleFinal === "bureau"
+          ? "actif"
+          : ((data?.statut as StatutEtenduBureau) || "en_attente");
 
       setProfilAuth({ id: userId, email: data?.email ?? email, role: roleFinal });
 
@@ -986,6 +984,7 @@ export default function App() {
         age: typeof data?.age === "number" ? data.age : null,
         sexe: data?.sexe ?? null,
         motif_radiation: data?.motif_radiation ?? null,
+        archive_classement: Boolean(data?.archive_classement),
       };
 
       setProfilDb(p);
@@ -998,7 +997,9 @@ export default function App() {
         sexe: (p.sexe as Sexe) || "Homme",
       });
 
-      if (roleFinal === "bureau") await chargerListeBureau();
+      if (roleFinal === "admin" || roleFinal === "bureau") {
+        await chargerListeBureau();
+      }
       setVerificationSession(false);
     };
 
@@ -1021,7 +1022,7 @@ export default function App() {
         setVerificationSession(false);
         return;
       }
-  
+      chargerProfil(user.id, user.email ?? null);
     });
 
     return () => {
@@ -1029,11 +1030,23 @@ export default function App() {
       listener.subscription.unsubscribe();
     };
   }, [chargerListeBureau]);
-  
-const dateJeudiActif = prochainJeudiIsoParis();
-const estConnecte = Boolean(profilAuth);
-const estAdmin = profilAuth?.role === "admin";
-const estBureau = profilAuth?.role === "bureau" || estAdmin;
+
+  // Constantes de rôle et d'accès (hors useEffect, déclarées une seule fois)
+  const dateJeudiActif = prochainJeudiIsoParis();
+  const estConnecte = Boolean(profilAuth);
+  const estAdmin = profilAuth?.role === "admin";
+  const estBureau = profilAuth?.role === "bureau" || estAdmin;
+  const statutReel: StatutEtenduBureau = profilDb?.statut ?? "en_attente";
+  const estRadieCompte =
+    !estBureau &&
+    (statutReel === "radie" ||
+      Boolean(profilDb?.archive_classement) ||
+      profilDb?.sanction === "exclusion_definitive");
+  const estValideParBureau =
+    !estRadieCompte &&
+    (estBureau ||
+      statutReel === "actif" ||
+      (statutReel as StatutAdherent) === "membre_honneur");
   const aAccesClub = estConnecte && estValideParBureau && modeSession !== "inscription";
 
   const debutDecompteJeudiTs = useMemo(() => heureJeudiParisMs(dateJeudiActif, 12, 0), [dateJeudiActif]);
@@ -1243,11 +1256,13 @@ const estBureau = profilAuth?.role === "bureau" || estAdmin;
 
   const joueursClubOptions = useMemo<JoueurClubOption[]>(() => {
     if (profilsBureau.length > 0) {
-      return profilsBureau.map((p) => ({
-        id: p.id,
-        pseudo: (p.pseudo || p.prenom || p.email?.split("@")[0] || "Membre").trim(),
-        identite: [p.prenom, p.nom].filter(Boolean).join(" ") || undefined,
-      }));
+      return profilsBureau
+        .filter((p) => !p.archive_classement)
+        .map((p) => ({
+          id: p.id,
+          pseudo: (p.pseudo || p.prenom || p.email?.split("@")[0] || "Membre").trim(),
+          identite: [p.prenom, p.nom].filter(Boolean).join(" ") || undefined,
+        }));
     }
     return acteurId ? [{ id: acteurId, pseudo: pseudoAffiche }] : [];
   }, [profilsBureau, acteurId, pseudoAffiche]);
@@ -1501,6 +1516,7 @@ const estBureau = profilAuth?.role === "bureau" || estAdmin;
       photo_url: form.photoUrl || null,
       asso_connect_ok: form.assoConnectOk,
       statut: "en_attente" as StatutEtenduBureau,
+      archive_classement: false,
     };
     const { error } = await supabase.from("profils").update(payload).eq("id", profilAuth.id);
     setSauvegardeEnCours(false);
@@ -1944,9 +1960,11 @@ const estBureau = profilAuth?.role === "bureau" || estAdmin;
     notifier("Joueur réintégré.");
   };
 
-  const demandesEnAttente = profilsBureau.filter((p) => p.statut === "en_attente");
+  const demandesEnAttente = profilsBureau.filter(
+    (p) => p.statut === "en_attente" && !p.archive_classement,
+  );
   const membresSaison2026 = profilsBureau.filter((p) => {
-    if (p.statut === "en_attente") return false;
+    if (p.statut === "en_attente" || p.archive_classement) return false;
     const q = rechercheMembre.trim().toLowerCase();
     if (!q) return true;
     return [p.pseudo, p.prenom, p.nom, p.email].some((v) => (v ?? "").toLowerCase().includes(q));
@@ -2090,12 +2108,14 @@ const estBureau = profilAuth?.role === "bureau" || estAdmin;
               <>
                 <span
                   className={`rounded-full border px-3 py-1 text-xs font-semibold shadow-inner ${
-                    estBureau
+                    estAdmin
+                      ? "border-rose-300/70 bg-gradient-to-b from-rose-400/35 to-rose-700/30 text-rose-100"
+                      : estBureau
                       ? "border-amber-300/60 bg-gradient-to-b from-amber-300/30 to-amber-500/20 text-amber-100"
                       : "border-sky-200/40 bg-sky-400/20 text-sky-100"
                   }`}
                 >
-                  {estBureau ? "Bureau" : "Membre"}
+                  {estAdmin ? "Admin" : estBureau ? "Bureau" : "Membre"}
                 </span>
                 <button
                   type="button"
