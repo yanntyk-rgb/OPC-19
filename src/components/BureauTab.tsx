@@ -88,6 +88,7 @@ export function BureauTab({
   onCopierLien,
 }: BureauTabProps) {
   const [afficherApercuStatuts, setAfficherApercuStatuts] = useState(false);
+  const [afficherApercuReglement, setAfficherApercuReglement] = useState(false);
 
   return (
     <section className="space-y-4">
@@ -481,6 +482,40 @@ export function BureauTab({
           )}
         </section>
       )}
+      <div className="flex flex-wrap items-center justify-between gap-2 border-t border-sky-300/25 pt-3">
+            <div>
+              <h2 className="text-sm font-extrabold text-amber-200">
+                📄 Règlement intérieur (PDF lecture seule)
+              </h2>
+              <p className="text-[11px] text-sky-200">
+                OPC Larche La Feuillade — Articles 1 à 6 (approuvé par le CA).
+              </p>
+            </div>
+            <div className="flex gap-2">
+              <button
+                type="button"
+                onClick={() => setAfficherApercuReglement((v) => !v)}
+                className="rounded-lg border border-sky-200/35 bg-gradient-to-b from-[#1F5EB0] to-[#134280] px-3 py-1.5 font-bold text-white shadow"
+              >
+                {afficherApercuReglement ? "Masquer" : "Aperçu"}
+              </button>
+              <a
+                href="/OPC_reglement_interieur.pdf"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="rounded-lg border border-amber-100/60 bg-gradient-to-b from-[#FDE073] to-[#D49B1A] px-3 py-1.5 font-extrabold text-slate-950 shadow"
+              >
+                Ouvrir PDF
+              </a>
+            </div>
+          </div>
+          {afficherApercuReglement && (
+            <iframe
+              src="/OPC_reglement_interieur.pdf"
+              title="Règlement intérieur OPC Larche La Feuillade"
+              className="h-[380px] w-full rounded-xl border border-sky-300/35 bg-white"
+            />
+          )}
 
       {/* Pied de page : Infos statuts */}
       <div className="space-y-1 rounded-2xl border border-slate-700/60 bg-[#0B121A]/80 p-4 text-xs text-slate-300 backdrop-blur-md">
