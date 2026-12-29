@@ -37,6 +37,8 @@ export interface FormMembreBureau {
 }
 
 interface BureauTabProps {
+  estAdmin?: boolean;
+onChangerRole?: (id: string, role: "admin" | "bureau" | "membre") => void;
   demandesEnAttente: ProfilBureauItem[];
   membresSaison2026: ProfilBureauItem[];
   sousBureau: SousBureau;
