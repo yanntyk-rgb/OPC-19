@@ -141,7 +141,7 @@ interface ProfilSupabase extends ProfilBureauItem {
   motif_radiation?: string | null;
 }
 
-const VERSION_ASSETS = "2026-12-29-1";
+const VERSION_ASSETS = "2026-12-29-2";
 const CAVE_JEUDI_GACHETTE = CAVE_MAX_GACHETTE;
 const CAPITAL_SAISON_GACHETTE = CAPITAL_INITIAL_GACHETTE;
 
@@ -152,6 +152,8 @@ const LIENS_CLUB = {
     "https://officiel-poker-club-19.assoconnect.com/collect/description/741212-e-adhesion-saison-2026-2027-club-opc-poker",
   statutsPdf: "/statuts-opc.pdf",
   reglementPdf: "/OPC_reglement_interieur.pdf",
+  guideMembresPdf: "/guide_membres_opc19.pdf",
+  annexeBureauPdf: "/annexe_bureau_opc19.pdf",
   espritImg: "/esprit-club.png",
   boutiqueImg: "/boutique-opc.png",
   programmeImg: "/programme-opc.png",
@@ -1054,7 +1056,6 @@ export default function App() {
     };
   }, [chargerListeBureau]);
 
-  // Constantes de rôle et d'accès (hors useEffect, déclarées une seule fois)
   const estConnecte = Boolean(profilAuth);
   const estAdmin = profilAuth?.role === "admin";
   const estBureau = profilAuth?.role === "bureau" || estAdmin;
@@ -1652,7 +1653,7 @@ export default function App() {
     notifier(`${nomAffiche} supprimé intégralement.`);
   };
 
-const reinitialiserSaison = async (inclureBureau: boolean) => {
+  const reinitialiserSaison = async (inclureBureau: boolean) => {
     if (!estAdmin) return;
     await Promise.all([
       supabase.from("jeudi_live_joueurs").delete().neq("id", "00000000-0000-0000-0000-000000000000"),
@@ -3177,6 +3178,26 @@ const reinitialiserSaison = async (inclureBureau: boolean) => {
                       Ouvrir le PDF →
                     </a>
                   </div>
+
+                  <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-emerald-300/40 bg-emerald-500/15 p-3">
+                    <div>
+                      <p className="text-sm font-extrabold text-emerald-200">
+                        Guide pratique de l’application (Membres)
+                      </p>
+                      <p className="text-[11px] text-sky-100">
+                        Notice simple et ludique pour utiliser toutes les fonctions d’OPC 19.
+                      </p>
+                    </div>
+                    <a
+                      href={LIENS_CLUB.guideMembresPdf}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="rounded-xl bg-emerald-400 px-3 py-2 text-xs font-extrabold text-slate-950 hover:bg-emerald-300"
+                    >
+                      Ouvrir le guide →
+                    </a>
+                  </div>
+
                   <iframe
                     src={LIENS_CLUB.reglementPdf}
                     title="Règlement intérieur OPC 19"
