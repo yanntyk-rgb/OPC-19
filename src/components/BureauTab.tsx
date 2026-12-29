@@ -14,7 +14,7 @@ export type StatutEtenduBureau =
 export interface ProfilBureauItem {
   id: string;
   email: string | null;
-  role: "bureau" | "membre";
+  role: "admin" | "bureau" | "membre";
   statut: StatutEtenduBureau;
   sanction: NiveauSanction;
   asso_connect_ok: boolean;
