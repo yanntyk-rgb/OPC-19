@@ -769,7 +769,6 @@ export default function App() {
 
   const [sousBureauVue, setSousBureauVue] = useState<SousBureauVue>("membres");
   const [sousBureau, setSousBureau] = useState<SousBureau>("en_attente");
-  const [afficherStatutsBureau, setAfficherStatutsBureau] = useState(false);
   const [rechercheMembre, setRechercheMembre] = useState("");
   const [membreSelectionneId, setMembreSelectionneId] = useState<string | null>(null);
   const [editionMembreBureau, setEditionMembreBureau] = useState(false);
@@ -3319,70 +3318,31 @@ export default function App() {
               {sousBureauVue === "sanctions" ? (
                 <BureauSanctionsTab acteurPseudo={pseudoAffiche} />
               ) : (
-                <>
-                  <BureauTab
-                    demandesEnAttente={demandesEnAttente}
-                    membresSaison2026={membresSaison2026}
-                    sousBureau={sousBureau}
-                    onChangeSousBureau={setSousBureau}
-                    rechercheMembre={rechercheMembre}
-                    onChangeRechercheMembre={setRechercheMembre}
-                    evenements={evenements}
-                    tournoiCibleBureau={tournoiCibleBureau}
-                    onChangeTournoiCible={setTournoiCibleBureau}
-                    membreSelectionneId={membreSelectionneId}
-                    onToggleFicheMembre={ouvrirFicheMembreBureau}
-                    editionMembreBureau={editionMembreBureau}
-                    onSetEditionMembreBureau={setEditionMembreBureau}
-                    formMembreBureau={formMembreBureau}
-                    onChangeFormMembreBureau={setFormMembreBureau}
-                    onEnregistrerMembre={enregistrerMembreBureau}
-                    onSupprimerMembre={supprimerMembreBureau}
-                    onChangerStatut={changerStatutSupabase}
-                    onToggleAssoConnect={toggleAssoConnectSupabase}
-                    onSanctionProgressive={sanctionProgressiveSupabase}
-                    onIntegrerTournoi={integrerMembreTournoi}
-                    onActualiser={chargerListeBureau}
-                    onCopierLien={copierLienInscription}
-                  />
-
-                  <section className="space-y-2.5 rounded-2xl border border-amber-300/45 bg-gradient-to-b from-[#134485]/94 to-[#0B2954]/94 p-4 text-xs text-sky-50 shadow-[0_18px_36px_-10px_rgba(2,12,30,0.85)] ring-1 ring-inset ring-white/15 backdrop-blur-md">
-                    <div className="flex items-center justify-between gap-2">
-                      <div>
-                        <h2 className="text-sm font-extrabold text-amber-200">
-                          🔒 Statuts officiels (PDF lecture seule)
-                        </h2>
-                        <p className="text-[11px] text-sky-200">
-                          Gestion simplifiée : fichier figé en lecture seule côté Bureau.
-                        </p>
-                      </div>
-                      <div className="flex gap-2">
-                        <button
-                          type="button"
-                          onClick={() => setAfficherStatutsBureau((v) => !v)}
-                          className="rounded-lg border border-sky-200/35 bg-gradient-to-b from-[#1F5EB0] to-[#134280] px-3 py-1.5 font-bold text-white shadow"
-                        >
-                          {afficherStatutsBureau ? "Masquer" : "Aperçu"}
-                        </button>
-                        <a
-                          href={LIENS_CLUB.statutsPdf}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          className="rounded-lg border border-amber-100/60 bg-gradient-to-b from-[#FDE073] to-[#D49B1A] px-3 py-1.5 font-extrabold text-slate-950 shadow"
-                        >
-                          Ouvrir PDF
-                        </a>
-                      </div>
-                    </div>
-                    {afficherStatutsBureau && (
-                      <iframe
-                        src={LIENS_CLUB.statutsPdf}
-                        title="Statuts OPC 19 (lecture seule)"
-                        className="h-[380px] w-full rounded-xl border border-sky-300/35 bg-white"
-                      />
-                    )}
-                  </section>
-                </>
+                <BureauTab
+                  demandesEnAttente={demandesEnAttente}
+                  membresSaison2026={membresSaison2026}
+                  sousBureau={sousBureau}
+                  onChangeSousBureau={setSousBureau}
+                  rechercheMembre={rechercheMembre}
+                  onChangeRechercheMembre={setRechercheMembre}
+                  evenements={evenements}
+                  tournoiCibleBureau={tournoiCibleBureau}
+                  onChangeTournoiCible={setTournoiCibleBureau}
+                  membreSelectionneId={membreSelectionneId}
+                  onToggleFicheMembre={ouvrirFicheMembreBureau}
+                  editionMembreBureau={editionMembreBureau}
+                  onSetEditionMembreBureau={setEditionMembreBureau}
+                  formMembreBureau={formMembreBureau}
+                  onChangeFormMembreBureau={setFormMembreBureau}
+                  onEnregistrerMembre={enregistrerMembreBureau}
+                  onSupprimerMembre={supprimerMembreBureau}
+                  onChangerStatut={changerStatutSupabase}
+                  onToggleAssoConnect={toggleAssoConnectSupabase}
+                  onSanctionProgressive={sanctionProgressiveSupabase}
+                  onIntegrerTournoi={integrerMembreTournoi}
+                  onActualiser={chargerListeBureau}
+                  onCopierLien={copierLienInscription}
+                />
               )}
             </div>
           )}
