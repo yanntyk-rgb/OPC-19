@@ -1034,15 +1034,6 @@ const dateJeudiActif = prochainJeudiIsoParis();
 const estConnecte = Boolean(profilAuth);
 const estAdmin = profilAuth?.role === "admin";
 const estBureau = profilAuth?.role === "bureau" || estAdmin;
-
-  const estAdmin = profilAuth?.role === "admin";
-const estBureau = profilAuth?.role === "bureau" || estAdmin;
-  const statutReel: StatutEtenduBureau = profilDb?.statut ?? "en_attente";
-  const estRadieCompte =
-    !estBureau && (statutReel === "radie" || profilDb?.sanction === "exclusion_definitive");
-  const estValideParBureau =
-    !estRadieCompte &&
-    (estBureau || statutReel === "actif" || (statutReel as StatutAdherent) === "membre_honneur");
   const aAccesClub = estConnecte && estValideParBureau && modeSession !== "inscription";
 
   const debutDecompteJeudiTs = useMemo(() => heureJeudiParisMs(dateJeudiActif, 12, 0), [dateJeudiActif]);
