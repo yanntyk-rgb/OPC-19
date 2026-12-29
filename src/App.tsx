@@ -137,7 +137,7 @@ interface AlertesPersistantes {
 }
 
 interface ProfilSupabase extends ProfilBureauItem {
-  role: "bureau" | "membre";
+  role: "admin" | "bureau" | "membre";
   statut: StatutEtenduBureau;
   motif_radiation?: string | null;
 }
@@ -920,7 +920,13 @@ export default function App() {
       const liste = data.map((row) => ({
         id: row.id,
         email: row.email ?? null,
-        role: (row.role === "bureau" ? "bureau" : "membre") as "bureau" | "membre",
+        role: (
+  row.role === "admin"
+    ? "admin"
+    : row.role === "bureau"
+    ? "bureau"
+    : "membre"
+) as "admin" | "bureau" | "membre",
         statut: ((row.statut as StatutEtenduBureau) || "en_attente") as StatutEtenduBureau,
         sanction: (row.sanction as NiveauSanction) || "aucun",
         asso_connect_ok: Boolean(row.asso_connect_ok),
@@ -954,7 +960,12 @@ export default function App() {
 
       if (!actif) return;
 
-      const roleFinal: "bureau" | "membre" = data?.role === "bureau" ? "bureau" : "membre";
+     const roleFinal: "admin" | "bureau" | "membre" =
+  data?.role === "admin"
+    ? "admin"
+    : data?.role === "bureau"
+    ? "bureau"
+    : "membre";
       const statutFinal: StatutEtenduBureau =
         roleFinal === "bureau" ? "actif" : (data?.statut as StatutEtenduBureau) || "en_attente";
 
@@ -1010,7 +1021,8 @@ export default function App() {
         setVerificationSession(false);
         return;
       }
-      chargerProfil(user.id, user.email ?? null);
+      const estAdmin = profilAuth?.role === "admin";
+const estBureau = profilAuth?.role === "bureau" || estAdmin;
     });
 
     return () => {
