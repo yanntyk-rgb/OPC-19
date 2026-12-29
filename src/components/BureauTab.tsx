@@ -69,7 +69,7 @@ interface BureauTabProps {
   onSupprimerMembre: (p: ProfilBureauItem) => Promise<void>;
   onSupprimerCompteGarderClassement?: (p: ProfilBureauItem) => Promise<void>;
   onSupprimerJoueurIntegralement?: (p: ProfilBureauItem) => Promise<void>;
-  onReinitialiserSaison?: (inclureAdmin: boolean) => Promise<void>;
+  onReinitialiserSaison?: (inclureBureau: boolean) => Promise<void>;
   joueursDecouverte?: JoueurDecouverteItem[];
   onAjouterDecouverte?: (payload: {
     pseudo: string;
@@ -106,7 +106,7 @@ type ActionCritique =
     }
   | {
       type: "reset_saison";
-      inclureAdmin: boolean;
+      inclureBureau: boolean;
       titre: string;
       description: string;
       motCle: string;
@@ -158,7 +158,7 @@ export function BureauTab({
   const [ajoutDecEnCours, setAjoutDecEnCours] = useState(false);
 
   // Reset saison
-  const [inclureAdminReset, setInclureAdminReset] = useState(false);
+  const [inclureBureauReset, setinclureBureauReset] = useState(false);
 
   // Modale de double confirmation anti-fausse manipulation
   const [actionCritique, setActionCritique] = useState<ActionCritique | null>(null);
@@ -200,7 +200,7 @@ export function BureauTab({
           await onSupprimerMembre(actionCritique.membre);
         }
       } else if (actionCritique.type === "reset_saison" && onReinitialiserSaison) {
-        await onReinitialiserSaison(actionCritique.inclureAdmin);
+        await onReinitialiserSaison(actionCritique.inclureBureau);
       }
       setActionCritique(null);
       setConfirmCoche(false);
@@ -836,8 +836,8 @@ export function BureauTab({
               <label className="flex items-center gap-2 text-xs text-rose-100">
                 <input
                   type="checkbox"
-                  checked={inclureAdminReset}
-                  onChange={(e) => setInclureAdminReset(e.target.checked)}
+                  checked={inclureBureauReset}
+                  onChange={(e) => setinclureBureauReset(e.target.checked)}
                 />
                 Inclure aussi le compte Admin dans la suppression
               </label>
@@ -846,9 +846,9 @@ export function BureauTab({
                 onClick={() =>
                   ouvrirActionCritique({
                     type: "reset_saison",
-                    inclureAdmin: inclureAdminReset,
+                    inclureBureau: inclureBureauReset,
                     titre: "Remise à zéro complète de la saison",
-                    description: inclureAdminReset
+                    description: inclureBureauReset
                       ? "Attention : tous les joueurs, le Bureau ET le compte Admin seront supprimés."
                       : "Tous les joueurs et membres du Bureau seront supprimés ; ton compte Admin sera conservé.",
                     motCle: "SAISON2027",
