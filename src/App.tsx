@@ -285,22 +285,28 @@ const TEXTES_EPREUVES: Record<Exclude<FiltreAgenda, "tous">, { titre: string; te
 
 const META_CATEGORIE: Record<
   CategorieDiscussion,
-  { label: string; emoji: string; badgeClass: string }
+  { label: string; emoji: string; badgeClass: string; actifClass: string }
 > = {
   discussion: {
     label: "Discussion",
     emoji: "💬",
-    badgeClass: "border-sky-200/60 bg-sky-400/30 text-white",
+    badgeClass: "border-sky-200/70 bg-sky-500/35 text-white",
+    actifClass:
+      "border-sky-200/80 bg-gradient-to-b from-sky-400 to-blue-600 text-white shadow-[0_8px_18px_-6px_rgba(14,165,233,0.7)] ring-1 ring-inset ring-white/35",
   },
   tournoi_voisin: {
     label: "Tournoi voisin",
     emoji: "🃏",
-    badgeClass: "border-amber-200/70 bg-amber-400/35 text-amber-100",
+    badgeClass: "border-indigo-200/70 bg-indigo-500/35 text-indigo-100",
+    actifClass:
+      "border-indigo-200/80 bg-gradient-to-b from-indigo-400 to-slate-700 text-white shadow-[0_8px_18px_-6px_rgba(99,102,241,0.65)] ring-1 ring-inset ring-white/30",
   },
   bon_plan: {
     label: "Bon plan / Covoit",
     emoji: "🚗",
-    badgeClass: "border-emerald-200/70 bg-emerald-400/35 text-emerald-100",
+    badgeClass: "border-rose-200/75 bg-rose-500/35 text-rose-100",
+    actifClass:
+      "border-rose-200/80 bg-gradient-to-b from-rose-400 via-rose-500 to-red-600 text-white shadow-[0_8px_18px_-6px_rgba(244,63,94,0.7)] ring-1 ring-inset ring-white/35",
   },
 };
 
@@ -325,6 +331,19 @@ const PROFIL_SELECT =
 function formaterDeltaJetons(delta: number): string {
   const signe = delta > 0 ? "+" : delta < 0 ? "-" : "";
   return `${signe}${Math.abs(delta).toLocaleString("fr-FR")}`;
+}
+
+function liseresEpreuve(type: Evenement["type"]): string {
+  switch (type) {
+    case "regulier":
+      return "border-l-4 border-l-amber-400";
+    case "interclub":
+      return "border-l-4 border-l-emerald-400";
+    case "main_event":
+      return "border-l-4 border-l-cyan-300";
+    default:
+      return "border-l-4 border-l-purple-400";
+  }
 }
 
 function IconeClubModerne({ cle }: { cle: SousClub }) {
@@ -481,7 +500,7 @@ function HorlogeAccueilCompacte() {
   );
 
   return (
-    <div className="inline-flex shrink-0 items-center gap-1.5 rounded-full border border-sky-200/50 bg-[#0A2444]/90 px-3 py-1 text-[11px] text-sky-100 shadow-inner">
+    <div className="inline-flex shrink-0 items-center gap-1.5 rounded-full border border-sky-200/50 bg-[#0A2444]/95 px-3 py-1 text-[11px] text-sky-100 shadow-[inset_0_1px_0_rgba(255,255,255,0.18)]">
       <span className="h-1.5 w-1.5 rounded-full bg-emerald-300" />
       <span className="font-semibold capitalize">{jourParis}</span>
       <span className="font-mono font-bold text-white">{heureParis}</span>
@@ -1965,9 +1984,9 @@ export default function App() {
             {profilAuth ? (
               <>
                 <span
-                  className={`rounded-full border px-3 py-1 text-xs font-semibold ${
+                  className={`rounded-full border px-3 py-1 text-xs font-semibold shadow-inner ${
                     estBureau
-                      ? "border-amber-300/50 bg-amber-300/20 text-amber-100"
+                      ? "border-amber-300/60 bg-gradient-to-b from-amber-300/30 to-amber-500/20 text-amber-100"
                       : "border-sky-200/40 bg-sky-400/20 text-sky-100"
                   }`}
                 >
@@ -1976,7 +1995,7 @@ export default function App() {
                 <button
                   type="button"
                   onClick={() => supabase.auth.signOut()}
-                  className="rounded-lg border border-sky-200/30 bg-[#184C91]/85 px-3 py-1.5 text-xs font-medium text-white shadow transition hover:bg-[#1E5EB3]"
+                  className="rounded-lg border border-sky-200/35 bg-gradient-to-b from-[#1E5EB3] to-[#134280] px-3 py-1.5 text-xs font-medium text-white shadow-[0_6px_14px_-4px_rgba(2,12,30,0.65)] ring-1 ring-inset ring-white/20 transition hover:brightness-110"
                 >
                   Sortir
                 </button>
@@ -2002,7 +2021,13 @@ export default function App() {
           </div>
         )}
 
-        <main className="mx-auto max-w-xl space-y-4 px-4 pt-4">
+        <main
+          className={`mx-auto max-w-xl space-y-4 px-4 ${
+            aAccesClub && onglet === "accueil"
+              ? "flex min-h-[calc(100vh-9.5rem)] flex-col justify-center py-6"
+              : "pt-4"
+          }`}
+        >
           {modeSession === "inscription" && (
             <div className="space-y-3">
               <BandeauOfficielPokerClub />
@@ -2124,30 +2149,30 @@ export default function App() {
           )}
 
           {aAccesClub && onglet === "accueil" && prochaine && (
-            <section className="space-y-4 rounded-2xl border border-sky-300/35 bg-[#0F3A73]/88 p-4 shadow-[0_18px_40px_rgba(3,16,38,0.55)] ring-1 ring-inset ring-white/10 backdrop-blur-md">
+            <section className="space-y-4 rounded-3xl border border-sky-200/55 bg-gradient-to-b from-[#0E366D]/95 via-[#0A2854]/96 to-[#071D3E]/96 p-5 shadow-[0_28px_70px_-10px_rgba(1,8,22,0.92),0_0_45px_-10px_rgba(56,189,248,0.3)] ring-1 ring-inset ring-white/20 backdrop-blur-xl">
               <div className="flex flex-col items-center text-center">
                 <p className="text-xs font-bold uppercase tracking-wider text-sky-200">
                   ♠️ Prochaine épreuve — {dateProchainJeudiFormatee()}
                 </p>
-                <h1 className="mt-1 text-xl font-extrabold text-white drop-shadow-[0_2px_6px_rgba(0,0,0,0.7)]">
+                <h1 className="mt-1 text-xl font-extrabold text-white drop-shadow-[0_2px_6px_rgba(0,0,0,0.75)]">
                   {prochaine.titre}
                 </h1>
                 <p className="text-xs text-sky-100">{prochaine.lieu}</p>
-                <div className="mt-2">
+                <div className="mt-2.5">
                   <HorlogeAccueilCompacte />
                 </div>
               </div>
 
               {!inscriptionsOuvertes ? (
-                <div className="rounded-2xl border border-rose-400/35 bg-rose-950/40 px-3.5 py-2.5 text-center text-xs font-bold text-rose-200">
+                <div className="rounded-2xl border border-rose-400/45 bg-rose-950/55 px-3.5 py-2.5 text-center text-xs font-bold text-rose-200 shadow-inner">
                   Inscriptions clôturées pour ce jeudi (19h30 dépassé)
                 </div>
               ) : afficherDecompte ? (
                 <div
-                  className={`rounded-2xl border p-3.5 text-center ${
+                  className={`rounded-2xl border p-3.5 text-center shadow-inner ${
                     estDernieresHeures
-                      ? "border-amber-300/55 bg-amber-950/30"
-                      : "border-sky-300/35 bg-[#09264E]/80"
+                      ? "border-amber-300/60 bg-amber-950/40"
+                      : "border-sky-300/40 bg-[#082042]/85"
                   }`}
                 >
                   <p className="text-[11px] font-bold uppercase tracking-wider text-sky-100">
@@ -2161,10 +2186,10 @@ export default function App() {
                     ].map(([val, label]) => (
                       <div
                         key={String(label)}
-                        className={`rounded-xl border py-2 ${
+                        className={`rounded-xl border py-2 shadow-md ${
                           estDernieresHeures
-                            ? "border-amber-300/40 bg-amber-300/15 text-amber-200"
-                            : "border-sky-300/30 bg-[#0F3A73] text-sky-100"
+                            ? "border-amber-300/50 bg-amber-300/20 text-amber-200"
+                            : "border-sky-300/35 bg-[#0F3A73] text-sky-100"
                         }`}
                       >
                         <p className="text-lg font-black leading-none tabular-nums">
@@ -2178,33 +2203,33 @@ export default function App() {
                   </div>
                 </div>
               ) : (
-                <div className="flex items-center justify-between rounded-2xl border border-sky-300/25 bg-[#09264E]/75 px-3.5 py-2.5 text-xs text-sky-100">
+                <div className="flex items-center justify-between rounded-2xl border border-sky-300/35 bg-[#082042]/85 px-3.5 py-2.5 text-xs text-sky-100 shadow-[inset_0_1px_0_rgba(255,255,255,0.12)]">
                   <span>🟢 Inscriptions ouvertes</span>
                   <span className="font-semibold text-sky-200">Clôture jeudi à 19h30</span>
                 </div>
               )}
 
               {!inscriptionsOuvertes ? (
-                <div className="rounded-xl border border-rose-400/35 bg-rose-500/15 py-3 text-center text-xs font-extrabold text-rose-200">
+                <div className="rounded-xl border border-rose-400/40 bg-rose-500/20 py-3 text-center text-xs font-extrabold text-rose-100">
                   Les inscriptions et désinscriptions sont fermées pour ce jeudi.
                 </div>
               ) : !estDejaInscritJeudi ? (
                 <button
                   type="button"
                   onClick={inscrireMoiJeudi}
-                  className="w-full rounded-xl bg-amber-300 py-3 text-sm font-extrabold text-slate-950 shadow-md shadow-amber-400/20 transition hover:bg-amber-200 active:scale-[0.99]"
+                  className="w-full rounded-xl border border-amber-100/70 bg-gradient-to-b from-[#FDE073] via-[#F5BD2C] to-[#C8890D] py-3.5 text-sm font-black text-slate-950 shadow-[0_12px_26px_-6px_rgba(245,158,11,0.65)] ring-1 ring-inset ring-white/45 transition hover:brightness-105 active:translate-y-0.5"
                 >
                   S'inscrire au tournoi du jeudi
                 </button>
               ) : (
                 <div className="grid grid-cols-2 gap-2">
-                  <div className="flex items-center justify-center rounded-xl border border-emerald-300/40 bg-emerald-500/20 py-3 text-xs font-extrabold text-emerald-100">
+                  <div className="flex items-center justify-center rounded-xl border border-emerald-300/50 bg-gradient-to-b from-emerald-500/35 to-emerald-700/35 py-3 text-xs font-extrabold text-emerald-100 shadow-inner">
                     ✓ Inscrit pour ce jeudi
                   </div>
                   <button
                     type="button"
                     onClick={desinscrireMoiJeudi}
-                    className="rounded-xl border border-rose-400/45 bg-rose-500/20 py-3 text-xs font-extrabold text-rose-100 transition hover:bg-rose-500/30"
+                    className="rounded-xl border border-rose-300/55 bg-gradient-to-b from-rose-500/40 to-rose-700/45 py-3 text-xs font-extrabold text-rose-100 shadow-md transition hover:brightness-110"
                   >
                     Se désinscrire
                   </button>
@@ -2226,12 +2251,12 @@ export default function App() {
                     return (
                       <div
                         key={j.id}
-                        className={`flex items-center justify-between rounded-xl border px-3 py-2 text-xs ${
+                        className={`flex items-center justify-between rounded-xl border px-3 py-2 text-xs shadow-[0_6px_16px_-6px_rgba(2,12,30,0.75)] ${
                           estVainqueur
-                            ? "border-amber-300/75 bg-amber-300/20"
+                            ? "border-amber-200/80 bg-gradient-to-r from-[#8A5A00]/90 via-[#D49B1A]/85 to-[#6E4400]/90 text-white"
                             : j.statut === "elimine"
-                            ? "border-sky-900/60 bg-[#092244]/70 text-sky-300/70"
-                            : "border-sky-300/25 bg-[#09264E]/80"
+                            ? "border-sky-900/60 bg-[#082040]/75 text-sky-300/70"
+                            : "border-sky-300/30 bg-[#09264E]/90 ring-1 ring-inset ring-white/10"
                         }`}
                       >
                         <div className="flex items-center gap-2">
@@ -2249,8 +2274,10 @@ export default function App() {
                             onClick={() =>
                               j.statut === "actif" ? eliminerJoueurJeudi(j.id) : reintegrerJoueurJeudi(j.id)
                             }
-                            className={`rounded-lg px-2.5 py-1 text-[11px] font-bold ${
-                              j.statut === "actif" ? "bg-rose-500/90 text-white" : "bg-[#1A529B] text-white"
+                            className={`rounded-lg px-2.5 py-1 text-[11px] font-bold shadow ${
+                              j.statut === "actif"
+                                ? "bg-gradient-to-b from-rose-400 to-rose-600 text-white"
+                                : "bg-gradient-to-b from-[#2563EB] to-[#1A4B9C] text-white"
                             }`}
                           >
                             {j.statut === "actif" ? "Éliminer" : "Réintégrer"}
@@ -2281,10 +2308,10 @@ export default function App() {
                       setFiltre(k as FiltreAgenda);
                       setGachetteSortieOuverte(false);
                     }}
-                    className={`whitespace-nowrap rounded-full px-3 py-1.5 text-xs font-bold transition active:scale-[0.98] ${
+                    className={`whitespace-nowrap rounded-full px-3.5 py-1.5 text-xs font-bold transition active:scale-[0.98] ${
                       filtre === k
-                        ? "bg-amber-300 text-slate-950 shadow"
-                        : "border border-sky-300/30 bg-[#0F3A73]/85 text-sky-100 backdrop-blur-md"
+                        ? "border border-amber-100/65 bg-gradient-to-b from-[#FDE073] to-[#D49B1A] text-slate-950 shadow-[0_8px_18px_-6px_rgba(245,158,11,0.65)] ring-1 ring-inset ring-white/40"
+                        : "border border-sky-300/35 bg-gradient-to-b from-[#154586]/90 to-[#0B2A57]/90 text-sky-100 shadow-[0_8px_18px_-8px_rgba(2,12,30,0.75)] ring-1 ring-inset ring-white/15 backdrop-blur-md hover:brightness-110"
                     }`}
                   >
                     {l}
@@ -2293,7 +2320,7 @@ export default function App() {
               </div>
 
               {filtre !== "tous" && (
-                <div className="space-y-1.5 rounded-2xl border border-sky-300/35 bg-[#0F3A73]/90 p-4 text-xs text-sky-100 shadow-[0_14px_30px_rgba(3,16,38,0.45)] ring-1 ring-inset ring-white/10 backdrop-blur-md">
+                <div className="space-y-1.5 rounded-2xl border border-sky-200/45 bg-gradient-to-b from-[#14478B]/94 to-[#0B2C5C]/94 p-4 text-xs text-sky-100 shadow-[0_18px_36px_-10px_rgba(2,12,30,0.8)] ring-1 ring-inset ring-white/15 backdrop-blur-md">
                   <p className="font-extrabold text-amber-200">{TEXTES_EPREUVES[filtre].titre}</p>
                   <p className="leading-relaxed">{TEXTES_EPREUVES[filtre].texte}</p>
                 </div>
@@ -2319,7 +2346,7 @@ export default function App() {
                 return (
                   <div
                     key={ev.id}
-                    className="space-y-2.5 rounded-2xl border border-sky-300/30 bg-[#0F3A73]/88 p-4 shadow-[0_14px_30px_rgba(3,16,38,0.45)] ring-1 ring-inset ring-white/10 backdrop-blur-md"
+                    className={`space-y-2.5 rounded-2xl border border-sky-200/40 bg-gradient-to-b from-[#134485]/93 to-[#0B2954]/93 p-4 shadow-[0_18px_38px_-12px_rgba(2,12,30,0.85)] ring-1 ring-inset ring-white/15 backdrop-blur-md ${liseresEpreuve(ev.type)}`}
                   >
                     <div className="flex items-start justify-between gap-3">
                       <div>
@@ -2344,10 +2371,10 @@ export default function App() {
                             type="button"
                             onClick={inscrireMoiJeudi}
                             disabled={!inscriptionsOuvertes}
-                            className={`rounded-lg px-3 py-1.5 text-xs font-bold transition active:scale-[0.98] disabled:opacity-50 ${
+                            className={`rounded-xl px-3 py-1.5 text-xs font-bold shadow-md transition active:scale-[0.98] disabled:opacity-50 ${
                               estJeudiLie
-                                ? "border border-emerald-300/40 bg-emerald-500/25 text-emerald-100"
-                                : "bg-sky-300 text-slate-950"
+                                ? "border border-emerald-300/50 bg-emerald-500/30 text-emerald-100"
+                                : "border border-sky-100/50 bg-gradient-to-b from-sky-300 to-sky-500 text-slate-950"
                             }`}
                           >
                             {!inscriptionsOuvertes
@@ -2365,10 +2392,10 @@ export default function App() {
                                 type="button"
                                 disabled={caveAutoriseeGachette === 0}
                                 onClick={() => toggleInscriptionTournoi(ev.id)}
-                                className={`rounded-lg px-3 py-1.5 text-xs font-bold transition active:scale-[0.98] ${
+                                className={`rounded-xl px-3 py-1.5 text-xs font-bold shadow-md transition active:scale-[0.98] ${
                                   caveAutoriseeGachette === 0
                                     ? "cursor-not-allowed bg-rose-900/60 text-rose-200"
-                                    : "bg-sky-300 text-slate-950"
+                                    : "border border-rose-100/45 bg-gradient-to-b from-rose-400 to-rose-600 text-white"
                                 }`}
                               >
                                 {caveAutoriseeGachette === 0
@@ -2382,7 +2409,7 @@ export default function App() {
                                   setStackSortieInput(String(caveAutoriseeGachette));
                                   setGachetteSortieOuverte((v) => !v);
                                 }}
-                                className="rounded-lg bg-amber-300 px-3 py-1.5 text-xs font-bold text-slate-950 transition active:scale-[0.98]"
+                                className="rounded-xl border border-amber-100/60 bg-gradient-to-b from-[#FDE073] to-[#D49B1A] px-3 py-1.5 text-xs font-bold text-slate-950 shadow-md transition active:scale-[0.98]"
                               >
                                 Sortir
                               </button>
@@ -2394,10 +2421,10 @@ export default function App() {
                           <button
                             type="button"
                             onClick={() => toggleInscriptionTournoi(ev.id, true)}
-                            className={`rounded-lg px-3 py-1.5 text-xs font-bold transition active:scale-[0.98] ${
+                            className={`rounded-xl px-3 py-1.5 text-xs font-bold shadow-md transition active:scale-[0.98] ${
                               estInscrit
-                                ? "border border-amber-300/45 bg-amber-300/20 text-amber-100"
-                                : "bg-sky-300 text-slate-950"
+                                ? "border border-amber-300/55 bg-amber-300/25 text-amber-100"
+                                : "border border-sky-100/50 bg-gradient-to-b from-sky-300 to-sky-500 text-slate-950"
                             }`}
                           >
                             {estInscrit ? "Pré-inscrit" : "Pré-inscription"}
@@ -2408,7 +2435,7 @@ export default function App() {
                           <button
                             type="button"
                             onClick={() => toggleInscriptionTournoi(ev.id)}
-                            className="rounded-lg bg-sky-300 px-3 py-1.5 text-xs font-bold text-slate-950 transition active:scale-[0.98]"
+                            className="rounded-xl border border-sky-100/50 bg-gradient-to-b from-sky-300 to-sky-500 px-3 py-1.5 text-xs font-bold text-slate-950 shadow-md transition active:scale-[0.98]"
                           >
                             {estInscrit ? "Inscrit" : "S'inscrire"}
                           </button>
@@ -2417,7 +2444,7 @@ export default function App() {
                     </div>
 
                     {estSousDossierValidation && (
-                      <div className="space-y-2 rounded-xl border border-amber-300/35 bg-[#09244A]/90 p-3 text-xs">
+                      <div className="space-y-2 rounded-xl border border-amber-300/40 bg-[#082144]/92 p-3 text-xs shadow-inner">
                         <div className="flex items-center justify-between">
                           <span className="font-extrabold text-amber-200">
                             📁 Pré-inscriptions en attente de validation Bureau ({preinscritsEv.length})
@@ -2438,7 +2465,7 @@ export default function App() {
                             {preinscritsEv.map((p) => (
                               <div
                                 key={`${p.evenement_id}-${p.user_id}`}
-                                className="flex items-center justify-between gap-2 rounded-lg border border-sky-300/20 bg-[#0F3A73]/80 px-2.5 py-1.5"
+                                className="flex items-center justify-between gap-2 rounded-lg border border-sky-300/25 bg-[#0F3A73]/85 px-2.5 py-1.5"
                               >
                                 <span className="font-semibold text-white">
                                   ⏳ {p.pseudo || p.user_id}
@@ -2493,7 +2520,7 @@ export default function App() {
                     )}
 
                     {estGachette && gachetteSortieOuverte && estInscrit && (
-                      <div className="space-y-2 rounded-xl border border-amber-300/40 bg-[#09244A]/95 p-3 text-xs">
+                      <div className="space-y-2 rounded-xl border border-amber-300/45 bg-[#082144]/95 p-3 text-xs shadow-inner">
                         <p className="font-bold text-amber-200">
                           Sortie La Gachette — Cave engagée :{" "}
                           {caveAutoriseeGachette.toLocaleString("fr-FR")} jetons
@@ -2511,7 +2538,7 @@ export default function App() {
                           <button
                             type="button"
                             onClick={() => enregistrerSortieGachette(ev.id)}
-                            className="rounded-lg bg-emerald-400 px-3 py-2 font-bold text-slate-950 transition active:scale-[0.98]"
+                            className="rounded-lg bg-gradient-to-b from-emerald-300 to-emerald-500 px-3 py-2 font-bold text-slate-950 shadow transition active:scale-[0.98]"
                           >
                             Valider
                           </button>
@@ -2532,14 +2559,14 @@ export default function App() {
 
           {aAccesClub && onglet === "classements" && (
             <section className="space-y-3">
-              <div className="grid grid-cols-3 gap-2">
+              <div className="grid grid-cols-3 gap-2.5">
                 <button
                   type="button"
                   onClick={() => setSousTop("championnat")}
-                  className={`rounded-2xl py-3 text-xs font-extrabold transition ${
+                  className={`rounded-2xl border py-3 text-xs font-extrabold transition active:translate-y-0.5 ${
                     sousTop === "championnat"
-                      ? "bg-amber-300 text-slate-950 shadow"
-                      : "border border-sky-300/30 bg-[#0F3A73]/90 text-sky-100"
+                      ? "border-amber-100/75 bg-gradient-to-b from-[#FDE073] via-[#F5BD2C] to-[#C8890D] text-slate-950 shadow-[0_12px_24px_-6px_rgba(245,158,11,0.7)] ring-1 ring-inset ring-white/50"
+                      : "border-amber-300/40 bg-gradient-to-b from-[#7A5410]/85 to-[#4A3208]/90 text-amber-100 shadow-[0_8px_18px_-8px_rgba(2,12,30,0.8)] ring-1 ring-inset ring-white/15 hover:brightness-110"
                   }`}
                 >
                   🏆 Jeudi
@@ -2547,10 +2574,10 @@ export default function App() {
                 <button
                   type="button"
                   onClick={() => setSousTop("gachette")}
-                  className={`rounded-2xl py-3 text-xs font-extrabold transition ${
+                  className={`rounded-2xl border py-3 text-xs font-extrabold transition active:translate-y-0.5 ${
                     sousTop === "gachette"
-                      ? "bg-amber-300 text-slate-950 shadow"
-                      : "border border-sky-300/30 bg-[#0F3A73]/90 text-sky-100"
+                      ? "border-rose-200/80 bg-gradient-to-b from-[#FB7185] via-[#E11D48] to-[#9F1239] text-white shadow-[0_12px_24px_-6px_rgba(225,29,72,0.7)] ring-1 ring-inset ring-white/40"
+                      : "border-rose-300/40 bg-gradient-to-b from-[#781632]/85 to-[#4A0D1E]/90 text-rose-100 shadow-[0_8px_18px_-8px_rgba(2,12,30,0.8)] ring-1 ring-inset ring-white/15 hover:brightness-110"
                   }`}
                 >
                   🎯 La Gachette
@@ -2558,10 +2585,10 @@ export default function App() {
                 <button
                   type="button"
                   onClick={() => setSousTop("interclub")}
-                  className={`rounded-2xl py-3 text-xs font-extrabold transition ${
+                  className={`rounded-2xl border py-3 text-xs font-extrabold transition active:translate-y-0.5 ${
                     sousTop === "interclub"
-                      ? "bg-amber-300 text-slate-950 shadow"
-                      : "border border-sky-300/30 bg-[#0F3A73]/90 text-sky-100"
+                      ? "border-orange-200/80 bg-gradient-to-b from-[#FB923C] via-[#EA580C] to-[#9A3412] text-white shadow-[0_12px_24px_-6px_rgba(234,88,12,0.7)] ring-1 ring-inset ring-white/40"
+                      : "border-orange-300/40 bg-gradient-to-b from-[#7C2D12]/85 to-[#431407]/90 text-orange-100 shadow-[0_8px_18px_-8px_rgba(2,12,30,0.8)] ring-1 ring-inset ring-white/15 hover:brightness-110"
                   }`}
                 >
                   🤝 Interclub
@@ -2600,15 +2627,39 @@ export default function App() {
 
           {aAccesClub && onglet === "club" && (
             <section className="space-y-4">
-              <div className="grid grid-cols-3 gap-2">
+              <div className="grid grid-cols-3 gap-2.5">
                 {(
                   [
-                    ["discussions", "Salon", "from-cyan-400/50 to-blue-600/55 border-cyan-200/65"],
-                    ["programme", "Programme", "from-sky-400/55 to-indigo-600/55 border-sky-200/65"],
-                    ["esprit", "Esprit club", "from-emerald-400/50 to-teal-600/55 border-emerald-200/65"],
-                    ["reglement", "Règlement", "from-fuchsia-500/45 to-blue-600/55 border-fuchsia-200/65"],
-                    ["boutique", "Boutique O.P.C", "from-amber-400/55 to-orange-500/50 border-amber-200/70"],
-                    ["medias", "Médias", "from-pink-500/45 to-sky-500/55 border-pink-200/65"],
+                    [
+                      "discussions",
+                      "Salon",
+                      "from-emerald-400 via-emerald-500 to-teal-700 border-emerald-200/75 shadow-[0_12px_24px_-8px_rgba(16,185,129,0.65)]",
+                    ],
+                    [
+                      "programme",
+                      "Programme",
+                      "from-sky-400 via-blue-500 to-blue-700 border-sky-200/75 shadow-[0_12px_24px_-8px_rgba(59,130,246,0.65)]",
+                    ],
+                    [
+                      "esprit",
+                      "Esprit club",
+                      "from-cyan-400 via-teal-500 to-cyan-700 border-cyan-200/75 shadow-[0_12px_24px_-8px_rgba(6,182,212,0.65)]",
+                    ],
+                    [
+                      "reglement",
+                      "Règlement",
+                      "from-indigo-400 via-blue-600 to-slate-800 border-indigo-200/70 shadow-[0_12px_24px_-8px_rgba(99,102,241,0.6)]",
+                    ],
+                    [
+                      "boutique",
+                      "Boutique O.P.C",
+                      "from-amber-400 via-amber-500 to-yellow-700 border-amber-200/75 shadow-[0_12px_24px_-8px_rgba(245,158,11,0.65)]",
+                    ],
+                    [
+                      "medias",
+                      "Médias",
+                      "from-fuchsia-400 via-purple-500 to-violet-700 border-fuchsia-200/75 shadow-[0_12px_24px_-8px_rgba(168,85,247,0.65)]",
+                    ],
                   ] as const
                 ).map(([k, label, grad]) => {
                   const actif = sousClub === k;
@@ -2617,28 +2668,28 @@ export default function App() {
                       key={k}
                       type="button"
                       onClick={() => setSousClub(k)}
-                      className={`flex flex-col items-center justify-center gap-1.5 rounded-2xl border bg-gradient-to-br px-2 py-3 text-xs font-extrabold shadow-[0_8px_22px_rgba(3,16,38,0.4)] ring-1 ring-inset ring-white/20 transition active:scale-[0.98] ${grad} ${
+                      className={`flex flex-col items-center justify-center gap-1.5 rounded-2xl border bg-gradient-to-b px-2 py-3 text-xs font-extrabold text-white ring-1 ring-inset ring-white/30 transition active:translate-y-0.5 ${grad} ${
                         actif
-                          ? "ring-2 ring-amber-300 bg-amber-300 text-slate-950 shadow-lg"
-                          : "text-white hover:brightness-115"
+                          ? "ring-2 ring-amber-200 brightness-110"
+                          : "opacity-92 hover:brightness-110"
                       }`}
                     >
                       <IconeClubModerne cle={k} />
-                      <span className="text-[11px] tracking-wide">{label}</span>
+                      <span className="text-[11px] tracking-wide drop-shadow">{label}</span>
                     </button>
                   );
                 })}
                 <button
                   type="button"
                   onClick={() => setSousClub("partenaires")}
-                  className={`col-span-3 flex items-center justify-center gap-2 rounded-2xl border border-amber-200/65 bg-gradient-to-r from-[#0EA5E9]/90 via-[#2589FF]/90 to-[#F59E0B]/85 py-2.5 text-xs font-extrabold shadow-[0_8px_22px_rgba(3,16,38,0.4)] ring-1 ring-inset ring-white/20 transition active:scale-[0.98] ${
+                  className={`col-span-3 flex items-center justify-center gap-2 rounded-2xl border border-orange-200/75 bg-gradient-to-r from-[#B45309] via-[#EA580C] to-[#9A3412] py-2.5 text-xs font-extrabold text-white shadow-[0_12px_26px_-8px_rgba(234,88,12,0.65)] ring-1 ring-inset ring-white/30 transition active:translate-y-0.5 ${
                     sousClub === "partenaires"
-                      ? "ring-2 ring-amber-300 bg-amber-300 text-slate-950 shadow-lg"
-                      : "text-white hover:brightness-115"
+                      ? "ring-2 ring-amber-200 brightness-110"
+                      : "hover:brightness-110"
                   }`}
                 >
                   <IconeClubModerne cle="partenaires" />
-                  <span>Partenaires officiels</span>
+                  <span className="drop-shadow">Partenaires officiels</span>
                 </button>
               </div>
 
@@ -2646,7 +2697,7 @@ export default function App() {
                 <div className="space-y-3">
                   <form
                     onSubmit={publierMessageClub}
-                    className="space-y-2.5 rounded-2xl border border-sky-200/35 bg-[#103D78]/90 p-4 shadow-[0_14px_30px_rgba(3,16,38,0.45)] ring-1 ring-inset ring-white/10 backdrop-blur-md"
+                    className="space-y-2.5 rounded-2xl border border-sky-200/45 bg-gradient-to-b from-[#134485]/94 to-[#0B2954]/94 p-4 shadow-[0_20px_42px_-12px_rgba(2,12,30,0.85)] ring-1 ring-inset ring-white/15 backdrop-blur-md"
                   >
                     <div className="flex flex-wrap gap-1.5">
                       {(["discussion", "tournoi_voisin", "bon_plan"] as CategorieDiscussion[]).map(
@@ -2658,10 +2709,10 @@ export default function App() {
                               key={cat}
                               type="button"
                               onClick={() => setNouveauMsgClub((p) => ({ ...p, categorie: cat }))}
-                              className={`rounded-full border px-2.5 py-1 text-[11px] font-bold transition ${
+                              className={`rounded-full border px-3 py-1 text-[11px] font-bold transition ${
                                 actif
-                                  ? meta.badgeClass
-                                  : "border-sky-300/25 bg-[#0A264E]/75 text-sky-200 hover:text-white"
+                                  ? meta.actifClass
+                                  : "border-sky-300/30 bg-[#0A264E]/80 text-sky-200 hover:text-white"
                               }`}
                             >
                               {meta.emoji} {meta.label}
@@ -2697,7 +2748,7 @@ export default function App() {
                       />
                       <button
                         type="submit"
-                        className="rounded-xl bg-amber-300 px-4 py-2 text-xs font-extrabold text-slate-950 shadow-sm transition hover:bg-amber-200 active:scale-[0.98]"
+                        className="rounded-xl border border-amber-100/65 bg-gradient-to-b from-[#FDE073] to-[#D49B1A] px-4 py-2 text-xs font-extrabold text-slate-950 shadow-[0_8px_18px_-6px_rgba(245,158,11,0.65)] ring-1 ring-inset ring-white/40 transition hover:brightness-105 active:translate-y-0.5"
                       >
                         Publier
                       </button>
@@ -2716,7 +2767,7 @@ export default function App() {
                       return (
                         <article
                           key={m.id}
-                          className="space-y-2 rounded-2xl border border-sky-200/30 bg-[#103D78]/90 p-4 text-xs shadow-md ring-1 ring-inset ring-white/10 backdrop-blur-md"
+                          className="space-y-2 rounded-2xl border border-sky-200/35 bg-gradient-to-b from-[#12417F]/92 to-[#0B2954]/92 p-4 text-xs shadow-[0_14px_30px_-10px_rgba(2,12,30,0.8)] ring-1 ring-inset ring-white/15 backdrop-blur-md"
                         >
                           <div className="flex flex-wrap items-center justify-between gap-2">
                             <div className="flex items-center gap-2">
@@ -2761,7 +2812,7 @@ export default function App() {
                               <button
                                 type="button"
                                 onClick={() => supprimerMessageClub(m.id)}
-                                className="rounded-lg bg-rose-500/25 px-2.5 py-1 text-[11px] font-semibold text-rose-100 transition hover:bg-rose-500/35"
+                                className="rounded-lg border border-rose-300/40 bg-rose-500/30 px-2.5 py-1 text-[11px] font-semibold text-rose-100 transition hover:bg-rose-500/40"
                               >
                                 Suppr.
                               </button>
@@ -2769,7 +2820,7 @@ export default function App() {
                             <button
                               type="button"
                               onClick={() => likerMessageClub(m)}
-                              className="rounded-lg border border-amber-300/35 bg-amber-300/15 px-2.5 py-1 text-[11px] font-bold text-amber-200 transition hover:bg-amber-300/25 active:scale-[0.96]"
+                              className="rounded-lg border border-amber-300/45 bg-amber-300/20 px-2.5 py-1 text-[11px] font-bold text-amber-200 transition hover:bg-amber-300/30 active:scale-[0.96]"
                             >
                               ♥ {m.likes}
                             </button>
@@ -2782,7 +2833,7 @@ export default function App() {
               )}
 
               {sousClub === "programme" && (
-                <div className="space-y-3 rounded-2xl border border-sky-200/35 bg-[#103D78]/92 p-4 text-xs text-sky-50 shadow-xl backdrop-blur-md">
+                <div className="space-y-3 rounded-2xl border border-sky-200/40 bg-gradient-to-b from-[#134485]/94 to-[#0B2954]/94 p-4 text-xs text-sky-50 shadow-xl ring-1 ring-inset ring-white/15 backdrop-blur-md">
                   <div className="overflow-hidden rounded-2xl border border-sky-300/35 bg-[#0A264E]">
                     <ImageClub
                       src={LIENS_CLUB.programmeImg}
@@ -2837,7 +2888,7 @@ export default function App() {
               )}
 
               {sousClub === "reglement" && (
-                <div className="space-y-3 rounded-2xl border border-sky-200/35 bg-[#103D78]/92 p-4 text-xs text-sky-50 backdrop-blur-md">
+                <div className="space-y-3 rounded-2xl border border-sky-200/40 bg-gradient-to-b from-[#134485]/94 to-[#0B2954]/94 p-4 text-xs text-sky-50 shadow-xl ring-1 ring-inset ring-white/15 backdrop-blur-md">
                   <div className="flex items-center justify-between gap-2">
                     <div>
                       <p className="text-sm font-extrabold text-amber-200">
@@ -2881,7 +2932,7 @@ export default function App() {
               )}
 
               {sousClub === "boutique" && (
-                <div className="space-y-4 rounded-2xl border border-sky-200/35 bg-[#103D78]/92 p-4 text-xs text-sky-50 shadow-xl backdrop-blur-md">
+                <div className="space-y-4 rounded-2xl border border-sky-200/40 bg-gradient-to-b from-[#134485]/94 to-[#0B2954]/94 p-4 text-xs text-sky-50 shadow-xl ring-1 ring-inset ring-white/15 backdrop-blur-md">
                   <div className="overflow-hidden rounded-2xl border border-sky-300/35 bg-[#0A264E]">
                     <ImageClub
                       src={LIENS_CLUB.boutiqueImg}
@@ -3050,7 +3101,7 @@ export default function App() {
                       href={item.url}
                       target="_blank"
                       rel="noopener noreferrer"
-                      className="flex items-start gap-3.5 rounded-2xl border border-sky-200/35 bg-[#103D78]/90 p-4 shadow-lg ring-1 ring-inset ring-white/10 backdrop-blur-md transition hover:border-amber-300/60 hover:brightness-105"
+                      className="flex items-start gap-3.5 rounded-2xl border border-sky-200/40 bg-gradient-to-b from-[#134485]/93 to-[#0B2954]/93 p-4 shadow-[0_14px_30px_-10px_rgba(2,12,30,0.8)] ring-1 ring-inset ring-white/15 backdrop-blur-md transition hover:border-amber-300/60 hover:brightness-105"
                     >
                       <LogoMarque cle={item.cle} nom={item.nom} />
                       <div className="min-w-0 flex-1 space-y-1">
@@ -3066,7 +3117,7 @@ export default function App() {
                     </a>
                   ))}
 
-                  <div className="space-y-1.5 rounded-2xl border border-sky-200/30 bg-[#103D78]/88 p-4 backdrop-blur-md">
+                  <div className="space-y-1.5 rounded-2xl border border-sky-200/35 bg-[#103D78]/88 p-4 shadow-md backdrop-blur-md">
                     <p className="text-sm font-extrabold text-amber-200">Articles & revues de presse</p>
                     <p className="text-sky-100">
                       Les liens d’articles locaux (presse régionale, interclubs, reportages) pourront
@@ -3083,7 +3134,7 @@ export default function App() {
                     href={p.url}
                     target="_blank"
                     rel="noopener noreferrer"
-                    className="flex items-start gap-3.5 rounded-2xl border border-sky-200/35 bg-[#103D78]/90 p-4 text-xs shadow-lg ring-1 ring-inset ring-white/10 backdrop-blur-md transition hover:border-amber-300/60 hover:brightness-105"
+                    className="flex items-start gap-3.5 rounded-2xl border border-sky-200/40 bg-gradient-to-b from-[#134485]/93 to-[#0B2954]/93 p-4 text-xs shadow-[0_14px_30px_-10px_rgba(2,12,30,0.8)] ring-1 ring-inset ring-white/15 backdrop-blur-md transition hover:border-amber-300/60 hover:brightness-105"
                   >
                     <LogoMarque cle={p.cle} nom={p.nom} />
                     <div className="min-w-0 flex-1 space-y-1.5">
@@ -3104,8 +3155,8 @@ export default function App() {
           )}
 
           {modeSession !== "inscription" && onglet === "profil" && profilAuth && (
-            <div className="space-y-3">
-              <section className="space-y-3 rounded-2xl border border-sky-200/30 bg-[#103D78]/90 p-4 text-xs text-sky-50 shadow-[0_14px_30px_rgba(3,16,38,0.45)] ring-1 ring-inset ring-white/10 backdrop-blur-md">
+            <div className="space-y-3.5">
+              <section className="space-y-3 rounded-2xl border border-sky-200/45 bg-gradient-to-b from-[#14478B]/94 to-[#0B2B58]/94 p-4 text-xs text-sky-50 shadow-[0_20px_42px_-12px_rgba(2,12,30,0.85)] ring-1 ring-inset ring-white/20 backdrop-blur-md">
                 <div className="flex items-center justify-between">
                   <h1 className="flex items-center text-base font-extrabold text-white drop-shadow-[0_2px_4px_rgba(0,0,0,0.6)]">
                     Mon profil
@@ -3115,7 +3166,7 @@ export default function App() {
                     <button
                       type="button"
                       onClick={() => setEditionProfil(true)}
-                      className="rounded-lg bg-amber-300 px-3 py-1.5 font-bold text-slate-950"
+                      className="rounded-xl border border-amber-100/65 bg-gradient-to-b from-[#FDE073] to-[#D49B1A] px-3.5 py-1.5 font-black text-slate-950 shadow-[0_8px_18px_-6px_rgba(245,158,11,0.6)] ring-1 ring-inset ring-white/40 transition hover:brightness-105"
                     >
                       Modifier
                     </button>
@@ -3182,9 +3233,9 @@ export default function App() {
                 )}
               </section>
 
-              <section className="space-y-3 rounded-2xl border border-sky-200/35 bg-[#103D78]/92 p-4 text-xs text-sky-50 shadow-[0_14px_30px_rgba(3,16,38,0.45)] ring-1 ring-inset ring-white/10 backdrop-blur-md">
+              <section className="space-y-3 rounded-2xl border border-sky-200/45 bg-gradient-to-b from-[#134485]/94 to-[#0A264E]/94 p-4 text-xs text-sky-50 shadow-[0_20px_42px_-12px_rgba(2,12,30,0.85)] ring-1 ring-inset ring-white/20 backdrop-blur-md">
                 <div className="flex items-center justify-between">
-                  <h2 className="text-sm font-extrabold text-amber-200">
+                  <h2 className="text-sm font-extrabold text-amber-200 drop-shadow">
                     📊 Récapitulatif des performances
                   </h2>
                   <span className="text-[11px] text-sky-200">
@@ -3192,26 +3243,22 @@ export default function App() {
                   </span>
                 </div>
 
-                <div className="grid grid-cols-3 gap-2 text-center">
-                  <div className="rounded-xl border border-sky-300/25 bg-[#0A264E] p-2.5">
-                    <p className="text-[10px] text-sky-300">Rang Jeudi</p>
-                    <p className="mt-0.5 text-sm font-black text-white">
+                <div className="grid grid-cols-3 gap-2.5 text-center">
+                  <div className="rounded-2xl border border-emerald-200/65 bg-gradient-to-b from-emerald-500/90 to-emerald-700/95 p-3 shadow-[0_12px_22px_-8px_rgba(16,185,129,0.6)] ring-1 ring-inset ring-white/30">
+                    <p className="text-[10px] font-bold text-emerald-50">Rang Jeudi</p>
+                    <p className="mt-0.5 text-base font-black text-white drop-shadow">
                       {recapJoueur.rangJeudi ? `#${recapJoueur.rangJeudi}` : "—"}
                     </p>
                   </div>
-                  <div className="rounded-xl border border-sky-300/25 bg-[#0A264E] p-2.5">
-                    <p className="text-[10px] text-sky-300">Pts soirée</p>
-                    <p className="mt-0.5 text-sm font-black text-amber-200">
+                  <div className="rounded-2xl border border-amber-100/70 bg-gradient-to-b from-[#F5BD2C] to-[#C27803] p-3 shadow-[0_12px_22px_-8px_rgba(245,158,11,0.6)] ring-1 ring-inset ring-white/35">
+                    <p className="text-[10px] font-bold text-amber-950">Pts soirée</p>
+                    <p className="mt-0.5 text-base font-black text-white drop-shadow">
                       {recapJoueur.pointsJeudi}
                     </p>
                   </div>
-                  <div className="rounded-xl border border-sky-300/25 bg-[#0A264E] p-2.5">
-                    <p className="text-[10px] text-sky-300">Solde Gachette</p>
-                    <p
-                      className={`mt-0.5 text-sm font-black ${
-                        recapJoueur.deltaCumuleGachette < 0 ? "text-rose-300" : "text-emerald-300"
-                      }`}
-                    >
+                  <div className="rounded-2xl border border-rose-200/65 bg-gradient-to-b from-rose-500/90 to-rose-800/95 p-3 shadow-[0_12px_22px_-8px_rgba(244,63,94,0.6)] ring-1 ring-inset ring-white/30">
+                    <p className="text-[10px] font-bold text-rose-50">Solde Gachette</p>
+                    <p className="mt-0.5 text-base font-black text-white drop-shadow">
                       {formaterDeltaJetons(recapJoueur.deltaCumuleGachette)}
                     </p>
                   </div>
@@ -3225,11 +3272,14 @@ export default function App() {
                   / {CAPITAL_SAISON_GACHETTE.toLocaleString("fr-FR")} jetons
                 </p>
 
-                <div className="divide-y divide-sky-300/15 rounded-xl border border-sky-300/25 bg-[#0A264E]/85">
+                <div className="space-y-2">
                   {recapJoueur.epreuves.map((ep) => (
-                    <div key={ep.id} className="flex items-center justify-between gap-2 px-3 py-2">
+                    <div
+                      key={ep.id}
+                      className={`flex items-center justify-between gap-2 rounded-xl border border-sky-300/30 bg-gradient-to-r from-[#0F3970]/95 to-[#09244A]/95 px-3 py-2.5 shadow-[0_8px_18px_-8px_rgba(2,12,30,0.8)] ring-1 ring-inset ring-white/10 ${liseresEpreuve(ep.type)}`}
+                    >
                       <span className="font-semibold text-white">{ep.titre}</span>
-                      <span className="shrink-0 rounded-full bg-[#194E94] px-2.5 py-0.5 text-[11px] text-sky-100">
+                      <span className="shrink-0 rounded-full border border-sky-200/30 bg-[#194E94]/90 px-2.5 py-0.5 text-[11px] font-semibold text-sky-100 shadow-inner">
                         {ep.etat}
                       </span>
                     </div>
@@ -3241,14 +3291,14 @@ export default function App() {
 
           {onglet === "bureau" && estBureau && (
             <div className="space-y-4">
-              <div className="grid grid-cols-2 gap-2">
+              <div className="grid grid-cols-2 gap-2.5">
                 <button
                   type="button"
                   onClick={() => setSousBureauVue("membres")}
-                  className={`rounded-2xl py-2.5 text-xs font-extrabold transition ${
+                  className={`rounded-2xl border py-2.5 text-xs font-extrabold transition active:translate-y-0.5 ${
                     sousBureauVue === "membres"
-                      ? "bg-amber-300 text-slate-950 shadow"
-                      : "border border-sky-300/30 bg-[#0F3A73]/90 text-sky-100"
+                      ? "border-amber-100/75 bg-gradient-to-b from-[#FDE073] via-[#F5BD2C] to-[#C8890D] text-slate-950 shadow-[0_12px_24px_-6px_rgba(245,158,11,0.65)] ring-1 ring-inset ring-white/45"
+                      : "border-sky-300/35 bg-gradient-to-b from-[#154586]/90 to-[#0B2A57]/90 text-sky-100 shadow-[0_8px_18px_-8px_rgba(2,12,30,0.75)] ring-1 ring-inset ring-white/15"
                   }`}
                 >
                   🛡️ Membres & Bureau
@@ -3256,10 +3306,10 @@ export default function App() {
                 <button
                   type="button"
                   onClick={() => setSousBureauVue("sanctions")}
-                  className={`rounded-2xl py-2.5 text-xs font-extrabold transition ${
+                  className={`rounded-2xl border py-2.5 text-xs font-extrabold transition active:translate-y-0.5 ${
                     sousBureauVue === "sanctions"
-                      ? "bg-rose-600 text-white shadow"
-                      : "border border-rose-400/40 bg-[#1B0A11]/90 text-rose-200 hover:bg-rose-950/60"
+                      ? "border-rose-200/80 bg-gradient-to-b from-[#FB7185] via-[#E11D48] to-[#9F1239] text-white shadow-[0_12px_24px_-6px_rgba(225,29,72,0.65)] ring-1 ring-inset ring-white/35"
+                      : "border-rose-400/45 bg-gradient-to-b from-[#3B101D]/90 to-[#1F0810]/95 text-rose-200 shadow-[0_8px_18px_-8px_rgba(2,12,30,0.75)] ring-1 ring-inset ring-white/10 hover:brightness-110"
                   }`}
                 >
                   🚫 Sanctions (Rouge / Noire)
@@ -3296,7 +3346,7 @@ export default function App() {
                     onCopierLien={copierLienInscription}
                   />
 
-                  <section className="space-y-2.5 rounded-2xl border border-amber-300/35 bg-[#103D78]/92 p-4 text-xs text-sky-50 backdrop-blur-md">
+                  <section className="space-y-2.5 rounded-2xl border border-amber-300/45 bg-gradient-to-b from-[#134485]/94 to-[#0B2954]/94 p-4 text-xs text-sky-50 shadow-[0_18px_36px_-10px_rgba(2,12,30,0.85)] ring-1 ring-inset ring-white/15 backdrop-blur-md">
                     <div className="flex items-center justify-between gap-2">
                       <div>
                         <h2 className="text-sm font-extrabold text-amber-200">
@@ -3310,7 +3360,7 @@ export default function App() {
                         <button
                           type="button"
                           onClick={() => setAfficherStatutsBureau((v) => !v)}
-                          className="rounded-lg border border-sky-200/35 bg-[#194E94] px-3 py-1.5 font-bold text-white"
+                          className="rounded-lg border border-sky-200/35 bg-gradient-to-b from-[#1F5EB0] to-[#134280] px-3 py-1.5 font-bold text-white shadow"
                         >
                           {afficherStatutsBureau ? "Masquer" : "Aperçu"}
                         </button>
@@ -3318,7 +3368,7 @@ export default function App() {
                           href={LIENS_CLUB.statutsPdf}
                           target="_blank"
                           rel="noopener noreferrer"
-                          className="rounded-lg bg-amber-300 px-3 py-1.5 font-extrabold text-slate-950"
+                          className="rounded-lg border border-amber-100/60 bg-gradient-to-b from-[#FDE073] to-[#D49B1A] px-3 py-1.5 font-extrabold text-slate-950 shadow"
                         >
                           Ouvrir PDF
                         </a>
