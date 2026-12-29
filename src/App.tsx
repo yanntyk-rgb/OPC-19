@@ -25,6 +25,7 @@ import { TopInterclubTab, type JoueurClubOption } from "./components/TopInterclu
 import {
   BureauTab,
   type FormMembreBureau,
+  type JoueurDecouverteItem,
   type ProfilBureauItem,
   type SousBureau,
   type StatutEtenduBureau,
@@ -137,10 +138,7 @@ interface AlertesPersistantes {
 }
 
 interface ProfilSupabase extends ProfilBureauItem {
-  role: RoleCompte;
-  statut: StatutEtenduBureau;
   motif_radiation?: string | null;
-  archive_classement?: boolean;
 }
 
 const VERSION_ASSETS = "2026-12-29-1";
@@ -759,6 +757,7 @@ export default function App() {
   const [profilAuth, setProfilAuth] = useState<ProfilAuth | null>(null);
   const [profilDb, setProfilDb] = useState<ProfilSupabase | null>(null);
   const [profilsBureau, setProfilsBureau] = useState<ProfilSupabase[]>([]);
+  const [joueursDecouverte, setJoueursDecouverte] = useState<JoueurDecouverteItem[]>([]);
   const [verificationSession, setVerificationSession] = useState(true);
   const [showAuthModal, setShowAuthModal] = useState(false);
   const [authInitialMode, setAuthInitialMode] = useState<"connexion" | "inscription">("connexion");
@@ -916,6 +915,28 @@ export default function App() {
     [],
   );
 
+  const dateJeudiActif = prochainJeudiIsoParis();
+
+  const chargerDecouverte = useCallback(async (dateIso: string) => {
+    const { data, error } = await supabase
+      .from("joueurs_decouverte")
+      .select("id, pseudo, prenom, nom, type_epreuve, notes")
+      .eq("date_evenement", dateIso)
+      .order("created_at", { ascending: true });
+    if (!error && Array.isArray(data)) {
+      setJoueursDecouverte(
+        data.map((r) => ({
+          id: r.id,
+          pseudo: r.pseudo,
+          prenom: r.prenom ?? null,
+          nom: r.nom ?? null,
+          type_epreuve: r.type_epreuve === "gachette" ? "gachette" : "regulier",
+          notes: r.notes ?? null,
+        })),
+      );
+    }
+  }, []);
+
   const chargerListeBureau = useCallback(async () => {
     const { data, error } = await supabase
       .from("profils")
@@ -947,7 +968,8 @@ export default function App() {
         bureau: ongletRef.current === "bureau" ? 0 : Math.max(prev.bureau, nbAttente),
       }));
     }
-  }, []);
+    await chargerDecouverte(dateJeudiActif);
+  }, [chargerDecouverte, dateJeudiActif]);
 
   useEffect(() => {
     let actif = true;
@@ -1015,6 +1037,7 @@ export default function App() {
         setProfilAuth(null);
         setProfilDb(null);
         setProfilsBureau([]);
+        setJoueursDecouverte([]);
         setInscriptionsAgendaDb([]);
         setResultatsInterclub([]);
         setStacksGachette([]);
@@ -1032,7 +1055,6 @@ export default function App() {
   }, [chargerListeBureau]);
 
   // Constantes de rôle et d'accès (hors useEffect, déclarées une seule fois)
-  const dateJeudiActif = prochainJeudiIsoParis();
   const estConnecte = Boolean(profilAuth);
   const estAdmin = profilAuth?.role === "admin";
   const estBureau = profilAuth?.role === "bureau" || estAdmin;
@@ -1526,6 +1548,15 @@ export default function App() {
     notifier("Demande envoyée au Bureau. Accès activé après validation.");
   };
 
+  const changerRoleSupabase = async (id: string, role: RoleCompte) => {
+    if (!estAdmin) return;
+    const { error } = await supabase.from("profils").update({ role }).eq("id", id);
+    if (error) return notifier(`Erreur rôle : ${error.message}`);
+    setProfilsBureau((prev) => prev.map((p) => (p.id === id ? { ...p, role } : p)));
+    if (profilDb?.id === id) setProfilDb((prev) => (prev ? { ...prev, role } : null));
+    notifier(`Rôle mis à jour : ${role}`);
+  };
+
   const changerStatutSupabase = async (id: string, statut: StatutEtenduBureau) => {
     if (!estBureau) return;
     const { error } = await supabase.from("profils").update({ statut }).eq("id", id);
@@ -1575,12 +1606,114 @@ export default function App() {
   const supprimerMembreBureau = async (p: ProfilBureauItem) => {
     if (!estBureau) return;
     const nomAffiche = p.pseudo || p.email || p.id;
-    if (!window.confirm(`Supprimer définitivement la fiche de ${nomAffiche} ?`)) return;
     const { error } = await supabase.from("profils").delete().eq("id", p.id);
     if (error) return notifier(`Erreur suppression : ${error.message}`);
     setProfilsBureau((prev) => prev.filter((x) => x.id !== p.id));
     if (membreSelectionneId === p.id) setMembreSelectionneId(null);
     notifier(`Fiche de ${nomAffiche} supprimée.`);
+  };
+
+  const supprimerCompteGarderClassement = async (p: ProfilBureauItem) => {
+    if (!estBureau) return;
+    const nomAffiche = p.pseudo || p.email || p.id;
+    const { error } = await supabase
+      .from("profils")
+      .update({
+        role: "membre",
+        statut: "radie",
+        archive_classement: true,
+      })
+      .eq("id", p.id);
+    if (error) return notifier(`Erreur retrait compte : ${error.message}`);
+    await supabase.functions.invoke("admin-purge-auth-user", { body: { userId: p.id } }).catch(() => {});
+    setProfilsBureau((prev) =>
+      prev.map((x) =>
+        x.id === p.id ? { ...x, role: "membre", statut: "radie", archive_classement: true } : x,
+      ),
+    );
+    if (membreSelectionneId === p.id) setMembreSelectionneId(null);
+    notifier(`Compte de ${nomAffiche} retiré ; conservé dans les classements.`);
+  };
+
+  const supprimerJoueurIntegralement = async (p: ProfilBureauItem) => {
+    if (!estBureau) return;
+    const nomAffiche = p.pseudo || p.email || p.id;
+    await Promise.all([
+      supabase.from("jeudi_live_joueurs").delete().eq("user_id", p.id),
+      supabase.from("agenda_inscriptions").delete().eq("user_id", p.id),
+      supabase.from("gachette_stacks").delete().eq("joueur_id", p.id),
+      supabase.from("interclub_resultats").delete().eq("joueur_id", p.id),
+    ]);
+    const { error } = await supabase.from("profils").delete().eq("id", p.id);
+    if (error) return notifier(`Erreur suppression intégrale : ${error.message}`);
+    await supabase.functions.invoke("admin-purge-auth-user", { body: { userId: p.id } }).catch(() => {});
+    setProfilsBureau((prev) => prev.filter((x) => x.id !== p.id));
+    if (membreSelectionneId === p.id) setMembreSelectionneId(null);
+    notifier(`${nomAffiche} supprimé intégralement.`);
+  };
+
+  const reinitialiserSaison = async (inclureAdmin: boolean) => {
+    if (!estAdmin) return;
+    await Promise.all([
+      supabase.from("jeudi_live_joueurs").delete().neq("id", "00000000-0000-0000-0000-000000000000"),
+      supabase.from("agenda_inscriptions").delete().neq("id", "00000000-0000-0000-0000-000000000000"),
+      supabase.from("gachette_stacks").delete().neq("joueur_id", ""),
+      supabase.from("interclub_resultats").delete().neq("joueur_id", ""),
+      supabase.from("joueurs_decouverte").delete().neq("id", "00000000-0000-0000-0000-000000000000"),
+    ]);
+
+    let req = supabase.from("profils").delete();
+    if (!inclureAdmin && profilAuth?.id) {
+      req = req.neq("id", profilAuth.id);
+    } else {
+      req = req.neq("id", "00000000-0000-0000-0000-000000000000");
+    }
+    const { error } = await req;
+    if (error) return notifier(`Erreur remise à zéro : ${error.message}`);
+
+    await supabase.functions
+      .invoke("admin-reset-saison-auth", {
+        body: { inclureAdmin, keepUserId: profilAuth?.id },
+      })
+      .catch(() => {});
+
+    setJoueursJeudiLive([]);
+    setInscriptionsAgendaDb([]);
+    setResultatsInterclub([]);
+    setStacksGachette([]);
+    setJoueursDecouverte([]);
+    await chargerListeBureau();
+    notifier("Saison réinitialisée.");
+  };
+
+  const ajouterDecouverte = async (payload: {
+    pseudo: string;
+    prenom?: string;
+    nom?: string;
+    type_epreuve: "regulier" | "gachette";
+    notes?: string;
+  }) => {
+    if (!estBureau) return;
+    const { error } = await supabase.from("joueurs_decouverte").insert({
+      date_evenement: dateJeudiActif,
+      type_epreuve: payload.type_epreuve,
+      pseudo: payload.pseudo,
+      prenom: payload.prenom ?? null,
+      nom: payload.nom ?? null,
+      notes: payload.notes ?? null,
+      statut: "actif",
+    });
+    if (error) return notifier(`Erreur découverte : ${error.message}`);
+    await chargerDecouverte(dateJeudiActif);
+    notifier(`${payload.pseudo} ajouté en journée découverte.`);
+  };
+
+  const supprimerDecouverte = async (id: string) => {
+    if (!estBureau) return;
+    const { error } = await supabase.from("joueurs_decouverte").delete().eq("id", id);
+    if (error) return notifier(`Erreur retrait : ${error.message}`);
+    setJoueursDecouverte((prev) => prev.filter((x) => x.id !== id));
+    notifier("Joueur découverte retiré.");
   };
 
   const inscritsParEvenement = useMemo(() => {
@@ -2347,7 +2480,7 @@ export default function App() {
                   onClick={inscrireMoiJeudi}
                   className="w-full rounded-xl border border-amber-100/70 bg-gradient-to-b from-[#FDE073] via-[#F5BD2C] to-[#C8890D] py-3.5 text-sm font-black text-slate-950 shadow-[0_12px_26px_-6px_rgba(245,158,11,0.65)] ring-1 ring-inset ring-white/45 transition hover:brightness-105 active:translate-y-0.5"
                 >
-                  S'inscrire au tournoi du jeudi
+                  S&apos;inscrire au tournoi du jeudi
                 </button>
               ) : (
                 <div className="grid grid-cols-2 gap-2">
@@ -3455,6 +3588,8 @@ export default function App() {
                 <BureauSanctionsTab acteurPseudo={pseudoAffiche} />
               ) : (
                 <BureauTab
+                  estAdmin={estAdmin}
+                  onChangerRole={changerRoleSupabase}
                   demandesEnAttente={demandesEnAttente}
                   membresSaison2026={membresSaison2026}
                   sousBureau={sousBureau}
@@ -3472,6 +3607,12 @@ export default function App() {
                   onChangeFormMembreBureau={setFormMembreBureau}
                   onEnregistrerMembre={enregistrerMembreBureau}
                   onSupprimerMembre={supprimerMembreBureau}
+                  onSupprimerCompteGarderClassement={supprimerCompteGarderClassement}
+                  onSupprimerJoueurIntegralement={supprimerJoueurIntegralement}
+                  onReinitialiserSaison={reinitialiserSaison}
+                  joueursDecouverte={joueursDecouverte}
+                  onAjouterDecouverte={ajouterDecouverte}
+                  onSupprimerDecouverte={supprimerDecouverte}
                   onChangerStatut={changerStatutSupabase}
                   onToggleAssoConnect={toggleAssoConnectSupabase}
                   onSanctionProgressive={sanctionProgressiveSupabase}
