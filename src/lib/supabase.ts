@@ -11,7 +11,7 @@ if (!supabaseUrl || !supabaseAnonKey) {
 
 export const supabase = createClient(supabaseUrl, supabaseAnonKey);
 
-export type RoleCompte = "bureau" | "membre";
+export type RoleCompte = "admin" | "bureau" | "membre";
 
 export interface ProfilAuth {
   id: string;
