@@ -824,7 +824,24 @@ export function BureauTab({
               />
             )}
           </div>
-
+<div className="flex flex-wrap items-center justify-between gap-2 border-t border-sky-300/20 pt-3">
+        <div>
+          <h2 className="text-sm font-extrabold text-amber-200">
+            Annexe de gestion — Bureau &amp; Admin (PDF)
+          </h2>
+          <p className="text-[11px] text-sky-200">
+            Procédures réservées au Bureau : validations, jeudi live, découverte, sanctions et reset.
+          </p>
+        </div>
+        <a
+          href="/annexe_bureau_opc19.pdf"
+          target="_blank"
+          rel="noopener noreferrer"
+          className="rounded-xl bg-amber-300 px-3 py-1.5 text-xs font-extrabold text-slate-950 hover:bg-amber-200"
+        >
+          Ouvrir PDF
+        </a>
+      </div>
           {estAdmin && onReinitialiserSaison && (
             <div className="space-y-2.5 rounded-2xl border border-rose-400/50 bg-[#1B0B14]/85 p-3.5 border-t pt-3">
               <h2 className="text-sm font-extrabold text-rose-300">
