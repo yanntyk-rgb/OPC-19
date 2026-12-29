@@ -443,79 +443,84 @@ export function BureauTab({
         </div>
       )}
 
-      {/* Sous-onglet 3 : Documents administratifs du Bureau (Statuts PDF unique) */}
+      {/* Sous-onglet 3 : Documents administratifs du Bureau (Statuts + Règlement intérieur) */}
       {sousBureau === "documents" && (
-        <section className="space-y-2.5 rounded-2xl border border-amber-300/45 bg-gradient-to-b from-[#134485]/94 to-[#0B2954]/94 p-4 text-xs text-sky-50 shadow-[0_18px_36px_-10px_rgba(2,12,30,0.85)] ring-1 ring-inset ring-white/15 backdrop-blur-md">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <div>
-              <h2 className="text-sm font-extrabold text-amber-200">
-                🔒 Statuts officiels (PDF lecture seule)
-              </h2>
-              <p className="text-[11px] text-sky-200">
-                Gestion simplifiée : fichier figé en lecture seule côté Bureau.
-              </p>
+        <section className="space-y-4 rounded-2xl border border-amber-300/45 bg-gradient-to-b from-[#134485]/94 to-[#0B2954]/94 p-4 text-xs text-sky-50 shadow-[0_18px_36px_-10px_rgba(2,12,30,0.85)] ring-1 ring-inset ring-white/15 backdrop-blur-md">
+          <div className="space-y-2.5">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <h2 className="text-sm font-extrabold text-amber-200">
+                  🔒 Statuts officiels (PDF lecture seule)
+                </h2>
+                <p className="text-[11px] text-sky-200">
+                  Gestion simplifiée : fichier figé en lecture seule côté Bureau.
+                </p>
+              </div>
+              <div className="flex gap-2">
+                <button
+                  type="button"
+                  onClick={() => setAfficherApercuStatuts((v) => !v)}
+                  className="rounded-lg border border-sky-200/35 bg-gradient-to-b from-[#1F5EB0] to-[#134280] px-3 py-1.5 font-bold text-white shadow"
+                >
+                  {afficherApercuStatuts ? "Masquer" : "Aperçu"}
+                </button>
+                <a
+                  href="/statuts-opc.pdf"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="rounded-lg border border-amber-100/60 bg-gradient-to-b from-[#FDE073] to-[#D49B1A] px-3 py-1.5 font-extrabold text-slate-950 shadow"
+                >
+                  Ouvrir PDF
+                </a>
+              </div>
             </div>
-            <div className="flex gap-2">
-              <button
-                type="button"
-                onClick={() => setAfficherApercuStatuts((v) => !v)}
-                className="rounded-lg border border-sky-200/35 bg-gradient-to-b from-[#1F5EB0] to-[#134280] px-3 py-1.5 font-bold text-white shadow"
-              >
-                {afficherApercuStatuts ? "Masquer" : "Aperçu"}
-              </button>
-              <a
-                href="/statuts-opc.pdf"
-                target="_blank"
-                rel="noopener noreferrer"
-                className="rounded-lg border border-amber-100/60 bg-gradient-to-b from-[#FDE073] to-[#D49B1A] px-3 py-1.5 font-extrabold text-slate-950 shadow"
-              >
-                Ouvrir PDF
-              </a>
-            </div>
+            {afficherApercuStatuts && (
+              <iframe
+                src="/statuts-opc.pdf"
+                title="Statuts OPC 19 (lecture seule)"
+                className="h-[380px] w-full rounded-xl border border-sky-300/35 bg-white"
+              />
+            )}
           </div>
-          {afficherApercuStatuts && (
-            <iframe
-              src="/statuts-opc.pdf"
-              title="Statuts OPC 19 (lecture seule)"
-              className="h-[380px] w-full rounded-xl border border-sky-300/35 bg-white"
-            />
-          )}
+
+          <div className="space-y-2.5 border-t border-sky-300/25 pt-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <h2 className="text-sm font-extrabold text-amber-200">
+                  📄 Règlement intérieur (PDF lecture seule)
+                </h2>
+                <p className="text-[11px] text-sky-200">
+                  OPC Larche La Feuillade — Articles 1 à 6 (approuvé par le CA).
+                </p>
+              </div>
+              <div className="flex gap-2">
+                <button
+                  type="button"
+                  onClick={() => setAfficherApercuReglement((v) => !v)}
+                  className="rounded-lg border border-sky-200/35 bg-gradient-to-b from-[#1F5EB0] to-[#134280] px-3 py-1.5 font-bold text-white shadow"
+                >
+                  {afficherApercuReglement ? "Masquer" : "Aperçu"}
+                </button>
+                <a
+                  href="/OPC_reglement_interieur.pdf"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="rounded-lg border border-amber-100/60 bg-gradient-to-b from-[#FDE073] to-[#D49B1A] px-3 py-1.5 font-extrabold text-slate-950 shadow"
+                >
+                  Ouvrir PDF
+                </a>
+              </div>
+            </div>
+            {afficherApercuReglement && (
+              <iframe
+                src="/OPC_reglement_interieur.pdf"
+                title="Règlement intérieur OPC Larche La Feuillade"
+                className="h-[380px] w-full rounded-xl border border-sky-300/35 bg-white"
+              />
+            )}
+          </div>
         </section>
       )}
-      <div className="flex flex-wrap items-center justify-between gap-2 border-t border-sky-300/25 pt-3">
-            <div>
-              <h2 className="text-sm font-extrabold text-amber-200">
-                📄 Règlement intérieur (PDF lecture seule)
-              </h2>
-              <p className="text-[11px] text-sky-200">
-                OPC Larche La Feuillade — Articles 1 à 6 (approuvé par le CA).
-              </p>
-            </div>
-            <div className="flex gap-2">
-              <button
-                type="button"
-                onClick={() => setAfficherApercuReglement((v) => !v)}
-                className="rounded-lg border border-sky-200/35 bg-gradient-to-b from-[#1F5EB0] to-[#134280] px-3 py-1.5 font-bold text-white shadow"
-              >
-                {afficherApercuReglement ? "Masquer" : "Aperçu"}
-              </button>
-              <a
-                href="/OPC_reglement_interieur.pdf"
-                target="_blank"
-                rel="noopener noreferrer"
-                className="rounded-lg border border-amber-100/60 bg-gradient-to-b from-[#FDE073] to-[#D49B1A] px-3 py-1.5 font-extrabold text-slate-950 shadow"
-              >
-                Ouvrir PDF
-              </a>
-            </div>
-          </div>
-          {afficherApercuReglement && (
-            <iframe
-              src="/OPC_reglement_interieur.pdf"
-              title="Règlement intérieur OPC Larche La Feuillade"
-              className="h-[380px] w-full rounded-xl border border-sky-300/35 bg-white"
-            />
-          )}
 
       {/* Pied de page : Infos statuts */}
       <div className="space-y-1 rounded-2xl border border-slate-700/60 bg-[#0B121A]/80 p-4 text-xs text-slate-300 backdrop-blur-md">
