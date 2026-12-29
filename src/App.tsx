@@ -1652,7 +1652,7 @@ export default function App() {
     notifier(`${nomAffiche} supprimé intégralement.`);
   };
 
-  const reinitialiserSaison = async (inclureAdmin: boolean) => {
+const reinitialiserSaison = async (inclureBureau: boolean) => {
     if (!estAdmin) return;
     await Promise.all([
       supabase.from("jeudi_live_joueurs").delete().neq("id", "00000000-0000-0000-0000-000000000000"),
@@ -1662,18 +1662,16 @@ export default function App() {
       supabase.from("joueurs_decouverte").delete().neq("id", "00000000-0000-0000-0000-000000000000"),
     ]);
 
-    let req = supabase.from("profils").delete();
-    if (!inclureAdmin && profilAuth?.id) {
-      req = req.neq("id", profilAuth.id);
-    } else {
-      req = req.neq("id", "00000000-0000-0000-0000-000000000000");
+    let req = supabase.from("profils").delete().neq("role", "admin");
+    if (!inclureBureau) {
+      req = req.neq("role", "bureau");
     }
     const { error } = await req;
     if (error) return notifier(`Erreur remise à zéro : ${error.message}`);
 
     await supabase.functions
       .invoke("admin-reset-saison-auth", {
-        body: { inclureAdmin, keepUserId: profilAuth?.id },
+        body: { inclureBureau, keepRole: "admin" },
       })
       .catch(() => {});
 
@@ -1683,7 +1681,11 @@ export default function App() {
     setStacksGachette([]);
     setJoueursDecouverte([]);
     await chargerListeBureau();
-    notifier("Saison réinitialisée.");
+    notifier(
+      inclureBureau
+        ? "Saison réinitialisée (membres + Bureau supprimés, Admins conservés)."
+        : "Saison réinitialisée (membres supprimés, Bureau et Admins conservés).",
+    );
   };
 
   const ajouterDecouverte = async (payload: {
