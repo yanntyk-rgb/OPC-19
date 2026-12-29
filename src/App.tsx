@@ -1021,7 +1021,8 @@ export default function App() {
 
   const dateJeudiActif = prochainJeudiIsoParis();
   const estConnecte = Boolean(profilAuth);
-  const estBureau = profilAuth?.role === "bureau";
+  const estAdmin = profilAuth?.role === "admin";
+const estBureau = profilAuth?.role === "bureau" || estAdmin;
   const statutReel: StatutEtenduBureau = profilDb?.statut ?? "en_attente";
   const estRadieCompte =
     !estBureau && (statutReel === "radie" || profilDb?.sanction === "exclusion_definitive");
