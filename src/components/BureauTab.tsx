@@ -1,4 +1,4 @@
-import { type SyntheticEvent } from "react";
+import { useState, type SyntheticEvent } from "react";
 import { INFOS_STATUTS, type Evenement, type NiveauSanction, type Sexe } from "../data/clubData";
 
 export type SousBureau = "en_attente" | "membres_2026_2027" | "documents";
@@ -35,27 +35,6 @@ export interface FormMembreBureau {
   age: string;
   sexe: Sexe;
 }
-
-interface DocumentBureau {
-  id: string;
-  titre: string;
-  reference: string;
-  dateMiseAJour: string;
-  resume: string;
-  fichierUrl: string;
-}
-
-const DOCUMENTS_BUREAU: DocumentBureau[] = [
-  {
-    id: "statuts-2026-v3",
-    titre: "Statuts de l'association (Loi 1901)",
-    reference: "Statuts_OPC_Larche_2026-v3.pdf",
-    dateMiseAJour: "30 octobre 2026",
-    resume:
-      "Mise à jour des statuts initiaux du 30 septembre 2019 — Siège : 30 Grande Rue Alexis Jaubert, 19600 Larche ; CA de 7 membres élus pour 2 ans ; articles 1 à 15 et signatures.",
-    fichierUrl: "/Statuts_OPC_Larche_2026-v3.pdf",
-  },
-];
 
 interface BureauTabProps {
   demandesEnAttente: ProfilBureauItem[];
@@ -108,6 +87,8 @@ export function BureauTab({
   onActualiser,
   onCopierLien,
 }: BureauTabProps) {
+  const [afficherApercuStatuts, setAfficherApercuStatuts] = useState(false);
+
   return (
     <section className="space-y-4">
       {/* En-tête & lien d'inscription */}
@@ -461,62 +442,44 @@ export function BureauTab({
         </div>
       )}
 
-      {/* Sous-onglet 3 : Documents administratifs du Bureau (Statuts PDF) */}
+      {/* Sous-onglet 3 : Documents administratifs du Bureau (Statuts PDF unique) */}
       {sousBureau === "documents" && (
-        <div className="space-y-3 rounded-2xl border border-amber-400/35 bg-[#0B121A]/85 p-4 backdrop-blur-md">
-          <div className="flex items-center justify-between gap-2">
+        <section className="space-y-2.5 rounded-2xl border border-amber-300/45 bg-gradient-to-b from-[#134485]/94 to-[#0B2954]/94 p-4 text-xs text-sky-50 shadow-[0_18px_36px_-10px_rgba(2,12,30,0.85)] ring-1 ring-inset ring-white/15 backdrop-blur-md">
+          <div className="flex flex-wrap items-center justify-between gap-2">
             <div>
-              <h2 className="text-sm font-extrabold text-amber-300">
-                Documents administratifs du Bureau
+              <h2 className="text-sm font-extrabold text-amber-200">
+                🔒 Statuts officiels (PDF lecture seule)
               </h2>
-              <p className="text-[11px] text-slate-400">
-                Accès strictement réservé aux membres du Bureau
+              <p className="text-[11px] text-sky-200">
+                Gestion simplifiée : fichier figé en lecture seule côté Bureau.
               </p>
             </div>
-            <span className="rounded-full border border-amber-400/30 bg-amber-400/15 px-2.5 py-0.5 text-[10px] font-bold text-amber-300">
-              Privé Bureau
-            </span>
-          </div>
-
-          {DOCUMENTS_BUREAU.map((doc) => (
-            <div
-              key={doc.id}
-              className="space-y-3 rounded-xl border border-slate-800 bg-[#070D14]/90 p-3.5 text-xs"
-            >
-              <div className="flex flex-wrap items-start justify-between gap-2">
-                <div>
-                  <p className="text-sm font-bold text-white">{doc.titre}</p>
-                  <p className="text-[11px] text-cyan-300">
-                    {doc.reference} • MAJ {doc.dateMiseAJour}
-                  </p>
-                </div>
-                <div className="flex gap-1.5">
-                  <a
-                    href={doc.fichierUrl}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="rounded-lg bg-cyan-400 px-3 py-1.5 text-[11px] font-bold text-slate-950"
-                  >
-                    Ouvrir PDF
-                  </a>
-                  <a
-                    href={doc.fichierUrl}
-                    download={doc.reference}
-                    className="rounded-lg border border-slate-600 bg-slate-800 px-3 py-1.5 text-[11px] font-bold text-slate-200"
-                  >
-                    Télécharger
-                  </a>
-                </div>
-              </div>
-              <p className="leading-relaxed text-slate-300">{doc.resume}</p>
-              <iframe
-                src={`${doc.fichierUrl}#toolbar=1`}
-                title={doc.titre}
-                className="h-80 w-full rounded-lg border border-slate-800 bg-[#0B121A]"
-              />
+            <div className="flex gap-2">
+              <button
+                type="button"
+                onClick={() => setAfficherApercuStatuts((v) => !v)}
+                className="rounded-lg border border-sky-200/35 bg-gradient-to-b from-[#1F5EB0] to-[#134280] px-3 py-1.5 font-bold text-white shadow"
+              >
+                {afficherApercuStatuts ? "Masquer" : "Aperçu"}
+              </button>
+              <a
+                href="/statuts-opc.pdf"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="rounded-lg border border-amber-100/60 bg-gradient-to-b from-[#FDE073] to-[#D49B1A] px-3 py-1.5 font-extrabold text-slate-950 shadow"
+              >
+                Ouvrir PDF
+              </a>
             </div>
-          ))}
-        </div>
+          </div>
+          {afficherApercuStatuts && (
+            <iframe
+              src="/statuts-opc.pdf"
+              title="Statuts OPC 19 (lecture seule)"
+              className="h-[380px] w-full rounded-xl border border-sky-300/35 bg-white"
+            />
+          )}
+        </section>
       )}
 
       {/* Pied de page : Infos statuts */}
