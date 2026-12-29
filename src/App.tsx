@@ -810,51 +810,6 @@ export default function App() {
   );
   const [onglet, setOnglet] = useState<Onglet>("accueil");
   const ongletRef = useRef<Onglet>(onglet);
-  const touchStartRef = useRef<{ x: number; y: number; bloque: boolean } | null>(null);
-
-  const ongletsDispo = useMemo<Onglet[]>(
-    () =>
-      estBureau
-        ? ["accueil", "calendrier", "classements", "club", "profil", "bureau"]
-        : ["accueil", "calendrier", "classements", "club", "profil"],
-    [estBureau],
-  );
-
-  const gererTouchStart = (e: React.TouchEvent<HTMLElement>) => {
-    if (!aAccesClub || modeSession === "inscription" || e.touches.length !== 1) {
-      touchStartRef.current = null;
-      return;
-    }
-    const cible = e.target as HTMLElement | null;
-    const dansScrollHorizontal = Boolean(
-      cible?.closest(".overflow-x-auto, input, textarea, select, iframe"),
-    );
-    touchStartRef.current = {
-      x: e.touches[0].clientX,
-      y: e.touches[0].clientY,
-      bloque: dansScrollHorizontal,
-    };
-  };
-
-  const gererTouchEnd = (e: React.TouchEvent<HTMLElement>) => {
-    const start = touchStartRef.current;
-    touchStartRef.current = null;
-    if (!start || start.bloque || e.changedTouches.length !== 1) return;
-
-    const deltaX = e.changedTouches[0].clientX - start.x;
-    const deltaY = e.changedTouches[0].clientY - start.y;
-
-    if (Math.abs(deltaX) < 65 || Math.abs(deltaX) < Math.abs(deltaY) * 1.35) return;
-
-    const indexActuel = ongletsDispo.indexOf(onglet);
-    if (indexActuel === -1) return;
-
-    if (deltaX < 0 && indexActuel < ongletsDispo.length - 1) {
-      changerOnglet(ongletsDispo[indexActuel + 1]);
-    } else if (deltaX > 0 && indexActuel > 0) {
-      changerOnglet(ongletsDispo[indexActuel - 1]);
-    }
-  };
   ongletRef.current = onglet;
 
   const [sousTop, setSousTop] = useState<SousTop>("championnat");
@@ -1297,6 +1252,52 @@ export default function App() {
       setAlertesPersistantes((prev) => ({ ...prev, [cible]: 0 }));
     }
     if (cible !== "profil") setVues((prev) => ({ ...prev, [cible]: maintenant }));
+  };
+
+  const touchStartRef = useRef<{ x: number; y: number; bloque: boolean } | null>(null);
+
+  const ongletsDispo = useMemo<Onglet[]>(
+    () =>
+      estBureau
+        ? ["accueil", "calendrier", "classements", "club", "profil", "bureau"]
+        : ["accueil", "calendrier", "classements", "club", "profil"],
+    [estBureau],
+  );
+
+  const gererTouchStart = (e: React.TouchEvent<HTMLElement>) => {
+    if (!aAccesClub || e.touches.length !== 1) {
+      touchStartRef.current = null;
+      return;
+    }
+    const cible = e.target as HTMLElement | null;
+    const dansScrollHorizontal = Boolean(
+      cible?.closest(".overflow-x-auto, input, textarea, select, iframe"),
+    );
+    touchStartRef.current = {
+      x: e.touches[0].clientX,
+      y: e.touches[0].clientY,
+      bloque: dansScrollHorizontal,
+    };
+  };
+
+  const gererTouchEnd = (e: React.TouchEvent<HTMLElement>) => {
+    const start = touchStartRef.current;
+    touchStartRef.current = null;
+    if (!start || start.bloque || e.changedTouches.length !== 1) return;
+
+    const deltaX = e.changedTouches[0].clientX - start.x;
+    const deltaY = e.changedTouches[0].clientY - start.y;
+
+    if (Math.abs(deltaX) < 65 || Math.abs(deltaX) < Math.abs(deltaY) * 1.35) return;
+
+    const indexActuel = ongletsDispo.indexOf(onglet);
+    if (indexActuel === -1) return;
+
+    if (deltaX < 0 && indexActuel < ongletsDispo.length - 1) {
+      changerOnglet(ongletsDispo[indexActuel + 1]);
+    } else if (deltaX > 0 && indexActuel > 0) {
+      changerOnglet(ongletsDispo[indexActuel - 1]);
+    }
   };
 
   const totalAlertes =
@@ -2962,16 +2963,16 @@ export default function App() {
                   <div className="space-y-1.5 rounded-xl border border-sky-300/30 bg-[#0A264E]/85 p-3 leading-relaxed text-sky-100">
                     <p className="font-bold text-amber-200">Points clés à retenir</p>
                     <p>
-                      • Adhésion : majeurs non interdits de maison de jeu, validée par le Bureau
+                      - Adhésion : majeurs non interdits de maison de jeu, validée par le Bureau
                       (journée découverte possible jusqu’à la trêve de Noël).
                     </p>
                     <p>• Dons AssoConnect : montant libre, définitivement acquis.</p>
                     <p>
-                      • Règles de police : interdiction de fumer, aucune mise en argent, pas de verres
+                      - Règles de police : interdiction de fumer, aucune mise en argent, pas de verres
                       sur les tables, fair-play et respect du jeu.
                     </p>
                     <p>
-                      • Championnat CIM : jeudis à partir de 20h (annulé sans membre du Bureau),
+                      - Championnat CIM : jeudis à partir de 20h (annulé sans membre du Bureau),
                       points selon formule FFPP.
                     </p>
                   </div>
