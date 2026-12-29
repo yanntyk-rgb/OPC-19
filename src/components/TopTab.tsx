@@ -36,6 +36,33 @@ const PERIODES: { key: PeriodeClassement; label: string }[] = [
   { key: "dec", label: "Déc. (live)" },
 ];
 
+const STYLE_PODIUM_CHAMPIONNAT: Record<
+  number,
+  { ligne: string; rang: string; pseudo: string; points: string }
+> = {
+  0: {
+    ligne:
+      "border-amber-200/80 bg-gradient-to-r from-[#8A5A00]/95 via-[#D49B1A]/90 to-[#6E4400]/95 shadow-[0_14px_30px_-8px_rgba(245,158,11,0.55)] ring-1 ring-inset ring-amber-100/40",
+    rang: "text-amber-100 drop-shadow",
+    pseudo: "font-black text-white drop-shadow",
+    points: "text-amber-100 drop-shadow",
+  },
+  1: {
+    ligne:
+      "border-slate-200/80 bg-gradient-to-r from-[#475569]/95 via-[#94A3B8]/88 to-[#334155]/95 shadow-[0_12px_26px_-8px_rgba(148,163,184,0.45)] ring-1 ring-inset ring-white/40",
+    rang: "text-white drop-shadow",
+    pseudo: "font-black text-white drop-shadow",
+    points: "text-slate-100 drop-shadow",
+  },
+  2: {
+    ligne:
+      "border-orange-300/75 bg-gradient-to-r from-[#6B2D14]/95 via-[#B4532A]/90 to-[#4A1E0D]/95 shadow-[0_12px_26px_-8px_rgba(194,104,58,0.45)] ring-1 ring-inset ring-orange-200/35",
+    rang: "text-orange-100 drop-shadow",
+    pseudo: "font-black text-white drop-shadow",
+    points: "text-orange-100 drop-shadow",
+  },
+};
+
 function normaliserCle(valeur: string): string {
   return normaliserPseudoCanonique(valeur)
     .toLowerCase()
@@ -307,9 +334,9 @@ export function TopTab({
 
   return (
     <div className="space-y-3 text-xs text-sky-50">
-      <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-sky-200/35 bg-[#103D78]/90 p-3">
+      <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-sky-200/45 bg-gradient-to-b from-[#164A8F]/95 to-[#0C2F61]/95 p-3.5 shadow-[0_18px_36px_-10px_rgba(2,12,30,0.8)] ring-1 ring-inset ring-white/20">
         <div>
-          <h2 className="text-sm font-extrabold text-amber-200">
+          <h2 className="text-sm font-extrabold text-amber-200 drop-shadow">
             {modeVue === "gachette" ? "Classement La Gachette" : "Classement Championnat (Jeudi)"}
           </h2>
           <p className="text-[11px] text-sky-200">
@@ -323,7 +350,7 @@ export function TopTab({
           <button
             type="button"
             onClick={() => setPanneauOuvert((v) => !v)}
-            className="rounded-xl bg-amber-300 px-3 py-1.5 font-black text-slate-950 hover:bg-amber-200"
+            className="rounded-xl border border-amber-100/60 bg-gradient-to-b from-[#FDE073] via-[#F5BD2C] to-[#C8890D] px-3.5 py-2 font-black text-slate-950 shadow-[0_8px_18px_-4px_rgba(245,158,11,0.55)] ring-1 ring-inset ring-white/40 transition hover:brightness-105 active:translate-y-0.5"
           >
             {panneauOuvert ? "Fermer" : "+ Joueur / Points"}
           </button>
@@ -337,10 +364,10 @@ export function TopTab({
               key={p.key}
               type="button"
               onClick={() => setPeriode(p.key)}
-              className={`rounded-full px-3 py-1.5 text-xs font-bold transition ${
+              className={`rounded-full px-3.5 py-1.5 text-xs font-bold transition active:scale-[0.98] ${
                 periode === p.key
-                  ? "bg-amber-300 text-slate-950"
-                  : "border border-sky-300/30 bg-[#0F3A73]/90 text-sky-100"
+                  ? "border border-amber-100/60 bg-gradient-to-b from-[#FDE073] to-[#D49B1A] text-slate-950 shadow-[0_8px_18px_-6px_rgba(245,158,11,0.65)] ring-1 ring-inset ring-white/40"
+                  : "border border-sky-300/35 bg-gradient-to-b from-[#154586]/90 to-[#0B2A57]/90 text-sky-100 shadow-[0_8px_18px_-8px_rgba(2,12,30,0.75)] ring-1 ring-inset ring-white/15 hover:brightness-110"
               }`}
             >
               {p.label}
@@ -350,13 +377,13 @@ export function TopTab({
       )}
 
       {message && (
-        <div className="rounded-xl border border-emerald-300/40 bg-emerald-950/60 px-3 py-2 text-emerald-100">
+        <div className="rounded-xl border border-emerald-300/45 bg-emerald-950/75 px-3 py-2 text-emerald-100 shadow-md">
           {message}
         </div>
       )}
 
       {isBureau && panneauOuvert && (
-        <div className="space-y-2.5 rounded-2xl border border-amber-300/40 bg-[#0A264E] p-3">
+        <div className="space-y-2.5 rounded-2xl border border-amber-300/45 bg-[#0A264E]/95 p-3.5 shadow-[0_18px_36px_-10px_rgba(2,12,30,0.85)] ring-1 ring-inset ring-white/15">
           <div className="flex flex-wrap gap-2">
             <input
               list="liste-pseudos-opc"
@@ -392,7 +419,7 @@ export function TopTab({
             <button
               type="button"
               onClick={() => void validerAjoutOuAjustement()}
-              className="flex-1 rounded-xl bg-emerald-400 px-3.5 py-2 font-black text-slate-950"
+              className="flex-1 rounded-xl bg-gradient-to-b from-emerald-300 to-emerald-500 px-3.5 py-2 font-black text-slate-950 shadow-md"
             >
               {modeVue === "gachette" ? "Valider joueur / jetons" : "Valider joueur / points"}
             </button>
@@ -410,13 +437,13 @@ export function TopTab({
         </div>
       )}
 
-      <div className="space-y-1.5">
+      <div className="space-y-2">
         {chargement ? (
-          <div className="rounded-2xl border border-sky-300/25 bg-[#0F3A73]/80 p-4 text-center text-sky-200">
+          <div className="rounded-2xl border border-sky-300/30 bg-[#0F3A73]/85 p-4 text-center text-sky-200">
             Chargement du classement...
           </div>
         ) : classementTrie.length === 0 ? (
-          <div className="rounded-2xl border border-sky-300/25 bg-[#0F3A73]/80 p-4 text-center text-sky-200">
+          <div className="rounded-2xl border border-sky-300/30 bg-[#0F3A73]/85 p-4 text-center text-sky-200">
             {modeVue === "gachette"
               ? "Aucun joueur inscrit ou actif sur La Gachette pour le moment."
               : "Aucun joueur classé."}
@@ -424,14 +451,32 @@ export function TopTab({
         ) : (
           classementTrie.map((j, idx) => {
             const dispoJeudi = calculerCaveAutoriseeGachette(j.jetonsGachette);
+            const podium = modeVue === "championnat" ? STYLE_PODIUM_CHAMPIONNAT[idx] : undefined;
+
             return (
               <div
                 key={j.id}
-                className="flex items-center justify-between gap-2 rounded-2xl border border-sky-300/25 bg-[#0F3A73]/90 px-4 py-2.5"
+                className={`flex items-center justify-between gap-2 rounded-2xl border px-4 py-2.5 transition ${
+                  podium
+                    ? podium.ligne
+                    : "border-sky-300/30 bg-gradient-to-r from-[#124282]/92 via-[#0E366D]/92 to-[#0B2A57]/92 shadow-[0_10px_22px_-10px_rgba(2,12,30,0.75)] ring-1 ring-inset ring-white/15"
+                }`}
               >
                 <div className="flex min-w-0 items-center gap-3">
-                  <span className="w-7 shrink-0 font-black text-amber-200">#{idx + 1}</span>
-                  <span className="truncate font-bold text-white">{j.pseudo}</span>
+                  <span
+                    className={`w-7 shrink-0 font-black ${
+                      podium ? podium.rang : "text-amber-200"
+                    }`}
+                  >
+                    #{idx + 1}
+                  </span>
+                  <span
+                    className={`truncate ${
+                      podium ? podium.pseudo : "font-bold text-white"
+                    }`}
+                  >
+                    {j.pseudo}
+                  </span>
                 </div>
 
                 {modeVue === "gachette" ? (
@@ -442,7 +487,7 @@ export function TopTab({
                     <span
                       className={`w-24 rounded-lg border px-2 py-1 text-right text-[11px] font-black ${
                         dispoJeudi === 0
-                          ? "border-rose-300/60 bg-rose-500/30 text-rose-100"
+                          ? "border-rose-300/60 bg-rose-500/35 text-rose-100"
                           : "border-amber-300/70 bg-amber-400/25 text-amber-200"
                       }`}
                     >
@@ -450,7 +495,13 @@ export function TopTab({
                     </span>
                   </div>
                 ) : (
-                  <span className="font-black text-emerald-300">{pointsDeLaPeriode(j)} pts</span>
+                  <span
+                    className={`font-black ${
+                      podium ? podium.points : "text-emerald-300"
+                    }`}
+                  >
+                    {pointsDeLaPeriode(j)} pts
+                  </span>
                 )}
               </div>
             );
