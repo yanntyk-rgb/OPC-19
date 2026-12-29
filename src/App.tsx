@@ -1021,8 +1021,7 @@ export default function App() {
         setVerificationSession(false);
         return;
       }
-      const estAdmin = profilAuth?.role === "admin";
-const estBureau = profilAuth?.role === "bureau" || estAdmin;
+  
     });
 
     return () => {
@@ -1030,9 +1029,12 @@ const estBureau = profilAuth?.role === "bureau" || estAdmin;
       listener.subscription.unsubscribe();
     };
   }, [chargerListeBureau]);
+  
+const dateJeudiActif = prochainJeudiIsoParis();
+const estConnecte = Boolean(profilAuth);
+const estAdmin = profilAuth?.role === "admin";
+const estBureau = profilAuth?.role === "bureau" || estAdmin;
 
-  const dateJeudiActif = prochainJeudiIsoParis();
-  const estConnecte = Boolean(profilAuth);
   const estAdmin = profilAuth?.role === "admin";
 const estBureau = profilAuth?.role === "bureau" || estAdmin;
   const statutReel: StatutEtenduBureau = profilDb?.statut ?? "en_attente";
