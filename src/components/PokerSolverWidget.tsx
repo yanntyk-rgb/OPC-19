@@ -41,6 +41,22 @@ const PRESETS_OUTS: { label: string; outs: number; emoji: string }[] = [
   { label: "Couleur + 2 bouts", outs: 15, emoji: "🚀" },
 ];
 
+const PRESETS_PREFLOP: {
+  label: string;
+  c1: Rang;
+  c2: Rang;
+  assortie: boolean;
+  position: Position;
+  stackBB: number;
+}[] = [
+  { label: "AA", c1: "A", c2: "A", assortie: false, position: "UTG", stackBB: 30 },
+  { label: "AKs", c1: "A", c2: "K", assortie: true, position: "BTN", stackBB: 22 },
+  { label: "72o", c1: "7", c2: "2", assortie: false, position: "CO", stackBB: 18 },
+  { label: "Push 8 BB BTN", c1: "K", c2: "9", assortie: true, position: "BTN", stackBB: 8 },
+];
+
+type VerdictAction = "ALL-IN" | "RAISE" | "CALL / DÉFENDRE" | "FOLD";
+
 function calculerScoreMain(c1: Rang, c2: Rang, assortie: boolean): number {
   const v1 = VALEUR_RANG[c1];
   const v2 = VALEUR_RANG[c2];
@@ -48,7 +64,6 @@ function calculerScoreMain(c1: Rang, c2: Rang, assortie: boolean): number {
   const basse = Math.min(v1, v2);
 
   if (v1 === v2) {
-    // Paire : 22 (~52) -> AA (100)
     return 44 + haute * 4;
   }
 
@@ -62,6 +77,68 @@ function calculerScoreMain(c1: Rang, c2: Rang, assortie: boolean): number {
   return Math.max(10, Math.min(98, Math.round(score)));
 }
 
+function evaluerActionPreflop(
+  c1: Rang,
+  c2: Rang,
+  assortie: boolean,
+  position: Position,
+  stackBB: number,
+  nomMain: string,
+): { action: VerdictAction; couleur: string; badge: string; detail: string } {
+  const estPaire = c1 === c2;
+  const scoreBase = calculerScoreMain(c1, c2, !estPaire && assortie);
+  const scoreEffectif = scoreBase + BONUS_POSITION[position];
+
+  if (stackBB <= 12) {
+    const seuilPush = stackBB <= 7 ? 56 : 64;
+    if (scoreEffectif >= seuilPush) {
+      return {
+        action: "ALL-IN",
+        couleur:
+          "border-rose-300/80 bg-gradient-to-r from-rose-600/90 to-red-700/90 text-white",
+        badge: "Tapis recommandé",
+        detail: `À ${stackBB} BB en ${position}, ${nomMain} a assez de fold equity et de force pour pousser tout ton stack.`,
+      };
+    }
+    return {
+      action: "FOLD",
+      couleur: "border-slate-400/50 bg-slate-800/85 text-slate-200",
+      badge: "Économise tes jetons",
+      detail: `À ${stackBB} BB en ${position}, ${nomMain} est un peu trop juste pour partir à tapis. Attends un meilleur spot.`,
+    };
+  }
+
+  const seuilRaise = position === "UTG" ? 72 : position === "MP" ? 68 : 62;
+  const seuilCall = seuilRaise - 12;
+
+  if (scoreEffectif >= seuilRaise) {
+    return {
+      action: "RAISE",
+      couleur:
+        "border-emerald-300/80 bg-gradient-to-r from-emerald-500/90 to-teal-600/90 text-slate-950",
+      badge: "Relance (2x à 2,5x BB)",
+      detail: `Très bon spot en ${position} avec ${nomMain}. Prends l'initiative pour faire grossir le pot ou voler les blindes.`,
+    };
+  }
+
+  if (scoreEffectif >= seuilCall && (position === "BTN" || position === "SB" || position === "BB")) {
+    return {
+      action: "CALL / DÉFENDRE",
+      couleur:
+        "border-amber-200/80 bg-gradient-to-r from-amber-300/95 to-amber-500/95 text-slate-950",
+      badge: "Jouable selon l'action",
+      detail: `Avec ${nomMain} en ${position}, tu peux défendre ou suivre une petite relance, surtout en position.`,
+    };
+  }
+
+  return {
+    action: "FOLD",
+    couleur: "border-slate-400/50 bg-slate-800/85 text-slate-200",
+    badge: "Main trop faible",
+    detail: `En ${position}, ${nomMain} risque de te mettre dans des coups compliqués hors de position. Jette proprement.`,
+  };
+}
+
 function libelleMain(c1: Rang, c2: Rang, assortie: boolean): string {
   const v1 = VALEUR_RANG[c1];
   const v2 = VALEUR_RANG[c2];
@@ -71,8 +148,23 @@ function libelleMain(c1: Rang, c2: Rang, assortie: boolean): string {
   return `${first}${second}${assortie ? "s" : "o"}`;
 }
 
+function classeCaseGrille(action: VerdictAction, selectionnee: boolean): string {
+  const ring = selectionnee ? "ring-2 ring-white z-10 scale-[1.06]" : "";
+  switch (action) {
+    case "ALL-IN":
+      return `bg-rose-600 text-white ${ring}`;
+    case "RAISE":
+      return `bg-emerald-500 text-slate-950 ${ring}`;
+    case "CALL / DÉFENDRE":
+      return `bg-amber-300 text-slate-950 ${ring}`;
+    default:
+      return `bg-slate-800/85 text-slate-400 ${ring}`;
+  }
+}
+
 export function PokerSolverWidget() {
   const [mode, setMode] = useState<ModeSolver>("preflop");
+  const [afficherGrille, setAfficherGrille] = useState(false);
 
   // État Préflop
   const [carte1, setCarte1] = useState<Rang>("A");
@@ -93,62 +185,10 @@ export function PokerSolverWidget() {
     [carte1, carte2, assortie, estPaire],
   );
 
-  const verdictPreflop = useMemo(() => {
-    const scoreBase = calculerScoreMain(carte1, carte2, !estPaire && assortie);
-    const scoreEffectif = scoreBase + BONUS_POSITION[position];
-
-    // Zone Push / Fold (< 12 BB)
-    if (stackBB <= 12) {
-      const seuilPush = stackBB <= 7 ? 56 : 64;
-      if (scoreEffectif >= seuilPush) {
-        return {
-          action: "ALL-IN",
-          couleur:
-            "border-rose-300/80 bg-gradient-to-r from-rose-600/90 to-red-700/90 text-white",
-          badge: "Tapis recommandé",
-          detail: `À ${stackBB} BB en ${position}, ${nomMain} a assez de fold equity et de force pour pousser tout ton stack.`,
-        };
-      }
-      return {
-        action: "FOLD",
-        couleur:
-          "border-slate-400/50 bg-slate-800/85 text-slate-200",
-        badge: "Économise tes jetons",
-        detail: `À ${stackBB} BB en ${position}, ${nomMain} est un peu trop juste pour partir à tapis. Attends un meilleur spot.`,
-      };
-    }
-
-    // Zone standard (> 12 BB)
-    const seuilRaise = position === "UTG" ? 72 : position === "MP" ? 68 : 62;
-    const seuilCall = seuilRaise - 12;
-
-    if (scoreEffectif >= seuilRaise) {
-      return {
-        action: "RAISE",
-        couleur:
-          "border-emerald-300/80 bg-gradient-to-r from-emerald-500/90 to-teal-600/90 text-slate-950",
-        badge: "Relance (2x à 2,5x BB)",
-        detail: `Très bon spot en ${position} avec ${nomMain}. Prends l'initiative pour faire grossir le pot ou voler les blindes.`,
-      };
-    }
-
-    if (scoreEffectif >= seuilCall && (position === "BTN" || position === "SB" || position === "BB")) {
-      return {
-        action: "CALL / DÉFENDRE",
-        couleur:
-          "border-amber-200/80 bg-gradient-to-r from-amber-300/95 to-amber-500/95 text-slate-950",
-        badge: "Jouable selon l'action",
-        detail: `Avec ${nomMain} en ${position}, tu peux défendre ou suivre une petite relance, surtout en position.`,
-      };
-    }
-
-    return {
-      action: "FOLD",
-      couleur: "border-slate-400/50 bg-slate-800/85 text-slate-200",
-      badge: "Main trop faible",
-      detail: `En ${position}, ${nomMain} risque de te mettre dans des coups compliqués hors de position. Jette proprement.`,
-    };
-  }, [carte1, carte2, assortie, estPaire, position, stackBB, nomMain]);
+  const verdictPreflop = useMemo(
+    () => evaluerActionPreflop(carte1, carte2, !estPaire && assortie, position, stackBB, nomMain),
+    [carte1, carte2, assortie, estPaire, position, stackBB, nomMain],
+  );
 
   const verdictCote = useMemo(() => {
     const potTotalApresCall = Math.max(1, pot + miseAPayer);
@@ -172,7 +212,7 @@ export function PokerSolverWidget() {
             🧠 Mini-Solver Poker OPC
           </h2>
           <p className="text-[11px] text-sky-200">
-            Outil rapide & ludique pour tester un spot préflop ou une cote du pot.
+            Outil rapide &amp; ludique pour tester un spot préflop ou une cote du pot.
           </p>
         </div>
 
@@ -204,6 +244,38 @@ export function PokerSolverWidget() {
 
       {mode === "preflop" ? (
         <div className="space-y-3">
+          {/* Presets 1 clic */}
+          <div className="flex flex-wrap gap-1.5">
+            {PRESETS_PREFLOP.map((p) => {
+              const actif =
+                carte1 === p.c1 &&
+                carte2 === p.c2 &&
+                position === p.position &&
+                stackBB === p.stackBB &&
+                (p.c1 === p.c2 || assortie === p.assortie);
+              return (
+                <button
+                  key={p.label}
+                  type="button"
+                  onClick={() => {
+                    setCarte1(p.c1);
+                    setCarte2(p.c2);
+                    setAssortie(p.assortie);
+                    setPosition(p.position);
+                    setStackBB(p.stackBB);
+                  }}
+                  className={`rounded-full border px-2.5 py-1 text-[10px] font-bold transition ${
+                    actif
+                      ? "border-amber-200/80 bg-amber-300/30 text-amber-100"
+                      : "border-sky-300/25 bg-[#082042]/90 text-sky-200 hover:text-white"
+                  }`}
+                >
+                  {p.label}
+                </button>
+              );
+            })}
+          </div>
+
           {/* Sélection de la main */}
           <div className="grid grid-cols-3 gap-2">
             <label className="space-y-1">
@@ -303,6 +375,67 @@ export function PokerSolverWidget() {
               </span>
             </div>
             <p className="text-[11px] leading-relaxed opacity-95">{verdictPreflop.detail}</p>
+          </div>
+
+          {/* Matrice 13x13 repliable */}
+          <div className="space-y-2">
+            <button
+              type="button"
+              onClick={() => setAfficherGrille((v) => !v)}
+              className="w-full rounded-xl border border-sky-300/30 bg-[#082042]/90 py-2 text-[11px] font-bold text-amber-200 transition hover:bg-[#0A2954]"
+            >
+              {afficherGrille ? "Masquer la grille 13×13" : "Voir la grille des mains (13×13)"}
+            </button>
+
+            {afficherGrille && (
+              <div className="overflow-x-auto rounded-xl border border-sky-300/25 bg-[#082042] p-2">
+                <div className="grid min-w-[320px] grid-cols-13 gap-0.5">
+                  {RANGS.map((r1, i) =>
+                    RANGS.map((r2, j) => {
+                      const estSuited = i < j;
+                      const estPair = i === j;
+                      const cA = estSuited ? r1 : r2;
+                      const cB = estSuited ? r2 : r1;
+                      const label = estPair
+                        ? `${r1}${r2}`
+                        : estSuited
+                        ? `${r1}${r2}s`
+                        : `${r2}${r1}o`;
+                      const evalCase = evaluerActionPreflop(
+                        r1,
+                        r2,
+                        estSuited,
+                        position,
+                        stackBB,
+                        label,
+                      );
+                      const selectionnee =
+                        (carte1 === cA && carte2 === cB && (estPair || assortie === estSuited)) ||
+                        (carte1 === cB && carte2 === cA && (estPair || assortie === estSuited));
+
+                      return (
+                        <button
+                          key={`${r1}-${r2}`}
+                          type="button"
+                          onClick={() => {
+                            setCarte1(cA);
+                            setCarte2(cB);
+                            if (!estPair) setAssortie(estSuited);
+                          }}
+                          className={`rounded py-1 text-[8px] font-black leading-none transition ${classeCaseGrille(
+                            evalCase.action,
+                            selectionnee,
+                          )}`}
+                          title={`${label} → ${evalCase.action}`}
+                        >
+                          {label}
+                        </button>
+                      );
+                    }),
+                  )}
+                </div>
+              </div>
+            )}
           </div>
         </div>
       ) : (
