@@ -340,6 +340,33 @@ function formaterDeltaJetons(delta: number): string {
   return `${signe}${Math.abs(delta).toLocaleString("fr-FR")}`;
 }
 
+function formaterDateCourteClub(iso: string): string {
+  if (!iso) return "";
+  return new Date(iso).toLocaleDateString("fr-FR", {
+    day: "2-digit",
+    month: "2-digit",
+    hour: "2-digit",
+    minute: "2-digit",
+  });
+}
+
+function mapperMessageClubRow(row: Record<string, unknown>): MessageClub {
+  const createdAtIso = String(row.created_at || new Date().toISOString());
+  return {
+    id: String(row.id),
+    auteurId: row.auteur_id ? String(row.auteur_id) : null,
+    auteur: String(row.auteur_pseudo || "Membre"),
+    categorie: (row.categorie as CategorieDiscussion) || "discussion",
+    titre: row.titre ? String(row.titre) : undefined,
+    contenu: String(row.contenu || ""),
+    dateLieu: row.date_lieu ? String(row.date_lieu) : undefined,
+    lien: row.lien ? String(row.lien) : undefined,
+    likes: typeof row.likes === "number" ? row.likes : 0,
+    createdAtIso,
+    creeLe: formaterDateCourteClub(createdAtIso),
+  };
+}
+
 function liseresEpreuve(type: Evenement["type"]): string {
   switch (type) {
     case "regulier":
@@ -837,6 +864,7 @@ export default function App() {
 
   const [messagesClub, setMessagesClub] = useState<MessageClub[]>([]);
   const [chargementDiscussions, setChargementDiscussions] = useState(false);
+  const [publicationEnCours, setPublicationEnCours] = useState(false);
   const [nouveauMsgClub, setNouveauMsgClub] = useState({
     categorie: "discussion" as CategorieDiscussion,
     titre: "",
@@ -1104,7 +1132,7 @@ export default function App() {
       }
     };
 
-    rafraichirJeudi(false);
+    void rafraichirJeudi(false);
 
     const canal = supabase
       .channel(`jeudi-live-${dateJeudiActif}`)
@@ -1116,13 +1144,13 @@ export default function App() {
           table: "jeudi_live_joueurs",
           filter: `date_jeudi=eq.${dateJeudiActif}`,
         },
-        () => rafraichirJeudi(true),
+        () => void rafraichirJeudi(true),
       )
       .subscribe();
 
     return () => {
       actif = false;
-      supabase.removeChannel(canal);
+      void supabase.removeChannel(canal);
     };
   }, [estConnecte, estValideParBureau, dateJeudiActif]);
 
@@ -1144,20 +1172,20 @@ export default function App() {
       }
     };
 
-    rafraichirAgenda(false);
+    void rafraichirAgenda(false);
 
     const canal = supabase
       .channel("agenda-inscriptions-live")
       .on(
         "postgres_changes",
         { event: "*", schema: "public", table: "agenda_inscriptions" },
-        () => rafraichirAgenda(true),
+        () => void rafraichirAgenda(true),
       )
       .subscribe();
 
     return () => {
       actif = false;
-      supabase.removeChannel(canal);
+      void supabase.removeChannel(canal);
     };
   }, [estConnecte, estValideParBureau]);
 
@@ -1175,7 +1203,7 @@ export default function App() {
       setStacksGachette(resGach);
     };
 
-    chargerDonneesClassements();
+    void chargerDonneesClassements();
 
     const canalIc = supabase
       .channel("interclub-resultats-live")
@@ -1203,8 +1231,8 @@ export default function App() {
 
     return () => {
       actif = false;
-      supabase.removeChannel(canalIc);
-      supabase.removeChannel(canalGach);
+      void supabase.removeChannel(canalIc);
+      void supabase.removeChannel(canalGach);
     };
   }, [estConnecte, estValideParBureau]);
 
@@ -1212,51 +1240,66 @@ export default function App() {
     setChargementDiscussions(true);
     const { data, error } = await supabase
       .from("club_discussions")
-      .select("id, auteur_id, auteur_pseudo, categorie, titre, contenu, date_lieu, lien, likes, created_at")
+      .select(
+        "id, auteur_id, auteur_pseudo, categorie, titre, contenu, date_lieu, lien, likes, created_at",
+      )
       .order("created_at", { ascending: false })
       .limit(100);
     setChargementDiscussions(false);
 
     if (!error && Array.isArray(data)) {
       setMessagesClub(
-        data.map((row) => ({
-          id: row.id,
-          auteurId: row.auteur_id ?? null,
-          auteur: row.auteur_pseudo || "Membre",
-          categorie: (row.categorie as CategorieDiscussion) || "discussion",
-          titre: row.titre ?? undefined,
-          contenu: row.contenu,
-          dateLieu: row.date_lieu ?? undefined,
-          lien: row.lien ?? undefined,
-          likes: typeof row.likes === "number" ? row.likes : 0,
-          createdAtIso: row.created_at || "",
-          creeLe: row.created_at
-            ? new Date(row.created_at).toLocaleDateString("fr-FR", {
-                day: "2-digit",
-                month: "2-digit",
-                hour: "2-digit",
-                minute: "2-digit",
-              })
-            : "",
-        })),
+        data.map((row) => mapperMessageClubRow(row as Record<string, unknown>)),
       );
     }
   }, []);
 
   useEffect(() => {
     if (!estConnecte || !estValideParBureau) return;
-    chargerDiscussionsClub();
+    let actif = true;
+    void chargerDiscussionsClub();
+
     const canal = supabase
       .channel("club-discussions-live")
-      .on("postgres_changes", { event: "*", schema: "public", table: "club_discussions" }, () => {
-        chargerDiscussionsClub();
-        if (ongletRef.current !== "club") {
-          setAlertesPersistantes((prev) => ({ ...prev, club: prev.club + 1 }));
-        }
-      })
+      .on(
+        "postgres_changes",
+        { event: "INSERT", schema: "public", table: "club_discussions" },
+        (payload) => {
+          if (!actif) return;
+          const nouveau = mapperMessageClubRow(payload.new as Record<string, unknown>);
+          setMessagesClub((prev) => {
+            if (prev.some((m) => m.id === nouveau.id)) return prev;
+            return [nouveau, ...prev];
+          });
+          if (ongletRef.current !== "club") {
+            setAlertesPersistantes((prev) => ({ ...prev, club: prev.club + 1 }));
+          }
+        },
+      )
+      .on(
+        "postgres_changes",
+        { event: "UPDATE", schema: "public", table: "club_discussions" },
+        (payload) => {
+          if (!actif) return;
+          const maj = mapperMessageClubRow(payload.new as Record<string, unknown>);
+          setMessagesClub((prev) => prev.map((m) => (m.id === maj.id ? maj : m)));
+        },
+      )
+      .on(
+        "postgres_changes",
+        { event: "DELETE", schema: "public", table: "club_discussions" },
+        (payload) => {
+          if (!actif) return;
+          const ancienId = String((payload.old as Record<string, unknown>)?.id ?? "");
+          if (!ancienId) return;
+          setMessagesClub((prev) => prev.filter((m) => m.id !== ancienId));
+        },
+      )
       .subscribe();
+
     return () => {
-      supabase.removeChannel(canal);
+      actif = false;
+      void supabase.removeChannel(canal);
     };
   }, [estConnecte, estValideParBureau, chargerDiscussionsClub]);
 
@@ -1359,7 +1402,8 @@ export default function App() {
     (estBureau ? alertesPersistantes.bureau : 0);
 
   useEffect(() => {
-    document.title = totalAlertes > 0 ? `(${totalAlertes}) OPC 19 • Team Gollum` : "OPC 19 • Team Gollum";
+    document.title =
+      totalAlertes > 0 ? `(${totalAlertes}) OPC 19 • Team Gollum` : "OPC 19 • Team Gollum";
     const nav = navigator as Navigator & {
       setAppBadge?: (n?: number) => Promise<void>;
       clearAppBadge?: () => Promise<void>;
@@ -1385,9 +1429,21 @@ export default function App() {
       notifier(`Erreur Interclub : ${res.message || "impossible d'enregistrer"}`);
       return false;
     }
-    const rows = await chargerResultatsInterclubDb();
-    setResultatsInterclub(rows);
-    notifier(`${row.pseudo} enregistré (${row.points} pts).`);
+
+    const ligneConfirmee = res.data ?? row;
+    setResultatsInterclub((prev) => {
+      const idx = prev.findIndex(
+        (r) =>
+          r.dateEpreuve === ligneConfirmee.dateEpreuve &&
+          r.joueurId === ligneConfirmee.joueurId,
+      );
+      if (idx >= 0) {
+        return prev.map((r, i) => (i === idx ? ligneConfirmee : r));
+      }
+      return [ligneConfirmee, ...prev];
+    });
+
+    notifier(`${ligneConfirmee.pseudo} enregistré (${ligneConfirmee.points} pts).`);
     return true;
   };
 
@@ -1398,8 +1454,10 @@ export default function App() {
       notifier(`Suppression impossible : ${res.message || "erreur"}`);
       return;
     }
-    const rows = await chargerResultatsInterclubDb();
-    setResultatsInterclub(rows);
+
+    setResultatsInterclub((prev) =>
+      prev.filter((r) => !(r.dateEpreuve === dateEpreuve && r.joueurId === joueurId)),
+    );
     notifier("Saisie Interclub supprimée.");
   };
 
@@ -1442,36 +1500,63 @@ export default function App() {
 
   const publierMessageClub = async (e: SyntheticEvent<HTMLFormElement>) => {
     e.preventDefault();
+    if (publicationEnCours) return;
     if (!aAccesClub || !profilAuth) return notifier("Accès refusé pour publier dans le salon.");
     if (!nouveauMsgClub.contenu.trim()) return notifier("Écris un petit message avant de publier.");
+
+    setPublicationEnCours(true);
     const lienPropre = nouveauMsgClub.lien.trim();
-    const { error } = await supabase.from("club_discussions").insert({
-      auteur_id: profilAuth.id,
-      auteur_pseudo: pseudoAffiche,
-      categorie: nouveauMsgClub.categorie,
-      titre: nouveauMsgClub.titre.trim() || null,
-      contenu: nouveauMsgClub.contenu.trim(),
-      date_lieu: nouveauMsgClub.dateLieu.trim() || null,
-      lien: lienPropre ? (lienPropre.startsWith("http") ? lienPropre : `https://${lienPropre}`) : null,
-      likes: 0,
+    const { data, error } = await supabase
+      .from("club_discussions")
+      .insert({
+        auteur_id: profilAuth.id,
+        auteur_pseudo: pseudoAffiche,
+        categorie: nouveauMsgClub.categorie,
+        titre: nouveauMsgClub.titre.trim() || null,
+        contenu: nouveauMsgClub.contenu.trim(),
+        date_lieu: nouveauMsgClub.dateLieu.trim() || null,
+        lien: lienPropre
+          ? lienPropre.startsWith("http")
+            ? lienPropre
+            : `https://${lienPropre}`
+          : null,
+        likes: 0,
+      })
+      .select(
+        "id, auteur_id, auteur_pseudo, categorie, titre, contenu, date_lieu, lien, likes, created_at",
+      )
+      .single();
+    setPublicationEnCours(false);
+
+    if (error || !data) {
+      return notifier(`Erreur publication : ${error?.message ?? "réponse vide"}`);
+    }
+
+    const messageConfirme = mapperMessageClubRow(data as Record<string, unknown>);
+    setMessagesClub((prev) => {
+      if (prev.some((m) => m.id === messageConfirme.id)) return prev;
+      return [messageConfirme, ...prev];
     });
-    if (error) return notifier(`Erreur publication : ${error.message}`);
     setNouveauMsgClub({ categorie: "discussion", titre: "", contenu: "", dateLieu: "", lien: "" });
     notifier("Message publié dans le salon !");
-    await chargerDiscussionsClub();
   };
 
   const likerMessageClub = async (msg: MessageClub) => {
     if (!aAccesClub) return;
     const nouveauxLikes = msg.likes + 1;
-    setMessagesClub((prev) => prev.map((x) => (x.id === msg.id ? { ...x, likes: nouveauxLikes } : x)));
+    const anciensLikes = msg.likes;
+    setMessagesClub((prev) =>
+      prev.map((x) => (x.id === msg.id ? { ...x, likes: nouveauxLikes } : x)),
+    );
     const { error } = await supabase
       .from("club_discussions")
       .update({ likes: nouveauxLikes })
       .eq("id", msg.id);
     if (error) {
+      setMessagesClub((prev) =>
+        prev.map((x) => (x.id === msg.id ? { ...x, likes: anciensLikes } : x)),
+      );
       notifier(`Erreur like : ${error.message}`);
-      chargerDiscussionsClub();
     }
   };
 
@@ -1510,7 +1595,9 @@ export default function App() {
     if (file.size > 1_500_000) return notifier("Photo trop lourde (max 1,5 Mo).");
     const reader = new FileReader();
     reader.onload = () => {
-      if (typeof reader.result === "string") setForm((prev) => ({ ...prev, photoUrl: reader.result as string }));
+      if (typeof reader.result === "string") {
+        setForm((prev) => ({ ...prev, photoUrl: reader.result as string }));
+      }
     };
     reader.readAsDataURL(file);
   };
@@ -2255,7 +2342,7 @@ export default function App() {
                 </span>
                 <button
                   type="button"
-                  onClick={() => supabase.auth.signOut()}
+                  onClick={() => void supabase.auth.signOut()}
                   className="rounded-lg border border-sky-200/35 bg-gradient-to-b from-[#1E5EB3] to-[#134280] px-3 py-1.5 text-xs font-medium text-white shadow-[0_6px_14px_-4px_rgba(2,12,30,0.65)] ring-1 ring-inset ring-white/20 transition hover:brightness-110"
                 >
                   Sortir
@@ -2389,7 +2476,9 @@ export default function App() {
 
           {modeSession !== "inscription" && !aAccesClub && (
             <section className="space-y-3 rounded-2xl border border-amber-300/40 bg-[#0F3970]/90 p-4 shadow-[0_16px_36px_rgba(3,16,38,0.5)] backdrop-blur-md">
-              <h1 className="text-base font-extrabold text-amber-200">Accès en attente de validation</h1>
+              <h1 className="text-base font-extrabold text-amber-200">
+                Accès en attente de validation
+              </h1>
               <p className="text-xs text-sky-100">
                 Statut actuel : <strong>{statutReel}</strong>. Validation du Bureau requise.
               </p>
@@ -2480,7 +2569,7 @@ export default function App() {
               ) : !estDejaInscritJeudi ? (
                 <button
                   type="button"
-                  onClick={inscrireMoiJeudi}
+                  onClick={() => void inscrireMoiJeudi()}
                   className="w-full rounded-xl border border-amber-100/70 bg-gradient-to-b from-[#FDE073] via-[#F5BD2C] to-[#C8890D] py-3.5 text-sm font-black text-slate-950 shadow-[0_12px_26px_-6px_rgba(245,158,11,0.65)] ring-1 ring-inset ring-white/45 transition hover:brightness-105 active:translate-y-0.5"
                 >
                   S&apos;inscrire au tournoi du jeudi
@@ -2492,7 +2581,7 @@ export default function App() {
                   </div>
                   <button
                     type="button"
-                    onClick={desinscrireMoiJeudi}
+                    onClick={() => void desinscrireMoiJeudi()}
                     className="rounded-xl border border-rose-300/55 bg-gradient-to-b from-rose-500/40 to-rose-700/45 py-3 text-xs font-extrabold text-rose-100 shadow-md transition hover:brightness-110"
                   >
                     Se désinscrire
@@ -2536,7 +2625,9 @@ export default function App() {
                           <button
                             type="button"
                             onClick={() =>
-                              j.statut === "actif" ? eliminerJoueurJeudi(j.id) : reintegrerJoueurJeudi(j.id)
+                              void (j.statut === "actif"
+                                ? eliminerJoueurJeudi(j.id)
+                                : reintegrerJoueurJeudi(j.id))
                             }
                             className={`rounded-lg px-2.5 py-1 text-[11px] font-bold shadow ${
                               j.statut === "actif"
@@ -2635,7 +2726,7 @@ export default function App() {
                         {ev.type === "regulier" && (
                           <button
                             type="button"
-                            onClick={inscrireMoiJeudi}
+                            onClick={() => void inscrireMoiJeudi()}
                             disabled={!inscriptionsOuvertes}
                             className={`rounded-xl px-3 py-1.5 text-xs font-bold shadow-md transition active:scale-[0.98] disabled:opacity-50 ${
                               estJeudiLie
@@ -2657,7 +2748,7 @@ export default function App() {
                               <button
                                 type="button"
                                 disabled={caveAutoriseeGachette === 0}
-                                onClick={() => toggleInscriptionTournoi(ev.id)}
+                                onClick={() => void toggleInscriptionTournoi(ev.id)}
                                 className={`rounded-xl px-3 py-1.5 text-xs font-bold shadow-md transition active:scale-[0.98] ${
                                   caveAutoriseeGachette === 0
                                     ? "cursor-not-allowed bg-rose-900/60 text-rose-200"
@@ -2686,7 +2777,7 @@ export default function App() {
                         {ev.type !== "regulier" && !estGachette && estSousDossierValidation && (
                           <button
                             type="button"
-                            onClick={() => toggleInscriptionTournoi(ev.id, true)}
+                            onClick={() => void toggleInscriptionTournoi(ev.id, true)}
                             className={`rounded-xl px-3 py-1.5 text-xs font-bold shadow-md transition active:scale-[0.98] ${
                               estInscrit
                                 ? "border border-amber-300/55 bg-amber-300/25 text-amber-100"
@@ -2700,7 +2791,7 @@ export default function App() {
                         {ev.type !== "regulier" && !estGachette && !estSousDossierValidation && (
                           <button
                             type="button"
-                            onClick={() => toggleInscriptionTournoi(ev.id)}
+                            onClick={() => void toggleInscriptionTournoi(ev.id)}
                             className="rounded-xl border border-sky-100/50 bg-gradient-to-b from-sky-300 to-sky-500 px-3 py-1.5 text-xs font-bold text-slate-950 shadow-md transition active:scale-[0.98]"
                           >
                             {estInscrit ? "Inscrit" : "S'inscrire"}
@@ -2741,7 +2832,7 @@ export default function App() {
                                     <button
                                       type="button"
                                       onClick={() =>
-                                        validerPreinscriptionBureau(
+                                        void validerPreinscriptionBureau(
                                           ev.id,
                                           p.user_id,
                                           p.pseudo || "Membre",
@@ -2755,7 +2846,7 @@ export default function App() {
                                     <button
                                       type="button"
                                       onClick={() =>
-                                        validerPreinscriptionBureau(
+                                        void validerPreinscriptionBureau(
                                           ev.id,
                                           p.user_id,
                                           p.pseudo || "Membre",
@@ -2803,7 +2894,7 @@ export default function App() {
                           />
                           <button
                             type="button"
-                            onClick={() => enregistrerSortieGachette(ev.id)}
+                            onClick={() => void enregistrerSortieGachette(ev.id)}
                             className="rounded-lg bg-gradient-to-b from-emerald-300 to-emerald-500 px-3 py-2 font-bold text-slate-950 shadow transition active:scale-[0.98]"
                           >
                             Valider
@@ -3019,9 +3110,10 @@ export default function App() {
                       />
                       <button
                         type="submit"
-                        className="rounded-xl border border-amber-100/65 bg-gradient-to-b from-[#FDE073] to-[#D49B1A] px-4 py-2 text-xs font-extrabold text-slate-950 shadow-[0_8px_18px_-6px_rgba(245,158,11,0.65)] ring-1 ring-inset ring-white/40 transition hover:brightness-105 active:translate-y-0.5"
+                        disabled={publicationEnCours}
+                        className="rounded-xl border border-amber-100/65 bg-gradient-to-b from-[#FDE073] to-[#D49B1A] px-4 py-2 text-xs font-extrabold text-slate-950 shadow-[0_8px_18px_-6px_rgba(245,158,11,0.65)] ring-1 ring-inset ring-white/40 transition hover:brightness-105 active:translate-y-0.5 disabled:opacity-50"
                       >
-                        Publier
+                        {publicationEnCours ? "Envoi..." : "Publier"}
                       </button>
                     </div>
                   </form>
@@ -3082,7 +3174,7 @@ export default function App() {
                             {(estBureau || m.auteurId === acteurId) && (
                               <button
                                 type="button"
-                                onClick={() => supprimerMessageClub(m.id)}
+                                onClick={() => void supprimerMessageClub(m.id)}
                                 className="rounded-lg border border-rose-300/40 bg-rose-500/30 px-2.5 py-1 text-[11px] font-semibold text-rose-100 transition hover:bg-rose-500/40"
                               >
                                 Suppr.
@@ -3090,7 +3182,7 @@ export default function App() {
                             )}
                             <button
                               type="button"
-                              onClick={() => likerMessageClub(m)}
+                              onClick={() => void likerMessageClub(m)}
                               className="rounded-lg border border-amber-300/45 bg-amber-300/20 px-2.5 py-1 text-[11px] font-bold text-amber-200 transition hover:bg-amber-300/30 active:scale-[0.96]"
                             >
                               ♥ {m.likes}
@@ -3198,6 +3290,27 @@ export default function App() {
                     </a>
                   </div>
 
+                  <div className="flex flex-wrap gap-2">
+                    <a
+                      href={LIENS_CLUB.statutsPdf}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="rounded-lg border border-sky-300/35 bg-[#0A264E] px-3 py-1.5 text-[11px] font-bold text-sky-100 hover:brightness-110"
+                    >
+                      Statuts de l’association →
+                    </a>
+                    {estBureau && (
+                      <a
+                        href={LIENS_CLUB.annexeBureauPdf}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="rounded-lg border border-amber-300/40 bg-amber-400/15 px-3 py-1.5 text-[11px] font-bold text-amber-200 hover:brightness-110"
+                      >
+                        Annexe Bureau →
+                      </a>
+                    )}
+                  </div>
+
                   <iframe
                     src={LIENS_CLUB.reglementPdf}
                     title="Règlement intérieur OPC 19"
@@ -3206,16 +3319,16 @@ export default function App() {
                   <div className="space-y-1.5 rounded-xl border border-sky-300/30 bg-[#0A264E]/85 p-3 leading-relaxed text-sky-100">
                     <p className="font-bold text-amber-200">Points clés à retenir</p>
                     <p>
-                      - Adhésion : majeurs non interdits de maison de jeu, validée par le Bureau
+                      • Adhésion : majeurs non interdits de maison de jeu, validée par le Bureau
                       (journée découverte possible jusqu’à la trêve de Noël).
                     </p>
                     <p>• Dons AssoConnect : montant libre, définitivement acquis.</p>
                     <p>
-                      - Règles de police : interdiction de fumer, aucune mise en argent, pas de verres
+                      • Règles de police : interdiction de fumer, aucune mise en argent, pas de verres
                       sur les tables, fair-play et respect du jeu.
                     </p>
                     <p>
-                      - Championnat CIM : jeudis à partir de 20h (annulé sans membre du Bureau),
+                      • Championnat CIM : jeudis à partir de 20h (annulé sans membre du Bureau),
                       points selon formule FFPP.
                     </p>
                   </div>
@@ -3239,7 +3352,7 @@ export default function App() {
                       </p>
                       <button
                         type="button"
-                        onClick={copierCommandeBoutique}
+                        onClick={() => void copierCommandeBoutique()}
                         className="rounded-lg border border-sky-200/45 bg-sky-400/20 px-3 py-1.5 text-[11px] font-bold text-white hover:bg-sky-400/30"
                       >
                         Copier le récap
@@ -3409,7 +3522,9 @@ export default function App() {
                   ))}
 
                   <div className="space-y-1.5 rounded-2xl border border-sky-200/35 bg-[#103D78]/88 p-4 shadow-md backdrop-blur-md">
-                    <p className="text-sm font-extrabold text-amber-200">Articles & revues de presse</p>
+                    <p className="text-sm font-extrabold text-amber-200">
+                      Articles & revues de presse
+                    </p>
                     <p className="text-sky-100">
                       Les liens d’articles locaux (presse régionale, interclubs, reportages) pourront
                       être ajoutés ici au fil de la saison.
@@ -3512,7 +3627,9 @@ export default function App() {
                   <div className="space-y-1">
                     <p>
                       Identité :{" "}
-                      <strong>{`${profilDb?.prenom ?? ""} ${profilDb?.nom ?? ""}`.trim() || "—"}</strong>{" "}
+                      <strong>
+                        {`${profilDb?.prenom ?? ""} ${profilDb?.nom ?? ""}`.trim() || "—"}
+                      </strong>{" "}
                       ({pseudoAffiche})
                     </p>
                     <p>E-mail : {profilDb?.email ?? profilAuth.email ?? "—"}</p>
