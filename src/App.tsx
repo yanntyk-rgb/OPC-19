@@ -3288,6 +3288,31 @@ export default function App() {
                     </a>
                   </div>
 
+                  <div className="space-y-2 rounded-xl border border-sky-300/40 bg-[#0A264E]/90 p-3 text-xs text-sky-100">
+                    <p className="text-sm font-extrabold text-amber-200">
+                      🧠 Mini-Solver Poker OPC (dans l&apos;onglet Profil)
+                    </p>
+                    <p className="leading-relaxed">
+                      Outil pédagogique intégré pour réviser tes spots hors des tables :
+                    </p>
+                    <ul className="space-y-1 text-sky-100">
+                      <li>
+                        • <strong className="text-white">Préflop :</strong> choisis tes 2 cartes,
+                        ta position et ton tapis (en BB) pour obtenir une recommandation rapide
+                        (Raise, Call, All-in ou Fold) avec la grille 13×13.
+                      </li>
+                      <li>
+                        • <strong className="text-white">Cote du pot :</strong> indique le pot, la
+                        mise à payer et tes outs (règle x4 au flop / x2 au turn) pour vérifier si
+                        un call est rentable (EV+ ou EV-).
+                      </li>
+                    </ul>
+                    <p className="rounded-lg border border-rose-400/60 bg-rose-950/75 px-3 py-1.5 text-center text-[11px] font-semibold text-rose-200">
+                      Attention :{" "}
+                      <strong className="font-black text-rose-100">Interdiction absolue</strong>{" "}
+                      d&apos;utiliser le solver à une table de poker live
+                    </p>
+                  </div>
                   <div className="flex flex-wrap gap-2">
                     <a
                       href={LIENS_CLUB.statutsPdf}
