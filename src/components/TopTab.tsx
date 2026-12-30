@@ -36,6 +36,8 @@ const PERIODES: { key: PeriodeClassement; label: string }[] = [
   { key: "dec", label: "Déc. (live)" },
 ];
 
+const PSEUDOS_EXCLUS = new Set(["brendon", "taspas1as"]);
+
 const STYLE_PODIUM_CHAMPIONNAT: Record<
   number,
   { ligne: string; rang: string; pseudo: string; points: string }
@@ -64,10 +66,23 @@ const STYLE_PODIUM_CHAMPIONNAT: Record<
 };
 
 function normaliserCle(valeur: string): string {
-  return normaliserPseudoCanonique(valeur)
+  const canon = normaliserPseudoCanonique(valeur)
     .toLowerCase()
     .replace(/[._\s-]/g, "")
     .trim();
+  if (canon === "yann" || canon === "yajariggs") return "yajariggs";
+  return canon;
+}
+
+function formaterPseudoAffichage(pseudo: string): string {
+  const cle = normaliserCle(pseudo);
+  if (cle === "yajariggs") return "Yaja_Riggs";
+  return pseudo.trim();
+}
+
+function estPseudoExclu(pseudo: string): boolean {
+  const cle = normaliserCle(pseudo);
+  return !cle || PSEUDOS_EXCLUS.has(cle);
 }
 
 function toNombre(val: unknown): number {
@@ -136,16 +151,17 @@ export function TopTab({
     const mapGachette = new Map<string, { pseudo: string; jetons: number; manches: number }>();
     for (const row of gachetteRows) {
       const r = row as Record<string, unknown>;
-      const pseudo = normaliserPseudoCanonique(String(r.pseudo ?? ""));
-      if (!pseudo) continue;
+      const rawPseudo = String(r.pseudo ?? "");
+      if (estPseudoExclu(rawPseudo)) continue;
+      const pseudo = formaterPseudoAffichage(normaliserPseudoCanonique(rawPseudo));
       const cle = normaliserCle(pseudo);
       const existant = mapGachette.get(cle);
       const jetons = Math.max(0, toNombre(r.jetons_restants));
       const manches = Math.max(0, toNombre(r.nb_manches));
       mapGachette.set(cle, {
-        pseudo: existant?.pseudo === "Yoan" ? "Yoan" : pseudo,
-        jetons: (existant?.jetons ?? 0) + jetons,
-        manches: (existant?.manches ?? 0) + manches,
+        pseudo: cle === "yajariggs" ? "Yaja_Riggs" : existant?.pseudo ?? pseudo,
+        jetons: Math.max(existant?.jetons ?? 0, jetons),
+        manches: Math.max(existant?.manches ?? 0, manches),
       });
     }
 
@@ -154,8 +170,9 @@ export function TopTab({
       for (const row of agendaRes.data) {
         const evId = String(row.evenement_id ?? "").toLowerCase();
         if (!evId.includes("gachette")) continue;
-        const pseudo = normaliserPseudoCanonique(String(row.pseudo ?? ""));
-        if (!pseudo) continue;
+        const rawPseudo = String(row.pseudo ?? "");
+        if (estPseudoExclu(rawPseudo)) continue;
+        const pseudo = formaterPseudoAffichage(normaliserPseudoCanonique(rawPseudo));
         const cle = normaliserCle(pseudo);
         const stackSortie =
           typeof row.stack_sortie === "number" && Number.isFinite(row.stack_sortie)
@@ -165,35 +182,52 @@ export function TopTab({
       }
     }
 
-    const liste: JoueurClassement[] = [];
-    const clesVues = new Set<string>();
-
+    const mapJeudi = new Map<string, JoueurClassement>();
     for (const row of jeudiRows) {
       const r = row as Record<string, unknown>;
-      const pseudo = normaliserPseudoCanonique(String(r.pseudo ?? ""));
-      if (!pseudo) continue;
+      const rawPseudo = String(r.pseudo ?? "");
+      if (estPseudoExclu(rawPseudo)) continue;
+      const pseudo = formaterPseudoAffichage(normaliserPseudoCanonique(rawPseudo));
       const cle = normaliserCle(pseudo);
-      if (clesVues.has(cle)) continue;
-      clesVues.add(cle);
+
+      const ptsGen = toNombre(r.points_general);
+      const ptsSept = toNombre(r.points_sept);
+      const ptsOct = toNombre(r.points_oct);
+      const ptsNov = toNombre(r.points_nov);
+      const ptsDec = toNombre(r.points_dec);
 
       const gMatch = mapGachette.get(cle);
       const aMatch = agendaGachette.get(cle);
-      liste.push({
-        id: `jeudi-${cle}`,
-        pseudo,
-        source: "jeudi",
-        pointsGeneral: toNombre(r.points_general),
-        pointsSept: toNombre(r.points_sept),
-        pointsOct: toNombre(r.points_oct),
-        pointsNov: toNombre(r.points_nov),
-        pointsDec: toNombre(r.points_dec),
-        jetonsGachette: gMatch?.jetons ?? aMatch?.stack ?? CAPITAL_INITIAL_GACHETTE,
-        nbManchesGachette: gMatch?.manches ?? (aMatch ? 1 : 0),
-      });
+      const existant = mapJeudi.get(cle);
+
+      if (!existant) {
+        mapJeudi.set(cle, {
+          id: `jeudi-${cle}`,
+          pseudo,
+          source: "jeudi",
+          pointsGeneral: ptsGen,
+          pointsSept: ptsSept,
+          pointsOct: ptsOct,
+          pointsNov: ptsNov,
+          pointsDec: ptsDec,
+          jetonsGachette: gMatch?.jetons ?? aMatch?.stack ?? CAPITAL_INITIAL_GACHETTE,
+          nbManchesGachette: gMatch?.manches ?? (aMatch ? 1 : 0),
+        });
+      } else {
+        existant.pseudo = cle === "yajariggs" ? "Yaja_Riggs" : existant.pseudo;
+        existant.pointsGeneral = Math.max(existant.pointsGeneral, ptsGen);
+        existant.pointsSept = Math.max(existant.pointsSept, ptsSept);
+        existant.pointsOct = Math.max(existant.pointsOct, ptsOct);
+        existant.pointsNov = Math.max(existant.pointsNov, ptsNov);
+        existant.pointsDec = Math.max(existant.pointsDec, ptsDec);
+      }
     }
 
+    const liste: JoueurClassement[] = Array.from(mapJeudi.values());
+    const clesVues = new Set<string>(mapJeudi.keys());
+
     for (const [cle, g] of mapGachette.entries()) {
-      if (clesVues.has(cle)) continue;
+      if (clesVues.has(cle) || estPseudoExclu(g.pseudo)) continue;
       clesVues.add(cle);
       liste.push({
         id: `gachette-${cle}`,
@@ -211,15 +245,15 @@ export function TopTab({
 
     for (const row of profilsRows) {
       const r = row as Record<string, unknown>;
-      const pseudo = normaliserPseudoCanonique(
-        String(
-          r.pseudo ||
-            r.prenom ||
-            (typeof r.email === "string" ? r.email.split("@")[0] : "") ||
-            "",
-        ),
+      if (Boolean(r.archive_classement) || String(r.statut ?? "") === "radie") continue;
+      const rawPseudo = String(
+        r.pseudo ||
+          r.prenom ||
+          (typeof r.email === "string" ? r.email.split("@")[0] : "") ||
+          "",
       );
-      if (!pseudo) continue;
+      if (estPseudoExclu(rawPseudo)) continue;
+      const pseudo = formaterPseudoAffichage(normaliserPseudoCanonique(rawPseudo));
       const cle = normaliserCle(pseudo);
       if (clesVues.has(cle)) continue;
       clesVues.add(cle);
@@ -263,12 +297,13 @@ export function TopTab({
   };
 
   const classementTrie = useMemo(() => {
+    const filtres = joueurs.filter((j) => !estPseudoExclu(j.pseudo));
     if (modeVue === "gachette") {
-      return joueurs
+      return filtres
         .filter((j) => j.source === "gachette" || j.nbManchesGachette > 0)
         .sort((a, b) => b.jetonsGachette - a.jetonsGachette || a.pseudo.localeCompare(b.pseudo));
     }
-    return [...joueurs].sort(
+    return [...filtres].sort(
       (a, b) => pointsDeLaPeriode(b) - pointsDeLaPeriode(a) || a.pseudo.localeCompare(b.pseudo),
     );
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -276,9 +311,9 @@ export function TopTab({
 
   const validerAjoutOuAjustement = async () => {
     if (!isBureau) return;
-    const pseudo = normaliserPseudoCanonique(pseudoSaisie);
-    if (!pseudo) {
-      setMessage("Saisis ou sélectionne un pseudo.");
+    const pseudo = formaterPseudoAffichage(normaliserPseudoCanonique(pseudoSaisie));
+    if (!pseudo || estPseudoExclu(pseudo)) {
+      setMessage("Saisis ou sélectionne un pseudo valide.");
       return;
     }
     const saisieNum = Number(valeurSaisie) || 0;
