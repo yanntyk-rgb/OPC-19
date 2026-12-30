@@ -22,6 +22,7 @@ import { supabase, type ProfilAuth, type RoleCompte } from "./lib/supabase";
 import { AuthModal } from "./components/AuthModal";
 import { TopTab } from "./components/TopTab";
 import { TopInterclubTab, type JoueurClubOption } from "./components/TopInterclubTab";
+import { PokerSolverWidget } from "./components/PokerSolverWidget";
 import {
   BureauTab,
   type FormMembreBureau,
@@ -1430,20 +1431,17 @@ export default function App() {
       return false;
     }
 
-    const ligneConfirmee = res.data ?? row;
     setResultatsInterclub((prev) => {
       const idx = prev.findIndex(
-        (r) =>
-          r.dateEpreuve === ligneConfirmee.dateEpreuve &&
-          r.joueurId === ligneConfirmee.joueurId,
+        (r) => r.dateEpreuve === row.dateEpreuve && r.joueurId === row.joueurId,
       );
       if (idx >= 0) {
-        return prev.map((r, i) => (i === idx ? ligneConfirmee : r));
+        return prev.map((r, i) => (i === idx ? row : r));
       }
-      return [ligneConfirmee, ...prev];
+      return [row, ...prev];
     });
 
-    notifier(`${ligneConfirmee.pseudo} enregistré (${ligneConfirmee.points} pts).`);
+    notifier(`${row.pseudo} enregistré (${row.points} pts).`);
     return true;
   };
 
@@ -3694,6 +3692,8 @@ export default function App() {
                   ))}
                 </div>
               </section>
+
+              <PokerSolverWidget />
             </div>
           )}
 
