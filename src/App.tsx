@@ -3694,6 +3694,9 @@ export default function App() {
               </section>
 
               <PokerSolverWidget />
+              <p className="rounded-xl border border-rose-400/60 bg-rose-950/75 px-3.5 py-2 text-center text-xs font-semibold text-rose-200 shadow-sm">
+                Attention : <strong className="font-black text-rose-100">Interdiction absolue</strong> d&apos;utiliser le solver à une table de poker live
+              </p>
             </div>
           )}
 
