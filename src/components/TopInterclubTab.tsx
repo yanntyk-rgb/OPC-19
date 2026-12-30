@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState, type FormEvent } from "react";
 import type { ResultatInterclub } from "../lib/interclubSync";
+import { normaliserPseudoCanonique } from "../lib/sanctionsSync";
 
 export interface JoueurClubOption {
   id: string;
@@ -12,7 +13,7 @@ interface TopInterclubTabProps {
   joueursClub: JoueurClubOption[];
   resultats: ResultatInterclub[];
   onEnregistrer: (row: ResultatInterclub) => Promise<boolean>;
-  onSupprimer: (dateEpreuve: string, joueurId: string) => Promise<void>;
+  onSupprimer: (dateEpreuve: string, joueurId: string) => Promise<boolean | void>;
 }
 
 const MANCHES_INTERCLUB = [
@@ -25,6 +26,15 @@ const MANCHES_INTERCLUB = [
 function parsePoints(val: string): number {
   const propre = Number(String(val).replace(",", ".").trim());
   return Number.isFinite(propre) ? Math.round(propre * 100) / 100 : 0;
+}
+
+function cleJoueur(pseudo: string, joueurId: string): string {
+  const canon = normaliserPseudoCanonique(pseudo || "")
+    .toLowerCase()
+    .replace(/[._\s-]/g, "")
+    .trim();
+  if (canon === "yann" || canon === "yajariggs") return "yajariggs";
+  return canon || joueurId.trim().toLowerCase();
 }
 
 export function TopInterclubTab({
@@ -43,6 +53,7 @@ export function TopInterclubTab({
   const [place, setPlace] = useState("1");
   const [points, setPoints] = useState("100");
   const [enregistrement, setEnregistrement] = useState(false);
+  const [suppressionCle, setSuppressionCle] = useState<string | null>(null);
   const [message, setMessage] = useState<string | null>(null);
 
   useEffect(() => {
@@ -64,12 +75,13 @@ export function TopInterclubTab({
     >();
 
     for (const r of resultats) {
-      const cle = (r.pseudo || r.joueurId).trim().toLowerCase();
+      const cle = cleJoueur(r.pseudo, r.joueurId);
+      const pseudoAffiche = cle === "yajariggs" ? "Yaja_Riggs" : r.pseudo;
       const courant = map.get(cle);
       if (!courant) {
         map.set(cle, {
           joueurId: r.joueurId,
-          pseudo: r.pseudo,
+          pseudo: pseudoAffiche,
           pointsTotal: r.points,
           nbManches: 1,
           meilleurePlace: r.place,
@@ -78,7 +90,7 @@ export function TopInterclubTab({
         courant.pointsTotal = Math.round((courant.pointsTotal + r.points) * 100) / 100;
         courant.nbManches += 1;
         courant.meilleurePlace = Math.min(courant.meilleurePlace, r.place);
-        if (r.pseudo) courant.pseudo = r.pseudo;
+        if (pseudoAffiche) courant.pseudo = pseudoAffiche;
       }
     }
 
@@ -102,12 +114,19 @@ export function TopInterclubTab({
 
   const validerSaisie = async (e: FormEvent) => {
     e.preventDefault();
-    if (!isBureau) return;
+    if (!isBureau || enregistrement) return;
 
     const cibleId = joueurId || joueursClub[0]?.id;
     if (!cibleId || !dateManche) return;
 
     const joueur = joueursClub.find((j) => j.id === cibleId);
+    const pseudoCanon =
+      cleJoueur(joueur?.pseudo || "Membre", cibleId) === "yajariggs"
+        ? "Yaja_Riggs"
+        : joueur?.pseudo || "Membre";
+    const placeNum = Math.max(1, Number(place) || 1);
+    const pointsNum = parsePoints(points);
+
     setMessage(null);
     setEnregistrement(true);
 
@@ -115,18 +134,37 @@ export function TopInterclubTab({
       dateEpreuve: dateManche,
       epreuveLabel: mancheLabel.trim() || `Manche Interclub (${dateManche})`,
       joueurId: cibleId,
-      pseudo: joueur?.pseudo || "Membre",
-      place: Math.max(1, Number(place) || 1),
-      points: parsePoints(points),
+      pseudo: pseudoCanon,
+      place: placeNum,
+      points: pointsNum,
     });
 
     setEnregistrement(false);
 
     if (ok) {
-      setMessage("Résultat Interclub enregistré.");
+      setMessage(`Enregistré : ${pseudoCanon} (${pointsNum} pts, #${placeNum}).`);
+      setPlace("1");
+      setPoints("100");
       setSaisieOuverte(false);
     } else {
       setMessage("Échec de l'enregistrement Interclub.");
+    }
+  };
+
+  const gererSuppression = async (dateEpreuve: string, cibleJoueurId: string) => {
+    const cle = `${dateEpreuve}-${cibleJoueurId}`;
+    if (suppressionCle) return;
+    setSuppressionCle(cle);
+    setMessage(null);
+    try {
+      const res = await onSupprimer(dateEpreuve, cibleJoueurId);
+      if (res === false) {
+        setMessage("Échec de la suppression Interclub.");
+      } else {
+        setMessage("Résultat Interclub supprimé.");
+      }
+    } finally {
+      setSuppressionCle(null);
     }
   };
 
@@ -271,31 +309,35 @@ export function TopInterclubTab({
               Aucun résultat de manche enregistré.
             </div>
           ) : (
-            detailManches.map((r) => (
-              <div
-                key={`${r.dateEpreuve}-${r.joueurId}`}
-                className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-sky-300/25 bg-[#0F3A73]/90 px-4 py-2.5"
-              >
-                <div>
-                  <span className="font-bold text-white">{r.pseudo}</span>
-                  <span className="ml-2 text-[11px] text-sky-200">
-                    {r.epreuveLabel} ({r.dateEpreuve}) • #{r.place}
-                  </span>
+            detailManches.map((r) => {
+              const cle = `${r.dateEpreuve}-${r.joueurId}`;
+              return (
+                <div
+                  key={cle}
+                  className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-sky-300/25 bg-[#0F3A73]/90 px-4 py-2.5"
+                >
+                  <div>
+                    <span className="font-bold text-white">{r.pseudo}</span>
+                    <span className="ml-2 text-[11px] text-sky-200">
+                      {r.epreuveLabel} ({r.dateEpreuve}) • #{r.place}
+                    </span>
+                  </div>
+                  <div className="flex items-center gap-3">
+                    <span className="font-black text-emerald-300">{r.points} pts</span>
+                    {isBureau && (
+                      <button
+                        type="button"
+                        disabled={suppressionCle === cle}
+                        onClick={() => void gererSuppression(r.dateEpreuve, r.joueurId)}
+                        className="rounded-lg border border-rose-400/50 bg-rose-950/60 px-2 py-1 text-[11px] font-bold text-rose-200 hover:bg-rose-900/60 disabled:opacity-50"
+                      >
+                        {suppressionCle === cle ? "..." : "Suppr."}
+                      </button>
+                    )}
+                  </div>
                 </div>
-                <div className="flex items-center gap-3">
-                  <span className="font-black text-emerald-300">{r.points} pts</span>
-                  {isBureau && (
-                    <button
-                      type="button"
-                      onClick={() => void onSupprimer(r.dateEpreuve, r.joueurId)}
-                      className="rounded-lg border border-rose-400/50 bg-rose-950/60 px-2 py-1 text-[11px] font-bold text-rose-200 hover:bg-rose-900/60"
-                    >
-                      Suppr.
-                    </button>
-                  )}
-                </div>
-              </div>
-            ))
+              );
+            })
           )}
         </div>
       ) : (
