@@ -3313,16 +3313,16 @@ export default function App() {
                       d&apos;utiliser le solver à une table de poker live
                     </p>
                   </div>
-                  <div className="flex flex-wrap gap-2">
-                    <a
-                      href={LIENS_CLUB.statutsPdf}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="rounded-lg border border-sky-300/35 bg-[#0A264E] px-3 py-1.5 text-[11px] font-bold text-sky-100 hover:brightness-110"
-                    >
-                      Statuts de l’association →
-                    </a>
-                    {estBureau && (
+                  {estBureau && (
+                    <div className="flex flex-wrap gap-2">
+                      <a
+                        href={LIENS_CLUB.statutsPdf}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="rounded-lg border border-sky-300/35 bg-[#0A264E] px-3 py-1.5 text-[11px] font-bold text-sky-100 hover:brightness-110"
+                      >
+                        Statuts de l’association →
+                      </a>
                       <a
                         href={LIENS_CLUB.annexeBureauPdf}
                         target="_blank"
@@ -3331,8 +3331,8 @@ export default function App() {
                       >
                         Annexe Bureau →
                       </a>
-                    )}
-                  </div>
+                    </div>
+                  )}
 
                   <iframe
                     src={LIENS_CLUB.reglementPdf}
