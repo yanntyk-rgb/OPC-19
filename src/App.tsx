@@ -3007,7 +3007,7 @@ export default function App() {
                     ],
                     [
                       "reglement",
-                     "Documents et Règlements",
+                      "Documents et Règlements",
                       "from-indigo-400 via-blue-600 to-slate-800 border-indigo-200/70 shadow-[0_12px_24px_-8px_rgba(99,102,241,0.6)]",
                     ],
                     [
@@ -3249,114 +3249,15 @@ export default function App() {
               )}
 
               {sousClub === "reglement" && (
+                <ClubRegulationsTab
+                  internalRulesHref={LIENS_CLUB.reglementPdf}
+                  tdaPdfHref="/docs/reglement-tda-2026.pdf"
+                  guideHref={LIENS_CLUB.guideMembresPdf}
+                />
+              )}
+
+              {sousClub === "boutique" && (
                 <div className="space-y-3 rounded-2xl border border-sky-200/40 bg-gradient-to-b from-[#134485]/94 to-[#0B2954]/94 p-4 text-xs text-sky-50 shadow-xl ring-1 ring-inset ring-white/15 backdrop-blur-md">
-                  <div className="flex items-center justify-between gap-2">
-                    <div>
-                      <p className="text-sm font-extrabold text-amber-200">
-                        Règlement intérieur — OPC Larche La Feuillade
-                      </p>
-                      <p className="text-[11px] text-sky-200">
-                        Consultation directe du PDF officiel
-                      </p>
-                    </div>
-                    <a
-                      href={LIENS_CLUB.reglementPdf}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="rounded-xl bg-amber-300 px-3 py-2 font-extrabold text-slate-950 hover:bg-amber-200"
-                    >
-                      Ouvrir le PDF →
-                    </a>
-                  </div>
-
-                  <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-emerald-300/40 bg-emerald-500/15 p-3">
-                    <div>
-                      <p className="text-sm font-extrabold text-emerald-200">
-                        Guide pratique de l’application (Membres)
-                      </p>
-                      <p className="text-[11px] text-sky-100">
-                        Notice simple et ludique pour utiliser toutes les fonctions d’OPC 19.
-                      </p>
-                    </div>
-                    <a
-                      href={LIENS_CLUB.guideMembresPdf}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="rounded-xl bg-emerald-400 px-3 py-2 text-xs font-extrabold text-slate-950 hover:bg-emerald-300"
-                    >
-                      Ouvrir le guide →
-                    </a>
-                  </div>
-
-                  <div className="space-y-2 rounded-xl border border-sky-300/40 bg-[#0A264E]/90 p-3 text-xs text-sky-100">
-                    <p className="text-sm font-extrabold text-amber-200">
-                      🧠 Mini-Solver Poker OPC (dans l&apos;onglet Profil)
-                    </p>
-                    <p className="leading-relaxed">
-                      Outil pédagogique intégré pour réviser tes spots hors des tables :
-                    </p>
-                    <ul className="space-y-1 text-sky-100">
-                      <li>
-                        • <strong className="text-white">Préflop :</strong> choisis tes 2 cartes,
-                        ta position et ton tapis (en BB) pour obtenir une recommandation rapide
-                        (Raise, Call, All-in ou Fold) avec la grille 13×13.
-                      </li>
-                      <li>
-                        • <strong className="text-white">Cote du pot :</strong> indique le pot, la
-                        mise à payer et tes outs (règle x4 au flop / x2 au turn) pour vérifier si
-                        un call est rentable (EV+ ou EV-).
-                      </li>
-                    </ul>
-                    <p className="rounded-lg border border-rose-400/60 bg-rose-950/75 px-3 py-1.5 text-center text-[11px] font-semibold text-rose-200">
-                      Attention :{" "}
-                      <strong className="font-black text-rose-100">Interdiction absolue</strong>{" "}
-                      d&apos;utiliser le solver à une table de poker live
-                    </p>
-                  </div>
-                  {estBureau && (
-                    <div className="flex flex-wrap gap-2">
-                      <a
-                        href={LIENS_CLUB.statutsPdf}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="rounded-lg border border-sky-300/35 bg-[#0A264E] px-3 py-1.5 text-[11px] font-bold text-sky-100 hover:brightness-110"
-                      >
-                        Statuts de l’association →
-                      </a>
-                      <a
-                        href={LIENS_CLUB.annexeBureauPdf}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="rounded-lg border border-amber-300/40 bg-amber-400/15 px-3 py-1.5 text-[11px] font-bold text-amber-200 hover:brightness-110"
-                      >
-                        Annexe Bureau →
-                      </a>
-                    </div>
-                  )}
-
-                  <iframe
-                    src={LIENS_CLUB.reglementPdf}
-                    title="Règlement intérieur OPC 19"
-                    className="h-[420px] w-full rounded-xl border border-sky-300/35 bg-white"
-                  />
-                  <div className="space-y-1.5 rounded-xl border border-sky-300/30 bg-[#0A264E]/85 p-3 leading-relaxed text-sky-100">
-                    <p className="font-bold text-amber-200">Points clés à retenir</p>
-                    <p>
-                      • Adhésion : majeurs non interdits de maison de jeu, validée par le Bureau
-                      (journée découverte possible jusqu’à la trêve de Noël).
-                    </p>
-                    <p>• Dons AssoConnect : montant libre, définitivement acquis.</p>
-                    <p>
-                     
-          internalRulesHref={LIENS_CLUB.reglementPdf}
-        {sousClub === "reglement" && (
-  <ClubRegulationsTab
-    internalRulesHref={LIENS_CLUB.reglementPdf}
-    tdaPdfHref="/docs/reglement-tda-2026.pdf"
-    guideHref="#guide-pratique"
-  />
-)}
-{sousClub === "boutique" && (
                   <div className="overflow-hidden rounded-2xl border border-sky-300/35 bg-[#0A264E]">
                     <ImageClub
                       src={LIENS_CLUB.boutiqueImg}
@@ -3714,12 +3615,12 @@ export default function App() {
                   ))}
                 </div>
               </section>
-              
- <p className="rounded-xl border border-rose-400/60 bg-rose-950/75 px-3.5 py-2 text-center text-xs font-semibold text-rose-200 shadow-sm">
-                Attention : <strong className="font-black text-rose-100">Interdiction absolue</strong> d&apos;utiliser le solver à une table de poker live
+
+              <p className="rounded-xl border border-rose-400/60 bg-rose-950/75 px-3.5 py-2 text-center text-xs font-semibold text-rose-200 shadow-sm">
+                Attention : <strong className="font-black text-rose-100">Interdiction absolue</strong>{" "}
+                d&apos;utiliser le solver à une table de poker live
               </p>
               <PokerSolverWidget />
-             
             </div>
           )}
 
