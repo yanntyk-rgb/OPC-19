@@ -6,6 +6,7 @@ import {
   useState,
   type ChangeEvent,
   type FormEvent,
+  type ReactNode,
   type SyntheticEvent,
 } from "react";
 import { BureauSanctionsTab } from "./components/BureauSanctionsTab";
@@ -329,6 +330,54 @@ const FOND_PAR_ONGLET: Record<Onglet, string> = {
 
 const PROFIL_SELECT =
   "id, email, role, statut, sanction, asso_connect_ok, photo_url, prenom, nom, pseudo, telephone, age, sexe, motif_radiation, archive_classement";
+
+function BadgeRadie({ estRadie }: { estRadie: boolean }) {
+  if (!estRadie) return null;
+  return (
+    <span className="ml-2 inline-flex items-center rounded-full border border-rose-300/70 bg-rose-600/85 px-2 py-0.5 text-[10px] font-black uppercase tracking-wide text-white">
+      Radié
+    </span>
+  );
+}
+
+function SanctionsGate({
+  estRadie,
+  pseudo,
+  motifRadiation,
+  children,
+}: {
+  estRadie: boolean;
+  pseudo: string;
+  motifRadiation?: string | null;
+  children: ReactNode;
+}) {
+  if (!estRadie) return <>{children}</>;
+
+  return (
+    <div className="flex min-h-screen flex-col items-center justify-center bg-[#091B36] p-6 text-center text-slate-100">
+      <div className="w-full max-w-md space-y-4 rounded-3xl border border-rose-400/50 bg-[#132645] p-6 shadow-2xl">
+        <p className="text-sm font-black uppercase tracking-wider text-rose-300">
+          🚫 Accès suspendu — Compte radié
+        </p>
+        <p className="text-sm text-sky-100">
+          Le compte associé à <strong>{pseudo}</strong> n&apos;a plus accès à l&apos;espace club.
+        </p>
+        {motifRadiation && (
+          <p className="rounded-xl border border-rose-400/30 bg-rose-950/60 p-3 text-xs text-rose-200">
+            Motif : {motifRadiation}
+          </p>
+        )}
+        <button
+          type="button"
+          onClick={() => void supabase.auth.signOut()}
+          className="w-full rounded-xl bg-rose-500 py-2.5 text-xs font-extrabold text-white hover:bg-rose-400"
+        >
+          Se déconnecter
+        </button>
+      </div>
+    </div>
+  );
+}
 
 function normaliserRole(role: unknown): RoleCompte {
   if (role === "admin") return "admin";
