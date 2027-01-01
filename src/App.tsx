@@ -9,7 +9,7 @@ import {
   type SyntheticEvent,
 } from "react";
 import { BureauSanctionsTab } from "./components/BureauSanctionsTab";
-import { BadgeRadie, SanctionsGate } from "./components/SanctionsGate";
+import { ClubRegulationsTab } from "./components/ClubRegulationsTab";
 import { verifierEmailRadie } from "./lib/sanctionsSync";
 import {
   EVENEMENTS_INIT,
@@ -3007,7 +3007,7 @@ export default function App() {
                     ],
                     [
                       "reglement",
-                      "Règlement",
+                     "Documents et Règlements",
                       "from-indigo-400 via-blue-600 to-slate-800 border-indigo-200/70 shadow-[0_12px_24px_-8px_rgba(99,102,241,0.6)]",
                     ],
                     [
@@ -3347,19 +3347,16 @@ export default function App() {
                     </p>
                     <p>• Dons AssoConnect : montant libre, définitivement acquis.</p>
                     <p>
-                      • Règles de police : interdiction de fumer, aucune mise en argent, pas de verres
-                      sur les tables, fair-play et respect du jeu.
-                    </p>
-                    <p>
-                      • Championnat CIM : jeudis à partir de 20h (annulé sans membre du Bureau),
-                      points selon formule FFPP.
-                    </p>
-                  </div>
-                </div>
-              )}
-
-              {sousClub === "boutique" && (
-                <div className="space-y-4 rounded-2xl border border-sky-200/40 bg-gradient-to-b from-[#134485]/94 to-[#0B2954]/94 p-4 text-xs text-sky-50 shadow-xl ring-1 ring-inset ring-white/15 backdrop-blur-md">
+                     
+          internalRulesHref={LIENS_CLUB.reglementPdf}
+        {sousClub === "reglement" && (
+  <ClubRegulationsTab
+    internalRulesHref={LIENS_CLUB.reglementPdf}
+    tdaPdfHref="/docs/reglement-tda-2026.pdf"
+    guideHref="#guide-pratique"
+  />
+)}
+{sousClub === "boutique" && (
                   <div className="overflow-hidden rounded-2xl border border-sky-300/35 bg-[#0A264E]">
                     <ImageClub
                       src={LIENS_CLUB.boutiqueImg}
