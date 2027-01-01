@@ -3300,7 +3300,7 @@ export default function App() {
               {sousClub === "reglement" && (
                 <ClubRegulationsTab
                   internalRulesHref={LIENS_CLUB.reglementPdf}
-                  tdaPdfHref="/docs/reglement-tda-2026.pdf"
+                  tdaPdfHref="/reglement-tda-2026.pdf"
                   guideHref={LIENS_CLUB.guideMembresPdf}
                 />
               )}
