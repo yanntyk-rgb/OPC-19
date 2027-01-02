@@ -14,6 +14,7 @@ import {
 
 interface TopTabProps {
   isBureau: boolean;
+  isAdmin?: boolean;
   pointsSoireeJeudi?: Record<string, number>;
   moisSoireeJeudi?: string;
   modeVue?: "championnat" | "gachette";
@@ -135,17 +136,18 @@ function colonnePeriode(periode: PeriodeClassement): string {
   return MOIS_SAISON.find((m) => m.key === periode)?.colonne ?? "points_general";
 }
 
+function periodeEstMois(val: string): val is MoisSaison {
+  return MOIS_SAISON.some((m) => m.key === val);
+}
+
 function normaliserMoisSoiree(mois: string): PeriodeClassement {
   if (periodeEstMois(mois)) return mois;
   return "janv";
 }
 
-function periodeEstMois(val: string): val is MoisSaison {
-  return MOIS_SAISON.some((m) => m.key === val);
-}
-
 export function TopTab({
   isBureau,
+  isAdmin = false,
   pointsSoireeJeudi = {},
   moisSoireeJeudi = "janv",
   modeVue = "championnat",
@@ -167,7 +169,12 @@ export function TopTab({
   const [saisonsDisponibles, setSaisonsDisponibles] = useState<string[]>([]);
   const [saisonArchiveSelectionnee, setSaisonArchiveSelectionnee] = useState<string>("");
   const [lignesArchive, setLignesArchive] = useState<ArchiveLigne[]>([]);
+
+  // Clôture de saison (admin uniquement + double sécurité)
   const [clotureEnCours, setClotureEnCours] = useState(false);
+  const [modaleClotureOuverte, setModaleClotureOuverte] = useState(false);
+  const [caseConfirmationCloture, setCaseConfirmationCloture] = useState(false);
+  const [saisieConfirmationCloture, setSaisieConfirmationCloture] = useState("");
 
   const moisSoireeNormalise = normaliserMoisSoiree(moisSoireeJeudi);
 
@@ -527,12 +534,15 @@ export function TopTab({
   };
 
   const cloturerEtArchiverSaison = async () => {
-    if (!isBureau || clotureEnCours) return;
-    const confirmation = window.confirm(
-      `Archiver définitivement la saison ${saisonCourante} dans l'onglet Archives (accessible à tous) puis remettre les compteurs du championnat à 0 pour la saison suivante ?`,
-    );
-    if (!confirmation) return;
+    if (!isAdmin || clotureEnCours) return;
+    if (!caseConfirmationCloture || saisieConfirmationCloture.trim() !== saisonCourante) {
+      setMessage(
+        `Confirmation invalide : coche la case et saisis exactement "${saisonCourante}".`,
+      );
+      return;
+    }
 
+    setModaleClotureOuverte(false);
     setClotureEnCours(true);
     setMessage(null);
 
@@ -589,13 +599,17 @@ export function TopTab({
       .neq("pseudo", "");
 
     setClotureEnCours(false);
+    setCaseConfirmationCloture(false);
+    setSaisieConfirmationCloture("");
 
     if (resetError) {
       setMessage(`Archivage OK, mais remise à zéro impossible : ${resetError.message}`);
       return;
     }
 
-    setMessage(`Saison ${saisonCourante} archivée et compteurs remis à 0 pour la nouvelle saison.`);
+    setMessage(
+      `Saison ${saisonCourante} archivée et compteurs remis à 0 pour la nouvelle saison.`,
+    );
     await chargerDonnees();
   };
 
@@ -634,11 +648,15 @@ export function TopTab({
             </button>
           )}
 
-          {isBureau && !modeArchives && modeVue === "championnat" && (
+          {isAdmin && !modeArchives && modeVue === "championnat" && (
             <button
               type="button"
               disabled={clotureEnCours}
-              onClick={() => void cloturerEtArchiverSaison()}
+              onClick={() => {
+                setCaseConfirmationCloture(false);
+                setSaisieConfirmationCloture("");
+                setModaleClotureOuverte(true);
+              }}
               className="rounded-xl border border-rose-200/45 bg-rose-900/80 px-3 py-2 font-bold text-rose-100 transition hover:bg-rose-800 disabled:opacity-50"
             >
               {clotureEnCours ? "Archivage..." : "Clôturer saison"}
@@ -699,14 +717,26 @@ export function TopTab({
                     }`}
                   >
                     <div className="flex min-w-0 items-center gap-3">
-                      <span className={`w-7 shrink-0 font-black ${podium ? podium.rang : "text-amber-200"}`}>
+                      <span
+                        className={`w-7 shrink-0 font-black ${
+                          podium ? podium.rang : "text-amber-200"
+                        }`}
+                      >
                         #{ligne.rang_final || idx + 1}
                       </span>
-                      <span className={`truncate ${podium ? podium.pseudo : "font-bold text-white"}`}>
+                      <span
+                        className={`truncate ${
+                          podium ? podium.pseudo : "font-bold text-white"
+                        }`}
+                      >
                         {ligne.pseudo}
                       </span>
                     </div>
-                    <span className={`font-black ${podium ? podium.points : "text-emerald-300"}`}>
+                    <span
+                      className={`font-black ${
+                        podium ? podium.points : "text-emerald-300"
+                      }`}
+                    >
                       {ligne.points_general} pts
                     </span>
                   </div>
@@ -869,6 +899,67 @@ export function TopTab({
             )}
           </div>
         </>
+      )}
+
+      {isAdmin && modaleClotureOuverte && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4">
+          <div className="w-full max-w-md space-y-3 rounded-2xl border border-rose-300/60 bg-[#0A264E] p-4 text-sky-50 shadow-2xl">
+            <h3 className="text-sm font-black text-rose-200">
+              Clôturer la saison {saisonCourante} ?
+            </h3>
+            <p className="text-xs text-sky-100">
+              Cette action va archiver le classement actuel dans <strong>Archives</strong> puis
+              remettre à <strong>0</strong> tous les compteurs du championnat en cours.
+            </p>
+
+            <label className="flex cursor-pointer items-start gap-2 rounded-xl border border-rose-200/30 bg-rose-950/40 p-2.5 text-[11px] text-rose-100">
+              <input
+                type="checkbox"
+                checked={caseConfirmationCloture}
+                onChange={(e) => setCaseConfirmationCloture(e.target.checked)}
+                className="mt-0.5"
+              />
+              <span>
+                Je confirme vouloir archiver et réinitialiser la saison {saisonCourante}.
+              </span>
+            </label>
+
+            <div className="space-y-1">
+              <label className="block text-[11px] text-sky-200">
+                Pour valider, tape exactement <strong>{saisonCourante}</strong> :
+              </label>
+              <input
+                type="text"
+                value={saisieConfirmationCloture}
+                onChange={(e) => setSaisieConfirmationCloture(e.target.value)}
+                placeholder={saisonCourante}
+                className="w-full rounded-xl border border-sky-300/40 bg-[#103D78] px-3 py-2 text-xs text-white"
+              />
+            </div>
+
+            <div className="flex justify-end gap-2 pt-1">
+              <button
+                type="button"
+                onClick={() => setModaleClotureOuverte(false)}
+                className="rounded-xl border border-sky-300/40 bg-[#0E366D] px-3 py-2 text-xs font-bold text-sky-100"
+              >
+                Annuler
+              </button>
+              <button
+                type="button"
+                disabled={
+                  clotureEnCours ||
+                  !caseConfirmationCloture ||
+                  saisieConfirmationCloture.trim() !== saisonCourante
+                }
+                onClick={() => void cloturerEtArchiverSaison()}
+                className="rounded-xl border border-rose-200/60 bg-rose-700 px-3.5 py-2 text-xs font-black text-white disabled:cursor-not-allowed disabled:opacity-40"
+              >
+                Archiver et remettre à 0
+              </button>
+            </div>
+          </div>
+        </div>
       )}
     </div>
   );
