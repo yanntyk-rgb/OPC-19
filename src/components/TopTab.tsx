@@ -13,7 +13,7 @@ interface TopTabProps {
   modeVue?: "championnat" | "gachette";
 }
 
-type PeriodeClassement = "general" | "sept" | "oct" | "nov" | "dec";
+type PeriodeClassement = "general" | "sept" | "oct" | "nov" | "dec" | "janv";
 
 interface JoueurClassement {
   id: string;
@@ -24,6 +24,7 @@ interface JoueurClassement {
   pointsOct: number;
   pointsNov: number;
   pointsDec: number;
+  pointsJanv: number;
   jetonsGachette: number;
   nbManchesGachette: number;
 }
@@ -33,7 +34,8 @@ const PERIODES: { key: PeriodeClassement; label: string }[] = [
   { key: "sept", label: "Sept." },
   { key: "oct", label: "Oct." },
   { key: "nov", label: "Nov." },
-  { key: "dec", label: "Déc. (live)" },
+  { key: "dec", label: "Déc." },
+  { key: "janv", label: "Janv. (live)" },
 ];
 
 const PSEUDOS_EXCLUS = new Set(["brendon", "taspas1as"]);
@@ -103,15 +105,24 @@ function colonnePeriode(periode: PeriodeClassement): string {
       return "points_nov";
     case "dec":
       return "points_dec";
+    case "janv":
+      return "points_janv";
     default:
       return "points_general";
   }
 }
 
+function normaliserMoisSoiree(mois: string): PeriodeClassement {
+  if (mois === "sept" || mois === "oct" || mois === "nov" || mois === "dec" || mois === "janv") {
+    return mois;
+  }
+  return "janv";
+}
+
 export function TopTab({
   isBureau,
   pointsSoireeJeudi = {},
-  moisSoireeJeudi = "dec",
+  moisSoireeJeudi = "janv",
   modeVue = "championnat",
 }: TopTabProps) {
   const [periode, setPeriode] = useState<PeriodeClassement>("general");
@@ -123,6 +134,8 @@ export function TopTab({
   const [valeurSaisie, setValeurSaisie] = useState("10");
   const [modeValeur, setModeValeur] = useState<"delta" | "definir">("delta");
   const [message, setMessage] = useState<string | null>(null);
+
+  const moisSoireeNormalise = normaliserMoisSoiree(moisSoireeJeudi);
 
   const chargerDonnees = async () => {
     setChargement(true);
@@ -195,6 +208,7 @@ export function TopTab({
       const ptsOct = toNombre(r.points_oct);
       const ptsNov = toNombre(r.points_nov);
       const ptsDec = toNombre(r.points_dec);
+      const ptsJanv = toNombre(r.points_janv);
 
       const gMatch = mapGachette.get(cle);
       const aMatch = agendaGachette.get(cle);
@@ -210,6 +224,7 @@ export function TopTab({
           pointsOct: ptsOct,
           pointsNov: ptsNov,
           pointsDec: ptsDec,
+          pointsJanv: ptsJanv,
           jetonsGachette: gMatch?.jetons ?? aMatch?.stack ?? CAPITAL_INITIAL_GACHETTE,
           nbManchesGachette: gMatch?.manches ?? (aMatch ? 1 : 0),
         });
@@ -220,6 +235,7 @@ export function TopTab({
         existant.pointsOct = Math.max(existant.pointsOct, ptsOct);
         existant.pointsNov = Math.max(existant.pointsNov, ptsNov);
         existant.pointsDec = Math.max(existant.pointsDec, ptsDec);
+        existant.pointsJanv = Math.max(existant.pointsJanv, ptsJanv);
       }
     }
 
@@ -238,6 +254,7 @@ export function TopTab({
         pointsOct: 0,
         pointsNov: 0,
         pointsDec: 0,
+        pointsJanv: 0,
         jetonsGachette: g.jetons,
         nbManchesGachette: g.manches,
       });
@@ -267,6 +284,7 @@ export function TopTab({
         pointsOct: toNombre(r.points_oct),
         pointsNov: toNombre(r.points_nov),
         pointsDec: toNombre(r.points_dec),
+        pointsJanv: toNombre(r.points_janv),
         jetonsGachette: aMatch?.stack ?? CAPITAL_INITIAL_GACHETTE,
         nbManchesGachette: aMatch ? 1 : 0,
       });
@@ -291,8 +309,11 @@ export function TopTab({
         ? j.pointsOct
         : periode === "nov"
         ? j.pointsNov
-        : j.pointsDec;
-    const bonusJeudi = periode === moisSoireeJeudi ? toNombre(pointsSoireeJeudi[j.pseudo]) : 0;
+        : periode === "dec"
+        ? j.pointsDec
+        : j.pointsJanv;
+    const bonusJeudi =
+      periode === moisSoireeNormalise ? toNombre(pointsSoireeJeudi[j.pseudo]) : 0;
     return base + bonusJeudi;
   };
 
@@ -307,7 +328,7 @@ export function TopTab({
       (a, b) => pointsDeLaPeriode(b) - pointsDeLaPeriode(a) || a.pseudo.localeCompare(b.pseudo),
     );
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [joueurs, modeVue, periode, pointsSoireeJeudi, moisSoireeJeudi]);
+  }, [joueurs, modeVue, periode, pointsSoireeJeudi, moisSoireeNormalise]);
 
   const validerAjoutOuAjustement = async () => {
     if (!isBureau) return;
