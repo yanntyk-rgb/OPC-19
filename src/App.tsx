@@ -3004,23 +3004,25 @@ export default function App() {
                 </button>
               </div>
 
-              {sousTop === "championnat" && (
-                <TopTab
-                  isBureau={estBureau}
-                  pointsSoireeJeudi={pointsSoireeJeudi}
-                  moisSoireeJeudi={moisSoireeJeudi}
-                  modeVue="championnat"
-                />
-              )}
+             {sousTop === "championnat" && (
+              <TopTab
+                isBureau={estBureau}
+                isAdmin={estAdmin}
+                pointsSoireeJeudi={pointsSoireeJeudi}
+                moisSoireeJeudi={moisSoireeJeudi}
+                modeVue="championnat"
+              />
+            )}
 
-              {sousTop === "gachette" && (
-                <TopTab
-                  isBureau={estBureau}
-                  pointsSoireeJeudi={pointsSoireeJeudi}
-                  moisSoireeJeudi={moisSoireeJeudi}
-                  modeVue="gachette"
-                />
-              )}
+            {sousTop === "gachette" && (
+              <TopTab
+                isBureau={estBureau}
+                isAdmin={estAdmin}
+                pointsSoireeJeudi={pointsSoireeJeudi}
+                moisSoireeJeudi={moisSoireeJeudi}
+                modeVue="gachette"
+              />
+            )}
 
               {sousTop === "interclub" && (
                 <TopInterclubTab
