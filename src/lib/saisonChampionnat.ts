@@ -23,40 +23,17 @@ export const MOIS_SAISON: { key: MoisSaison; label: string; colonne: string }[] 
   { key: "juin", label: "Juin", colonne: "points_juin" },
 ];
 
+/**
+ * Saison sportive de septembre à juin :
+ * - Sept. à Déc. (mois >= 9) -> "AAAA-(AAAA+1)"
+ * - Janv. à Août (mois < 9)  -> "(AAAA-1)-AAAA"
+ */
 export function getSaisonCourante(date = new Date()): string {
   const annee = date.getFullYear();
-  const mois = date.getMonth() + 1; // 1..12
+  const mois = date.getMonth() + 1;
   return mois >= 9 ? `${annee}-${annee + 1}` : `${annee - 1}-${annee}`;
 }
 
-export function getMoisSaisonActuel(date = new Date()): MoisSaison {
-  const mois = date.getMonth() + 1;
-  switch (mois) {
-    case 9:
-      return "sept";
-    case 10:
-      return "oct";
-    case 11:
-      return "nov";
-    case 12:
-      return "dec";
-    case 1:
-      return "janv";
-    case 2:
-      return "fevr";
-    case 3:
-      return "mars";
-    case 4:
-      return "avr";
-    case 5:
-      return "mai";
-    case 6:
-      return "juin";
-    default:
-      return "sept";
-  }
-}
-
-export function calculerTotalSaison(pointsParMois: Record<MoisSaison, number>): number {
-  return MOIS_SAISON.reduce((acc, m) => acc + (Number(pointsParMois[m.key]) || 0), 0);
+export function calculerTotalSaison(points: Record<MoisSaison, number>): number {
+  return MOIS_SAISON.reduce((sum, m) => sum + (Number(points[m.key]) || 0), 0);
 }
