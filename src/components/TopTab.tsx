@@ -5,6 +5,12 @@ import {
   calculerCaveAutoriseeGachette,
 } from "../lib/gachetteSync";
 import { normaliserPseudoCanonique } from "../lib/sanctionsSync";
+import {
+  MOIS_SAISON,
+  type MoisSaison,
+  calculerTotalSaison,
+  getSaisonCourante,
+} from "../lib/saisonChampionnat";
 
 interface TopTabProps {
   isBureau: boolean;
@@ -13,7 +19,7 @@ interface TopTabProps {
   modeVue?: "championnat" | "gachette";
 }
 
-type PeriodeClassement = "general" | "sept" | "oct" | "nov" | "dec" | "janv";
+type PeriodeClassement = "general" | MoisSaison;
 
 interface JoueurClassement {
   id: string;
@@ -25,8 +31,32 @@ interface JoueurClassement {
   pointsNov: number;
   pointsDec: number;
   pointsJanv: number;
+  pointsFevr: number;
+  pointsMars: number;
+  pointsAvr: number;
+  pointsMai: number;
+  pointsJuin: number;
   jetonsGachette: number;
   nbManchesGachette: number;
+}
+
+interface ArchiveLigne {
+  id: string;
+  saison: string;
+  pseudo: string;
+  rang_final: number;
+  points_general: number;
+  points_sept: number;
+  points_oct: number;
+  points_nov: number;
+  points_dec: number;
+  points_janv: number;
+  points_fevr: number;
+  points_mars: number;
+  points_avr: number;
+  points_mai: number;
+  points_juin: number;
+  archive_le: string;
 }
 
 const PERIODES: { key: PeriodeClassement; label: string }[] = [
@@ -36,6 +66,11 @@ const PERIODES: { key: PeriodeClassement; label: string }[] = [
   { key: "nov", label: "Nov." },
   { key: "dec", label: "Déc." },
   { key: "janv", label: "Janv. (live)" },
+  { key: "fevr", label: "Févr." },
+  { key: "mars", label: "Mars" },
+  { key: "avr", label: "Avr." },
+  { key: "mai", label: "Mai" },
+  { key: "juin", label: "Juin" },
 ];
 
 const PSEUDOS_EXCLUS = new Set(["brendon", "taspas1as"]);
@@ -96,27 +131,17 @@ function toNombre(val: unknown): number {
 }
 
 function colonnePeriode(periode: PeriodeClassement): string {
-  switch (periode) {
-    case "sept":
-      return "points_sept";
-    case "oct":
-      return "points_oct";
-    case "nov":
-      return "points_nov";
-    case "dec":
-      return "points_dec";
-    case "janv":
-      return "points_janv";
-    default:
-      return "points_general";
-  }
+  if (periode === "general") return "points_general";
+  return MOIS_SAISON.find((m) => m.key === periode)?.colonne ?? "points_general";
 }
 
 function normaliserMoisSoiree(mois: string): PeriodeClassement {
-  if (mois === "sept" || mois === "oct" || mois === "nov" || mois === "dec" || mois === "janv") {
-    return mois;
-  }
+  if (periodeEstMois(mois)) return mois;
   return "janv";
+}
+
+function periodeEstMois(val: string): val is MoisSaison {
+  return MOIS_SAISON.some((m) => m.key === val);
 }
 
 export function TopTab({
@@ -125,6 +150,8 @@ export function TopTab({
   moisSoireeJeudi = "janv",
   modeVue = "championnat",
 }: TopTabProps) {
+  const saisonCourante = getSaisonCourante();
+
   const [periode, setPeriode] = useState<PeriodeClassement>("general");
   const [joueurs, setJoueurs] = useState<JoueurClassement[]>([]);
   const [chargement, setChargement] = useState(true);
@@ -135,7 +162,36 @@ export function TopTab({
   const [modeValeur, setModeValeur] = useState<"delta" | "definir">("delta");
   const [message, setMessage] = useState<string | null>(null);
 
+  // Archives des saisons échues (accessibles à tous)
+  const [modeArchives, setModeArchives] = useState(false);
+  const [saisonsDisponibles, setSaisonsDisponibles] = useState<string[]>([]);
+  const [saisonArchiveSelectionnee, setSaisonArchiveSelectionnee] = useState<string>("");
+  const [lignesArchive, setLignesArchive] = useState<ArchiveLigne[]>([]);
+  const [clotureEnCours, setClotureEnCours] = useState(false);
+
   const moisSoireeNormalise = normaliserMoisSoiree(moisSoireeJeudi);
+
+  const chargerArchives = async (saisonCible?: string) => {
+    const { data, error } = await supabase
+      .from("classement_jeudi_archives")
+      .select("*")
+      .order("saison", { ascending: false })
+      .order("rang_final", { ascending: true });
+
+    if (error || !Array.isArray(data)) {
+      setSaisonsDisponibles([]);
+      setLignesArchive([]);
+      return;
+    }
+
+    const rows = data as ArchiveLigne[];
+    const saisons = Array.from(new Set(rows.map((r) => r.saison).filter(Boolean)));
+    setSaisonsDisponibles(saisons);
+
+    const active = saisonCible || saisonArchiveSelectionnee || saisons[0] || "";
+    setSaisonArchiveSelectionnee(active);
+    setLignesArchive(active ? rows.filter((r) => r.saison === active) : []);
+  };
 
   const chargerDonnees = async () => {
     setChargement(true);
@@ -203,12 +259,30 @@ export function TopTab({
       const pseudo = formaterPseudoAffichage(normaliserPseudoCanonique(rawPseudo));
       const cle = normaliserCle(pseudo);
 
-      const ptsGen = toNombre(r.points_general);
       const ptsSept = toNombre(r.points_sept);
       const ptsOct = toNombre(r.points_oct);
       const ptsNov = toNombre(r.points_nov);
       const ptsDec = toNombre(r.points_dec);
       const ptsJanv = toNombre(r.points_janv);
+      const ptsFevr = toNombre(r.points_fevr);
+      const ptsMars = toNombre(r.points_mars);
+      const ptsAvr = toNombre(r.points_avr);
+      const ptsMai = toNombre(r.points_mai);
+      const ptsJuin = toNombre(r.points_juin);
+
+      const sommeMois = calculerTotalSaison({
+        sept: ptsSept,
+        oct: ptsOct,
+        nov: ptsNov,
+        dec: ptsDec,
+        janv: ptsJanv,
+        fevr: ptsFevr,
+        mars: ptsMars,
+        avr: ptsAvr,
+        mai: ptsMai,
+        juin: ptsJuin,
+      });
+      const ptsGen = Math.max(toNombre(r.points_general), sommeMois);
 
       const gMatch = mapGachette.get(cle);
       const aMatch = agendaGachette.get(cle);
@@ -225,17 +299,42 @@ export function TopTab({
           pointsNov: ptsNov,
           pointsDec: ptsDec,
           pointsJanv: ptsJanv,
+          pointsFevr: ptsFevr,
+          pointsMars: ptsMars,
+          pointsAvr: ptsAvr,
+          pointsMai: ptsMai,
+          pointsJuin: ptsJuin,
           jetonsGachette: gMatch?.jetons ?? aMatch?.stack ?? CAPITAL_INITIAL_GACHETTE,
           nbManchesGachette: gMatch?.manches ?? (aMatch ? 1 : 0),
         });
       } else {
         existant.pseudo = cle === "yajariggs" ? "Yaja_Riggs" : existant.pseudo;
-        existant.pointsGeneral = Math.max(existant.pointsGeneral, ptsGen);
         existant.pointsSept = Math.max(existant.pointsSept, ptsSept);
         existant.pointsOct = Math.max(existant.pointsOct, ptsOct);
         existant.pointsNov = Math.max(existant.pointsNov, ptsNov);
         existant.pointsDec = Math.max(existant.pointsDec, ptsDec);
         existant.pointsJanv = Math.max(existant.pointsJanv, ptsJanv);
+        existant.pointsFevr = Math.max(existant.pointsFevr, ptsFevr);
+        existant.pointsMars = Math.max(existant.pointsMars, ptsMars);
+        existant.pointsAvr = Math.max(existant.pointsAvr, ptsAvr);
+        existant.pointsMai = Math.max(existant.pointsMai, ptsMai);
+        existant.pointsJuin = Math.max(existant.pointsJuin, ptsJuin);
+        existant.pointsGeneral = Math.max(
+          existant.pointsGeneral,
+          ptsGen,
+          calculerTotalSaison({
+            sept: existant.pointsSept,
+            oct: existant.pointsOct,
+            nov: existant.pointsNov,
+            dec: existant.pointsDec,
+            janv: existant.pointsJanv,
+            fevr: existant.pointsFevr,
+            mars: existant.pointsMars,
+            avr: existant.pointsAvr,
+            mai: existant.pointsMai,
+            juin: existant.pointsJuin,
+          }),
+        );
       }
     }
 
@@ -255,6 +354,11 @@ export function TopTab({
         pointsNov: 0,
         pointsDec: 0,
         pointsJanv: 0,
+        pointsFevr: 0,
+        pointsMars: 0,
+        pointsAvr: 0,
+        pointsMai: 0,
+        pointsJuin: 0,
         jetonsGachette: g.jetons,
         nbManchesGachette: g.manches,
       });
@@ -285,12 +389,18 @@ export function TopTab({
         pointsNov: toNombre(r.points_nov),
         pointsDec: toNombre(r.points_dec),
         pointsJanv: toNombre(r.points_janv),
+        pointsFevr: toNombre(r.points_fevr),
+        pointsMars: toNombre(r.points_mars),
+        pointsAvr: toNombre(r.points_avr),
+        pointsMai: toNombre(r.points_mai),
+        pointsJuin: toNombre(r.points_juin),
         jetonsGachette: aMatch?.stack ?? CAPITAL_INITIAL_GACHETTE,
         nbManchesGachette: aMatch ? 1 : 0,
       });
     }
 
     setJoueurs(liste);
+    await chargerArchives();
     setChargement(false);
   };
 
@@ -311,7 +421,17 @@ export function TopTab({
         ? j.pointsNov
         : periode === "dec"
         ? j.pointsDec
-        : j.pointsJanv;
+        : periode === "janv"
+        ? j.pointsJanv
+        : periode === "fevr"
+        ? j.pointsFevr
+        : periode === "mars"
+        ? j.pointsMars
+        : periode === "avr"
+        ? j.pointsAvr
+        : periode === "mai"
+        ? j.pointsMai
+        : j.pointsJuin;
     const bonusJeudi =
       periode === moisSoireeNormalise ? toNombre(pointsSoireeJeudi[j.pseudo]) : 0;
     return base + bonusJeudi;
@@ -364,14 +484,32 @@ export function TopTab({
       const nouveauTotal =
         modeValeur === "definir" ? Math.max(0, saisieNum) : Math.max(0, base + saisieNum);
 
+      const pointsMois: Record<MoisSaison, number> = {
+        sept: existant?.pointsSept ?? 0,
+        oct: existant?.pointsOct ?? 0,
+        nov: existant?.pointsNov ?? 0,
+        dec: existant?.pointsDec ?? 0,
+        janv: existant?.pointsJanv ?? 0,
+        fevr: existant?.pointsFevr ?? 0,
+        mars: existant?.pointsMars ?? 0,
+        avr: existant?.pointsAvr ?? 0,
+        mai: existant?.pointsMai ?? 0,
+        juin: existant?.pointsJuin ?? 0,
+      };
+
+      if (periodeEstMois(periode)) {
+        pointsMois[periode] = nouveauTotal;
+      }
+
+      const nouveauGeneral =
+        periode === "general" ? nouveauTotal : calculerTotalSaison(pointsMois);
+
       const { error } = await supabase.from("classement_jeudi").upsert(
         {
           pseudo: existant?.pseudo ?? pseudo,
+          saison: saisonCourante,
           [col]: nouveauTotal,
-          points_general:
-            periode === "general"
-              ? nouveauTotal
-              : (existant?.pointsGeneral ?? 0) + (modeValeur === "delta" ? saisieNum : 0),
+          points_general: nouveauGeneral,
           updated_at: new Date().toISOString(),
         },
         { onConflict: "pseudo" },
@@ -380,11 +518,84 @@ export function TopTab({
         setMessage(`Erreur : ${error.message}`);
         return;
       }
-      setMessage(`${pseudo} mis à jour (${nouveauTotal} pts).`);
+      setMessage(`${pseudo} mis à jour (${nouveauTotal} pts — saison ${saisonCourante}).`);
     }
 
     setPseudoSaisie("");
     setPanneauOuvert(false);
+    await chargerDonnees();
+  };
+
+  const cloturerEtArchiverSaison = async () => {
+    if (!isBureau || clotureEnCours) return;
+    const confirmation = window.confirm(
+      `Archiver définitivement la saison ${saisonCourante} dans l'onglet Archives (accessible à tous) puis remettre les compteurs du championnat à 0 pour la saison suivante ?`,
+    );
+    if (!confirmation) return;
+
+    setClotureEnCours(true);
+    setMessage(null);
+
+    const joueursJeudi = [...joueurs]
+      .filter((j) => !estPseudoExclu(j.pseudo))
+      .sort((a, b) => b.pointsGeneral - a.pointsGeneral || a.pseudo.localeCompare(b.pseudo));
+
+    const payloadArchives = joueursJeudi.map((j, index) => ({
+      saison: saisonCourante,
+      pseudo: j.pseudo,
+      rang_final: index + 1,
+      points_general: j.pointsGeneral,
+      points_sept: j.pointsSept,
+      points_oct: j.pointsOct,
+      points_nov: j.pointsNov,
+      points_dec: j.pointsDec,
+      points_janv: j.pointsJanv,
+      points_fevr: j.pointsFevr,
+      points_mars: j.pointsMars,
+      points_avr: j.pointsAvr,
+      points_mai: j.pointsMai,
+      points_juin: j.pointsJuin,
+      archive_le: new Date().toISOString(),
+    }));
+
+    if (payloadArchives.length > 0) {
+      const { error: archiveError } = await supabase
+        .from("classement_jeudi_archives")
+        .upsert(payloadArchives, { onConflict: "saison,pseudo" });
+
+      if (archiveError) {
+        setMessage(`Erreur archivage : ${archiveError.message}`);
+        setClotureEnCours(false);
+        return;
+      }
+    }
+
+    const { error: resetError } = await supabase
+      .from("classement_jeudi")
+      .update({
+        points_general: 0,
+        points_sept: 0,
+        points_oct: 0,
+        points_nov: 0,
+        points_dec: 0,
+        points_janv: 0,
+        points_fevr: 0,
+        points_mars: 0,
+        points_avr: 0,
+        points_mai: 0,
+        points_juin: 0,
+        updated_at: new Date().toISOString(),
+      })
+      .neq("pseudo", "");
+
+    setClotureEnCours(false);
+
+    if (resetError) {
+      setMessage(`Archivage OK, mais remise à zéro impossible : ${resetError.message}`);
+      return;
+    }
+
+    setMessage(`Saison ${saisonCourante} archivée et compteurs remis à 0 pour la nouvelle saison.`);
     await chargerDonnees();
   };
 
@@ -393,177 +604,272 @@ export function TopTab({
       <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-sky-200/45 bg-gradient-to-b from-[#164A8F]/95 to-[#0C2F61]/95 p-3.5 shadow-[0_18px_36px_-10px_rgba(2,12,30,0.8)] ring-1 ring-inset ring-white/20">
         <div>
           <h2 className="text-sm font-extrabold text-amber-200 drop-shadow">
-            {modeVue === "gachette" ? "Classement La Gachette" : "Classement Championnat (Jeudi)"}
+            {modeVue === "gachette"
+              ? "Classement La Gachette"
+              : modeArchives
+              ? `Archives Championnat (${saisonArchiveSelectionnee || "Saisons passées"})`
+              : `Classement Championnat (Jeudi) • Saison ${saisonCourante}`}
           </h2>
           <p className="text-[11px] text-sky-200">
             {modeVue === "gachette"
               ? `${classementTrie.length} joueur(s) inscrit(s) ou actif(s)`
-              : `${classementTrie.length} joueur(s) classé(s)`}
+              : modeArchives
+              ? `${lignesArchive.length} joueur(s) archivé(s)`
+              : `${classementTrie.length} joueur(s) classé(s) • Cumul Sept. → Juin`}
           </p>
         </div>
 
-        {isBureau && (
-          <button
-            type="button"
-            onClick={() => setPanneauOuvert((v) => !v)}
-            className="rounded-xl border border-amber-100/60 bg-gradient-to-b from-[#FDE073] via-[#F5BD2C] to-[#C8890D] px-3.5 py-2 font-black text-slate-950 shadow-[0_8px_18px_-4px_rgba(245,158,11,0.55)] ring-1 ring-inset ring-white/40 transition hover:brightness-105 active:translate-y-0.5"
-          >
-            {panneauOuvert ? "Fermer" : "+ Joueur / Points"}
-          </button>
-        )}
-      </div>
-
-      {modeVue === "championnat" && (
-        <div className="flex flex-wrap gap-1.5">
-          {PERIODES.map((p) => (
+        <div className="flex flex-wrap items-center gap-2">
+          {modeVue === "championnat" && (
             <button
-              key={p.key}
               type="button"
-              onClick={() => setPeriode(p.key)}
-              className={`rounded-full px-3.5 py-1.5 text-xs font-bold transition active:scale-[0.98] ${
-                periode === p.key
-                  ? "border border-amber-100/60 bg-gradient-to-b from-[#FDE073] to-[#D49B1A] text-slate-950 shadow-[0_8px_18px_-6px_rgba(245,158,11,0.65)] ring-1 ring-inset ring-white/40"
-                  : "border border-sky-300/35 bg-gradient-to-b from-[#154586]/90 to-[#0B2A57]/90 text-sky-100 shadow-[0_8px_18px_-8px_rgba(2,12,30,0.75)] ring-1 ring-inset ring-white/15 hover:brightness-110"
+              onClick={() => setModeArchives((v) => !v)}
+              className={`rounded-xl border px-3 py-2 font-bold transition ${
+                modeArchives
+                  ? "border-sky-200 bg-sky-200 text-slate-950"
+                  : "border-sky-300/40 bg-[#0E366D] text-sky-100 hover:brightness-110"
               }`}
             >
-              {p.label}
+              {modeArchives ? "Saison en cours" : `Archives (${saisonsDisponibles.length})`}
             </button>
-          ))}
-        </div>
-      )}
+          )}
 
-      {message && (
-        <div className="rounded-xl border border-emerald-300/45 bg-emerald-950/75 px-3 py-2 text-emerald-100 shadow-md">
-          {message}
-        </div>
-      )}
-
-      {isBureau && panneauOuvert && (
-        <div className="space-y-2.5 rounded-2xl border border-amber-300/45 bg-[#0A264E]/95 p-3.5 shadow-[0_18px_36px_-10px_rgba(2,12,30,0.85)] ring-1 ring-inset ring-white/15">
-          <div className="flex flex-wrap gap-2">
-            <input
-              list="liste-pseudos-opc"
-              placeholder="Pseudo (existant ou nouveau joueur)"
-              value={pseudoSaisie}
-              onChange={(e) => setPseudoSaisie(e.target.value)}
-              className="min-w-[180px] flex-1 rounded-xl border border-sky-300/30 bg-[#103D78] px-3 py-2 text-white"
-            />
-            <datalist id="liste-pseudos-opc">
-              {joueurs.map((j) => (
-                <option key={j.id} value={j.pseudo} />
-              ))}
-            </datalist>
-
-            <select
-              value={modeValeur}
-              onChange={(e) => setModeValeur(e.target.value as "delta" | "definir")}
-              className="rounded-xl border border-sky-300/30 bg-[#103D78] px-3 py-2 text-white"
-            >
-              <option value="delta">Ajouter / retirer (+/-)</option>
-              <option value="definir">Définir le total exact</option>
-            </select>
-          </div>
-
-          <div className="flex items-center gap-2">
-            <input
-              type="number"
-              value={valeurSaisie}
-              onChange={(e) => setValeurSaisie(e.target.value)}
-              placeholder={modeVue === "gachette" ? "Jetons" : "Points"}
-              className="w-36 rounded-xl border border-sky-300/30 bg-[#103D78] px-3 py-2 text-white"
-            />
+          {isBureau && !modeArchives && modeVue === "championnat" && (
             <button
               type="button"
-              onClick={() => void validerAjoutOuAjustement()}
-              className="flex-1 rounded-xl bg-gradient-to-b from-emerald-300 to-emerald-500 px-3.5 py-2 font-black text-slate-950 shadow-md"
+              disabled={clotureEnCours}
+              onClick={() => void cloturerEtArchiverSaison()}
+              className="rounded-xl border border-rose-200/45 bg-rose-900/80 px-3 py-2 font-bold text-rose-100 transition hover:bg-rose-800 disabled:opacity-50"
             >
-              {modeVue === "gachette" ? "Valider joueur / jetons" : "Valider joueur / points"}
+              {clotureEnCours ? "Archivage..." : "Clôturer saison"}
             </button>
-          </div>
+          )}
+
+          {isBureau && !modeArchives && (
+            <button
+              type="button"
+              onClick={() => setPanneauOuvert((v) => !v)}
+              className="rounded-xl border border-amber-100/60 bg-gradient-to-b from-[#FDE073] via-[#F5BD2C] to-[#C8890D] px-3.5 py-2 font-black text-slate-950 shadow-[0_8px_18px_-4px_rgba(245,158,11,0.55)] ring-1 ring-inset ring-white/40 transition hover:brightness-105 active:translate-y-0.5"
+            >
+              {panneauOuvert ? "Fermer" : "+ Joueur / Points"}
+            </button>
+          )}
         </div>
-      )}
+      </div>
 
-      {modeVue === "gachette" && !chargement && classementTrie.length > 0 && (
-        <div className="flex items-center justify-between px-4 text-[10px] font-extrabold uppercase tracking-wider text-sky-200">
-          <span>Joueur</span>
-          <div className="flex items-center gap-2">
-            <span className="w-24 text-right text-emerald-300">Stack total</span>
-            <span className="w-24 text-right text-amber-300">Dispo jeudi</span>
-          </div>
-        </div>
-      )}
+      {modeVue === "championnat" && modeArchives ? (
+        <div className="space-y-3">
+          {saisonsDisponibles.length > 0 && (
+            <div className="flex flex-wrap gap-1.5">
+              {saisonsDisponibles.map((s) => (
+                <button
+                  key={s}
+                  type="button"
+                  onClick={() => {
+                    setSaisonArchiveSelectionnee(s);
+                    void chargerArchives(s);
+                  }}
+                  className={`rounded-full px-3.5 py-1.5 text-xs font-bold transition ${
+                    saisonArchiveSelectionnee === s
+                      ? "border border-amber-100/60 bg-gradient-to-b from-[#FDE073] to-[#D49B1A] text-slate-950"
+                      : "border border-sky-300/35 bg-[#0B2A57] text-sky-100 hover:brightness-110"
+                  }`}
+                >
+                  Saison {s}
+                </button>
+              ))}
+            </div>
+          )}
 
-      <div className="space-y-2">
-        {chargement ? (
-          <div className="rounded-2xl border border-sky-300/30 bg-[#0F3A73]/85 p-4 text-center text-sky-200">
-            Chargement du classement...
-          </div>
-        ) : classementTrie.length === 0 ? (
-          <div className="rounded-2xl border border-sky-300/30 bg-[#0F3A73]/85 p-4 text-center text-sky-200">
-            {modeVue === "gachette"
-              ? "Aucun joueur inscrit ou actif sur La Gachette pour le moment."
-              : "Aucun joueur classé."}
-          </div>
-        ) : (
-          classementTrie.map((j, idx) => {
-            const dispoJeudi = calculerCaveAutoriseeGachette(j.jetonsGachette);
-            const podium = modeVue === "championnat" ? STYLE_PODIUM_CHAMPIONNAT[idx] : undefined;
-
-            return (
-              <div
-                key={j.id}
-                className={`flex items-center justify-between gap-2 rounded-2xl border px-4 py-2.5 transition ${
-                  podium
-                    ? podium.ligne
-                    : "border-sky-300/30 bg-gradient-to-r from-[#124282]/92 via-[#0E366D]/92 to-[#0B2A57]/92 shadow-[0_10px_22px_-10px_rgba(2,12,30,0.75)] ring-1 ring-inset ring-white/15"
-                }`}
-              >
-                <div className="flex min-w-0 items-center gap-3">
-                  <span
-                    className={`w-7 shrink-0 font-black ${
-                      podium ? podium.rang : "text-amber-200"
+          <div className="space-y-2">
+            {lignesArchive.length === 0 ? (
+              <div className="rounded-2xl border border-sky-300/30 bg-[#0F3A73]/85 p-4 text-center text-sky-200">
+                Aucune saison archivée pour le moment.
+              </div>
+            ) : (
+              lignesArchive.map((ligne, idx) => {
+                const podium = STYLE_PODIUM_CHAMPIONNAT[idx];
+                return (
+                  <div
+                    key={ligne.id}
+                    className={`flex items-center justify-between gap-2 rounded-2xl border px-4 py-2.5 ${
+                      podium
+                        ? podium.ligne
+                        : "border-sky-300/30 bg-gradient-to-r from-[#124282]/92 via-[#0E366D]/92 to-[#0B2A57]/92"
                     }`}
                   >
-                    #{idx + 1}
-                  </span>
-                  <span
-                    className={`truncate ${
-                      podium ? podium.pseudo : "font-bold text-white"
-                    }`}
-                  >
-                    {j.pseudo}
-                  </span>
-                </div>
-
-                {modeVue === "gachette" ? (
-                  <div className="flex shrink-0 items-center gap-2">
-                    <span className="w-24 text-right font-black text-emerald-300">
-                      {j.jetonsGachette.toLocaleString("fr-FR")}
-                    </span>
-                    <span
-                      className={`w-24 rounded-lg border px-2 py-1 text-right text-[11px] font-black ${
-                        dispoJeudi === 0
-                          ? "border-rose-300/60 bg-rose-500/35 text-rose-100"
-                          : "border-amber-300/70 bg-amber-400/25 text-amber-200"
-                      }`}
-                    >
-                      {dispoJeudi === 0 ? "0 (out)" : `${dispoJeudi.toLocaleString("fr-FR")}`}
+                    <div className="flex min-w-0 items-center gap-3">
+                      <span className={`w-7 shrink-0 font-black ${podium ? podium.rang : "text-amber-200"}`}>
+                        #{ligne.rang_final || idx + 1}
+                      </span>
+                      <span className={`truncate ${podium ? podium.pseudo : "font-bold text-white"}`}>
+                        {ligne.pseudo}
+                      </span>
+                    </div>
+                    <span className={`font-black ${podium ? podium.points : "text-emerald-300"}`}>
+                      {ligne.points_general} pts
                     </span>
                   </div>
-                ) : (
-                  <span
-                    className={`font-black ${
-                      podium ? podium.points : "text-emerald-300"
+                );
+              })
+            )}
+          </div>
+        </div>
+      ) : (
+        <>
+          {modeVue === "championnat" && (
+            <div className="flex flex-wrap gap-1.5">
+              {PERIODES.map((p) => (
+                <button
+                  key={p.key}
+                  type="button"
+                  onClick={() => setPeriode(p.key)}
+                  className={`rounded-full px-3.5 py-1.5 text-xs font-bold transition active:scale-[0.98] ${
+                    periode === p.key
+                      ? "border border-amber-100/60 bg-gradient-to-b from-[#FDE073] to-[#D49B1A] text-slate-950 shadow-[0_8px_18px_-6px_rgba(245,158,11,0.65)] ring-1 ring-inset ring-white/40"
+                      : "border border-sky-300/35 bg-gradient-to-b from-[#154586]/90 to-[#0B2A57]/90 text-sky-100 shadow-[0_8px_18px_-8px_rgba(2,12,30,0.75)] ring-1 ring-inset ring-white/15 hover:brightness-110"
+                  }`}
+                >
+                  {p.label}
+                </button>
+              ))}
+            </div>
+          )}
+
+          {message && (
+            <div className="rounded-xl border border-emerald-300/45 bg-emerald-950/75 px-3 py-2 text-emerald-100 shadow-md">
+              {message}
+            </div>
+          )}
+
+          {isBureau && panneauOuvert && (
+            <div className="space-y-2.5 rounded-2xl border border-amber-300/45 bg-[#0A264E]/95 p-3.5 shadow-[0_18px_36px_-10px_rgba(2,12,30,0.85)] ring-1 ring-inset ring-white/15">
+              <div className="flex flex-wrap gap-2">
+                <input
+                  list="liste-pseudos-opc"
+                  placeholder="Pseudo (existant ou nouveau joueur)"
+                  value={pseudoSaisie}
+                  onChange={(e) => setPseudoSaisie(e.target.value)}
+                  className="min-w-[180px] flex-1 rounded-xl border border-sky-300/30 bg-[#103D78] px-3 py-2 text-white"
+                />
+                <datalist id="liste-pseudos-opc">
+                  {joueurs.map((j) => (
+                    <option key={j.id} value={j.pseudo} />
+                  ))}
+                </datalist>
+
+                <select
+                  value={modeValeur}
+                  onChange={(e) => setModeValeur(e.target.value as "delta" | "definir")}
+                  className="rounded-xl border border-sky-300/30 bg-[#103D78] px-3 py-2 text-white"
+                >
+                  <option value="delta">Ajouter / retirer (+/-)</option>
+                  <option value="definir">Définir le total exact</option>
+                </select>
+              </div>
+
+              <div className="flex items-center gap-2">
+                <input
+                  type="number"
+                  value={valeurSaisie}
+                  onChange={(e) => setValeurSaisie(e.target.value)}
+                  placeholder={modeVue === "gachette" ? "Jetons" : "Points"}
+                  className="w-36 rounded-xl border border-sky-300/30 bg-[#103D78] px-3 py-2 text-white"
+                />
+                <button
+                  type="button"
+                  onClick={() => void validerAjoutOuAjustement()}
+                  className="flex-1 rounded-xl bg-gradient-to-b from-emerald-300 to-emerald-500 px-3.5 py-2 font-black text-slate-950 shadow-md"
+                >
+                  {modeVue === "gachette" ? "Valider joueur / jetons" : "Valider joueur / points"}
+                </button>
+              </div>
+            </div>
+          )}
+
+          {modeVue === "gachette" && !chargement && classementTrie.length > 0 && (
+            <div className="flex items-center justify-between px-4 text-[10px] font-extrabold uppercase tracking-wider text-sky-200">
+              <span>Joueur</span>
+              <div className="flex items-center gap-2">
+                <span className="w-24 text-right text-emerald-300">Stack total</span>
+                <span className="w-24 text-right text-amber-300">Dispo jeudi</span>
+              </div>
+            </div>
+          )}
+
+          <div className="space-y-2">
+            {chargement ? (
+              <div className="rounded-2xl border border-sky-300/30 bg-[#0F3A73]/85 p-4 text-center text-sky-200">
+                Chargement du classement...
+              </div>
+            ) : classementTrie.length === 0 ? (
+              <div className="rounded-2xl border border-sky-300/30 bg-[#0F3A73]/85 p-4 text-center text-sky-200">
+                {modeVue === "gachette"
+                  ? "Aucun joueur inscrit ou actif sur La Gachette pour le moment."
+                  : "Aucun joueur classé."}
+              </div>
+            ) : (
+              classementTrie.map((j, idx) => {
+                const dispoJeudi = calculerCaveAutoriseeGachette(j.jetonsGachette);
+                const podium = modeVue === "championnat" ? STYLE_PODIUM_CHAMPIONNAT[idx] : undefined;
+
+                return (
+                  <div
+                    key={j.id}
+                    className={`flex items-center justify-between gap-2 rounded-2xl border px-4 py-2.5 transition ${
+                      podium
+                        ? podium.ligne
+                        : "border-sky-300/30 bg-gradient-to-r from-[#124282]/92 via-[#0E366D]/92 to-[#0B2A57]/92 shadow-[0_10px_22px_-10px_rgba(2,12,30,0.75)] ring-1 ring-inset ring-white/15"
                     }`}
                   >
-                    {pointsDeLaPeriode(j)} pts
-                  </span>
-                )}
-              </div>
-            );
-          })
-        )}
-      </div>
+                    <div className="flex min-w-0 items-center gap-3">
+                      <span
+                        className={`w-7 shrink-0 font-black ${
+                          podium ? podium.rang : "text-amber-200"
+                        }`}
+                      >
+                        #{idx + 1}
+                      </span>
+                      <span
+                        className={`truncate ${
+                          podium ? podium.pseudo : "font-bold text-white"
+                        }`}
+                      >
+                        {j.pseudo}
+                      </span>
+                    </div>
+
+                    {modeVue === "gachette" ? (
+                      <div className="flex shrink-0 items-center gap-2">
+                        <span className="w-24 text-right font-black text-emerald-300">
+                          {j.jetonsGachette.toLocaleString("fr-FR")}
+                        </span>
+                        <span
+                          className={`w-24 rounded-lg border px-2 py-1 text-right text-[11px] font-black ${
+                            dispoJeudi === 0
+                              ? "border-rose-300/60 bg-rose-500/35 text-rose-100"
+                              : "border-amber-300/70 bg-amber-400/25 text-amber-200"
+                          }`}
+                        >
+                          {dispoJeudi === 0 ? "0 (out)" : `${dispoJeudi.toLocaleString("fr-FR")}`}
+                        </span>
+                      </div>
+                    ) : (
+                      <span
+                        className={`font-black ${
+                          podium ? podium.points : "text-emerald-300"
+                        }`}
+                      >
+                        {pointsDeLaPeriode(j)} pts
+                      </span>
+                    )}
+                  </div>
+                );
+              })
+            )}
+          </div>
+        </>
+      )}
     </div>
   );
 }
